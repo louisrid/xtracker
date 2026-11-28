@@ -301,3 +301,15 @@ test('money and performance rates use exactly two decimal places, including zero
  assert.equal(U.formatValue(4.5,'rate'),'4.50');
  assert.equal(U.formatValue(428,'count'),'428');
 });
+
+test('chart tooltips and data tables omit generic incomplete date labels without changing readings',()=>{
+ const day=C.weekStart(C.londonDay(Date.now()));
+ const series=[{week:day,label:C.dayShort(day),range:C.dayLong(day),value:24,incomplete:true,extra:'Verified tracked clicks.'},{week:C.addDays(day,1),label:C.dayShort(C.addDays(day,1)),range:C.dayLong(C.addDays(day,1)),value:12,incomplete:false}];
+ const measure={key:'clicks',label:'Daily Clicks',title:'Daily Clicks',unit:'Clicks',period:'Day',weekFrom:day,series};
+ const plot={clientWidth:390,clientHeight:216,innerHTML:''};
+ U.drawChart({querySelector:()=>plot},measure,'bar');
+ assert.doesNotMatch(plot.innerHTML,/\(incomplete(?: day| week)?\)/i);
+ assert.match(plot.innerHTML,/Clicks: 24/);assert.match(plot.innerHTML,/Verified tracked clicks/);assert.match(plot.innerHTML,/fv-bar is-incomplete/);
+ const table=U.chartBody(measure,'table');assert.doesNotMatch(table,/\(incomplete\)/i);assert.match(table,/>24</);
+ assert.equal(series[0].incomplete,true);assert.equal(series[0].value,24);
+});
