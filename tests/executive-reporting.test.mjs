@@ -422,7 +422,7 @@ test('historical placements replace blanket current-week assumptions using their
 test('post breakdown reconciles measured view gains from older posts and counts newly published posts once',()=>{
  const id=d=>String((BigInt(Date.parse(d+'T12:00:00Z'))-1288834974657n)<<22n);
  const old=id('2026-10-27'),fresh=id('2026-11-24');
- const records=[{platform:'X',type:'Article',account:'Old',raw:{posted:true,postUrl:url(old)}},{platform:'X',type:'RT',account:'Reposter',raw:{posted:true,paid:true,sourcePostUrl:url(old)}},{platform:'X',type:'QRT',account:'New',raw:{posted:true,postUrl:url(fresh)}}];
+ const records=[{platform:'X',type:'Article',account:'Old',raw:{posted:true,paid:true,postUrl:url(old)}},{platform:'X',type:'RT',account:'Reposter',raw:{posted:true,paid:true,sourcePostUrl:url(old)}},{platform:'X',type:'QRT',account:'New',raw:{posted:true,paid:true,postUrl:url(fresh)}}];
  const h=[{id:old,at:'2026-11-22T22:00:00Z',views:10000},{id:old,at:'2026-11-28T12:00:00Z',views:10100},{id:fresh,at:'2026-11-28T12:00:00Z',views:1500}];
  const r=app({campaigns:[]}).postReport(records,h,{from:'2026-11-23',to:'2026-11-28'});
  assert.equal(r.published,1);assert.equal(r.rows.length,2);assert.equal(r.measured,2);assert.equal(r.total,1600);assert.equal(r.rows.find(x=>x.id===old).account,'Old');assert.equal(r.series.find(x=>x.week==='2026-11-24').value,1);
