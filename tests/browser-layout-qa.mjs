@@ -259,7 +259,7 @@ try{
     const cards=all('#fvPage>.fv-strip>.fv-metric,#fvPage>.fv-chart-panel,#fvPage>.fv-home-discord,#fvPage>.fv-support'+(mobile?',#fvPage .fv-table-panel tbody>tr.fv-row':',#fvPage>.fv-table-panel'));
     const nums=all('#fvPage :is(.fv-metric-value,.fv-tile-value,.fv-inline-metrics,.fv-detail-grid,.fv-original-context) .fv-num'+(mobile?',#fvPage .fv-table-panel tbody>tr.fv-row .fv-num':''));
     const bad=[];
-    for(const e of cards){const s=css(e),width=parseFloat(s.borderTopWidth),key=e.classList.contains('fv-metric');if(e.classList.contains('fv-home-discord')){if(width!==(mobile?1:2)||s.borderTopColor!=='rgb(89, 101, 217)')bad.push({border:e.className,width,color:s.borderTopColor});continue;}if(key?(width!==(mobile?1:3)||ratio(s.borderTopColor,s.backgroundColor)<3):(width>0&&(!mobile&&e.classList.contains('fv-table-panel')?(width!==1||!['rgb(53, 53, 53)','rgb(64, 64, 64)'].includes(s.borderTopColor)):(width!==(mobile?1:2)||!(mobile?['rgb(58, 58, 61)']:['rgb(73, 73, 73)','rgb(90, 90, 90)']).includes(s.borderTopColor)))))bad.push({border:e.className,width,color:s.borderTopColor,bg:s.backgroundColor});}
+    for(const e of cards){const s=css(e),width=parseFloat(s.borderTopWidth),key=e.classList.contains('fv-metric');if(e.classList.contains('fv-home-discord')){if(width!==(mobile?1:2)||s.borderTopColor!=='rgb(114, 125, 255)')bad.push({border:e.className,width,color:s.borderTopColor});continue;}if(key?(width!==(mobile?1:3)||ratio(s.borderTopColor,s.backgroundColor)<3):(width>0&&(!mobile&&e.classList.contains('fv-table-panel')?(width!==1||!['rgb(53, 53, 53)','rgb(64, 64, 64)'].includes(s.borderTopColor)):(width!==(mobile?1:2)||!(mobile?['rgb(58, 58, 61)']:['rgb(73, 73, 73)','rgb(90, 90, 90)']).includes(s.borderTopColor)))))bad.push({border:e.className,width,color:s.borderTopColor,bg:s.backgroundColor});}
     for(const e of nums){const s=css(e),p=rect(e.parentElement),r=rect(e);if(s.backgroundColor!=='rgba(0, 0, 0, 0)'||parseFloat(s.borderTopLeftRadius)!==0||e.scrollWidth>e.clientWidth+1||r.width>p.width+1)bad.push({number:e.textContent,bg:s.backgroundColor,radius:s.borderTopLeftRadius,width:e.clientWidth,scroll:e.scrollWidth,parent:p.width});}
     if(!mobile)for(const e of all('#fvPage .fv-table-panel tr.fv-row .fv-num'))if(css(e).backgroundColor!=='rgba(0, 0, 0, 0)')bad.push({desktopTablePill:e.textContent});
     return bad;
@@ -429,9 +429,9 @@ try{
    assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes('Net Growth'));
    const flat=await page.evaluate(()=>{
     const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e),mobile=innerWidth<768;
-    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(89, 101, 217)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'3px')&&s(e).borderTopColor==='rgb(115, 124, 229)'&&s(e).backgroundColor==='rgb(32, 35, 66)'&&s(e).boxShadow==='none')};
+    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&cards.every(e=>s(e).borderTopWidth==='0px'&&s(e).borderRightWidth==='0px'&&s(e).borderBottomWidth==='0px'&&s(e).borderLeftWidth==='0px'&&s(e).backgroundColor==='rgba(0, 0, 0, 0)'&&s(e).boxShadow==='none')};
    });
-   assert.ok(flat.outer&&flat.inner,'Discord uses blue-violet metric cards without glow '+JSON.stringify(flat));
+   assert.ok(flat.outer&&flat.inner,'Discord uses one saturated blue panel with unboxed metrics '+JSON.stringify(flat));
    const homeVisual=await page.evaluate(()=>{
     const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],rect=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e);
     const nav=q('#fvPage>.fv-subnav'),active=nav.querySelector('[aria-current="page"]'),summary=q('.fv-home-community-strip'),cards=[...summary.children],main=q('#fvPage>.fv-strip>.fv-metric');
