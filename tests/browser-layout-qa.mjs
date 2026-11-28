@@ -250,6 +250,16 @@ try{
   // Back is an explicit Dashboard destination, even after visiting a different page.
   await open('x-articles','X Articles');
   assert.equal(await page.locator('#fvTitleChip svg').count(),0,'no X title logo');
+  const postChoice=page.locator('select[data-chart-measure="xa-chart"]');
+  await postChoice.selectOption('gained');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='gained');
+  await postChoice.selectOption('posts');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='posts'&&document.querySelector('#xa-chart-posts'));
+  assert.ok(await page.locator('#xa-chart-posts').isVisible(),'period post breakdown visible');
+  assert.equal(await page.locator('#xa-chart-posts').evaluate(e=>e.getBoundingClientRect().right<=innerWidth+1),true,'post breakdown fits viewport');
+  await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
+  await page.waitForFunction(()=>document.querySelector('#xa-chart-posts-t')?.textContent.includes('Last Week'));
+  await page.locator('#fvPage>.fv-kpi-periods [data-period="this-week"]').click();
+  await page.waitForFunction(()=>document.querySelector('#xa-chart-posts-t')?.textContent.includes('This Week'));
+  await postChoice.selectOption('clicks');await page.waitForFunction(()=>!document.querySelector('#xa-chart-posts'));
   await open('viral-qrts','Viral QRTs');
   assert.equal(await page.locator('#fvBack svg path').getAttribute('d'),'M19 12H5m6-6-6 6 6 6');
   await page.locator('#fvBack').click();
