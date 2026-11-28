@@ -3123,3 +3123,13 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
   grid-column:1;grid-row:2;justify-self:start;line-height:1.15;font-size:var(--fv-fs-s);color:#FFF;
  }
 }
+
+/* Same four Discord metrics on Dashboard and Discord; no change to the shared desktop frame. */
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:767px){
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-label{min-height:18px}
+}
+@media(min-width:768px) and (max-width:1100px){
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){padding-inline:9px}
+}

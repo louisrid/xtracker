@@ -1,6 +1,6 @@
 import {getStore} from '@netlify/blobs';
 const STORE='fanvue-discord-member-history-v1';
-const BOT_HEALTH='https://fanvue-academy-invite-bot.onrender.com/healthz';
+import {readBotMemberCount,previousDay} from '../lib/discord-member-count.mjs';
 
 const londonDate=()=>new Intl.DateTimeFormat('en-CA',{
   timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'
@@ -14,16 +14,16 @@ export default async req=>{
     for await(const page of store.list({paginate:true})){
       for(const blob of page.blobs||[])if(/^day-\d{4}-\d{2}-\d{2}$/.test(blob.key))keys.push(blob.key);
     }
-    const latestKeys=keys.sort().slice(-60);
+    // Bound reads without dropping the lifetime starting snapshot after 60 days.
+    const ordered=keys.sort();
+    const latestKeys=[...new Set([ordered[0],...ordered.slice(-60)].filter(Boolean))];
     const items=await Promise.all(latestKeys.map(key=>store.get(key,{type:'json'})));
     const history=items.filter(row=>row&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&Number.isSafeInteger(row.memberCount)&&row.memberCount>=0)
       .sort((a,b)=>a.date.localeCompare(b.date));
 
     let liveCount=null;
     try{
-      const response=await fetch(BOT_HEALTH,{headers:{accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(7000)});
-      const data=await response.json();
-      if(response.ok&&data?.ok===true&&Number.isSafeInteger(data.memberCount)&&data.memberCount>=0)liveCount=data.memberCount;
+      liveCount=await readBotMemberCount();
     }catch(error){
       console.warn('Live Discord member count unavailable; using snapshots:',error?.message||error);
     }
@@ -32,16 +32,13 @@ export default async req=>{
     const latest=liveCount!==null
       ?{date:londonDate(),memberCount:liveCount,source:'DISCORD_BOT_LIVE',capturedAt:new Date().toISOString()}
       :historyLatest;
-    const previous=historyLatest;
-    const dailyChange=latest&&previous&&latest.date!==previous.date
-      ?latest.memberCount-previous.memberCount
-      :history.length>1&&liveCount===null
-        ?history.at(-1).memberCount-history.at(-2).memberCount
-        :null;
+    // Never compare today's live count with today's noon snapshot as if it were yesterday.
+    const previous=latest?history.find(h=>h.date===previousDay(latest.date))||null:null;
+    const dailyChange=latest&&previous?latest.memberCount-previous.memberCount:null;
 
     return Response.json({
       ok:true,
-      source:liveCount!==null?'DISCORD_BOT_LIVE':'DISCORD_INVITE_APPROXIMATE',
+      source:liveCount!==null?'DISCORD_BOT_LIVE':historyLatest?.source||'DISCORD_INVITE_APPROXIMATE',
       latest,
       previous,
       dailyChange,

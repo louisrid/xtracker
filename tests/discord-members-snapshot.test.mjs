@@ -33,3 +33,11 @@ test('records once per UK noon and preserves history',async()=>{
   const early=await captureMemberCount({now:new Date('2026-11-23T11:00:00Z'),storage,fetcher});
   assert.equal(early.skipped,'outside-uk-midday');
 });
+
+test('daily snapshot prefers exact Academy bot count and preserves it',async()=>{
+ const values=new Map(),calls=[];const storage={async get(k){return values.get(k)||null},async setJSON(k,v){values.set(k,v)}};
+ const fetcher=async url=>{calls.push(url);return {ok:true,json:async()=>({ok:true,memberCount:24601})}};
+ const reading=await captureMemberCount({now:new Date('2026-11-28T12:00:00Z'),storage,fetcher});
+ assert.equal(reading.memberCount,24601);assert.equal(reading.source,'DISCORD_BOT_SNAPSHOT');assert.equal(calls.length,1);assert.match(calls[0],/\/healthz$/);
+ assert.equal(values.get('day-2026-11-28').memberCount,24601);
+});

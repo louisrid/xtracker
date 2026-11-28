@@ -187,7 +187,7 @@ test('dashboard has four headline KPIs including CPC, a chart and Discord but no
   assert.ok(k>=0&&k<g&&g<d);
   assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,4);
   assert.match(html.slice(k,g),/>CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
-  assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,3);
+  assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,4);
   assert.match(html.slice(d),/aria-label="Discord metrics"/);
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
@@ -261,7 +261,7 @@ test('Discord period scope is visible and both pages use identical verified memb
  const members={history:[{date:prior,memberCount:100},{date:last,memberCount:110},{date:today,memberCount:125}],latest:{date:today,memberCount:125}};
  const x=app({campaigns:[]},{discord:{members,clicks:{total:40,last7Days:25,daysTotal:40,days:{[last]:15,[today]:25}}}});
  const d=x.discordStats(ws,today,prior,last);assert.equal(d.week.growth.value,15);assert.equal(d.week.startingMembers.value,110);assert.equal(d.last.members.value,110);assert.equal(d.all.growth.value,25);
- for(const [view,label,growth] of [['this-week','This Week',15],['last-week','Last Week',10],['all-time','All Time',25]]){const html=x.pages.home({view}).body;assert.match(html,new RegExp('fv-discord-scope" title="[^"]*">'+label+'</span>'));assert.doesNotMatch(html,/class="fv-discord-scope"[^>]*><div/);assert.ok(html.includes('href="#discord/'+view+'"'));assert.ok(html.includes('Net Growth'));const page=x.pages.discord({period:view}).body;assert.ok(page.includes('Net Growth'));assert.ok(page.includes('Start Members'));assert.doesNotMatch(page,/fv-period-date|fv-discord-periods/);assert.match(page,/data-period="this-week"[^>]*>This Week<\/button>/);assert.doesNotMatch(page,/7d Course Clicks/);assert.ok(page.includes('+'+growth));}
+ for(const [view,label,growth] of [['this-week','This Week',15],['last-week','Last Week',10],['all-time','All Time',25]]){const html=x.pages.home({view}).body;assert.match(html,new RegExp('fv-discord-scope" title="[^"]*">'+label+'</span>'));assert.doesNotMatch(html,/class="fv-discord-scope"[^>]*><div/);assert.ok(html.includes('href="#discord/'+view+'"'));assert.ok(html.includes('Net Growth'));const page=x.pages.discord({period:view}).body;assert.ok(page.includes('Net Growth'));assert.ok(page.includes('Daily Growth'));assert.doesNotMatch(page,/fv-period-date|fv-discord-periods/);assert.match(page,/data-period="this-week"[^>]*>This Week<\/button>/);assert.doesNotMatch(page,/7d Course Clicks/);assert.ok(page.includes('+'+growth));}
  const noWeek=app({campaigns:[]},{discord:{members:{history:[{date:C.addDays(prior,-1),memberCount:80}],latest:{date:C.addDays(prior,-1),memberCount:80}}}}).discordStats(ws,today,prior,last);assert.equal(noWeek.last.members.value,null);assert.equal(noWeek.week.growth.value,null);
 });
 
@@ -304,4 +304,13 @@ test('weekly live posts count actual paid publications, not the originals linked
  const ov={campaigns:[campaign('x-articles',[{code:'paid-own',posted:true,paid:true,postUrl:url(id),cost:100}]),campaign('article-rts',[{id:'paid-rt',posted:true,paid:true,postUrl:url(original),sourcePostUrl:url(original),sourceViews:true,sourceOriginalViews:800,cost:30}])]};
  const m=app(ov).periodTotals('2026-11-23','2026-11-29');
  assert.equal(m.posts.value,1);assert.equal(C.campaignSummary(ov,'x-articles').views.value,800);
+});
+
+test('Discord daily growth compares consecutive UK dates and stays unknown across missing days',()=>{
+ const history=[{date:'2026-11-21',memberCount:100},{date:'2026-11-22',memberCount:110},{date:'2026-11-24',memberCount:140},{date:'2026-11-25',memberCount:135,source:'DISCORD_INVITE_APPROXIMATE'}];
+ const a=app({campaigns:[]},{discord:{members:{history,latest:{date:'2026-11-25',memberCount:133,source:'DISCORD_BOT_LIVE'}},clicks:{total:10,days:{'2026-11-25':10}}}});
+ const d=a.discordStats('2026-11-23','2026-11-25','2026-11-16','2026-11-22');
+ assert.equal(d.week.dailyGrowth.value,-7);assert.equal(d.last.dailyGrowth.value,10);assert.equal(d.all.dailyGrowth.value,-7);assert.equal(d.week.growth.value,23);
+ const missing=app({campaigns:[]},{discord:{members:{history:history.slice(0,3),latest:{date:'2026-11-24',memberCount:140}}}}).discordStats('2026-11-23','2026-11-24','2026-11-16','2026-11-22');
+ assert.equal(missing.week.dailyGrowth.value,null);assert.equal(missing.week.growth.value,30);
 });

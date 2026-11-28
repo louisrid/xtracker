@@ -287,7 +287,7 @@
     const figures=U.strip([metric('Clicks','cursor',paid.clicks),metric('Views','eye',paid.views,'compact'),metric('Spend','wallet',paid.spend,'moneyShort'),metric('CPC','cursor',paid.cpc,'money')]);
     const discordHeading=U.panelHead('Discord','discord','<a class="fv-control fv-home-discord-link" href="#discord/'+active+'">'+U.icon('discord',15)+'View Discord</a>').replace('<span>Discord</span>','<span class="fv-discord-heading">Discord <span class="fv-discord-scope" title="'+esc(discordScope(active,community))+'">'+esc(tabs.find(t=>t.key===active).label)+'</span></span>');
     const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+
-      U.strip([metric('Members','users',community.members,'count'),metric('Net Growth','trend',community.growth,'signed'),metric('Course Clicks','graduation',community.clicks)],{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
+      U.strip(discordMetrics(community),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
     const chart=dashboardChart(period);
     const lower=dashboardLayout==='8'?discord+chart:chart+discord;
     return {title:'Dashboard',refreshLabel:'Refresh All',chipHtml:'<span class="fv-campaign-chip" aria-hidden="true">'+U.icon('home',15)+'</span>',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:header+figures+lower+overviewNotice()};
@@ -368,6 +368,10 @@
   }
 
   /* ---------- Home: Discord performance by period (This Week, Last Week, All Time) ---------- */
+  // One presentation and one calculation for the Dashboard and dedicated Discord page.
+  function discordMetrics(stats){
+    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric('Net Growth','trend',stats.growth,'signed'),metric('Course Clicks','graduation',stats.clicks)];
+  }
   function discordStats(ws,today,lws,lwe){
     const dd=D.discord(),members=dd.members,clicks=dd.clicks;
     const snaps=C.memberReadings(members).filter(h=>h.date<=today);
@@ -379,11 +383,20 @@
     // Members at the end of a period, and the change from the previous period's last snapshot (or from the first snapshot, if tracking began inside the period).
     // A missing observation is unknown, including periods before tracking began.
     const growthFallback=reason=>waiting?M.loading():M.na(reason);
+    const byDate=new Map(snaps.map(h=>[h.date,h]));
+    const dailyFor=end=>{
+      if(!end)return growthFallback('No dated member reading in this period.');
+      const previous=byDate.get(C.addDays(end.date,-1));
+      if(!previous)return growthFallback('Daily net growth needs a reading on '+C.dayLong(C.addDays(end.date,-1))+' and '+C.dayLong(end.date)+'. Missing days are not estimated.');
+      const approximate=[end,previous].some(h=>h.source==='DISCORD_INVITE_APPROXIMATE');
+      const reason='Net member change from '+C.dayLong(previous.date)+' to '+C.dayLong(end.date)+'. Not gross joins or a rolling 24-hour count.'+(end.source==='DISCORD_BOT_LIVE'?' Latest reading is live.':'')+(approximate?' Includes an approximate Discord invite snapshot.':'');
+      return approximate?M.partial(end.memberCount-previous.memberCount,reason):M.value(end.memberCount-previous.memberCount,{reason});
+    };
     const period=(from,to,isNow)=>{
       const end=lastOnOrBefore(to);
       if(!end||end.date<from){
         const unknown=naM('No member snapshot in this period.'+began);
-        return {members:unknown,growth:unknown,startingMembers:unknown,growthFrom:'',growthTo:''};
+        return {members:unknown,dailyGrowth:unknown,growth:unknown,startingMembers:unknown,growthFrom:'',growthTo:''};
       }
       const before=lastOnOrBefore(C.addDays(from,-1)),base=before||snaps.find(h=>h.date>=from&&h.date<=to);
       const reason=base?'Net change between '+C.dayLong(base.date)+' and '+C.dayLong(end.date)+'. Not gross joins.':'Needs two member snapshots.';
@@ -391,7 +404,7 @@
       const growth=!base||base.date===end.date?growthFallback('Needs two member snapshots.'+began):
         partial?M.partial(end.memberCount-base.memberCount,reason+' Complete period boundaries are not recorded.'):M.value(end.memberCount-base.memberCount,{reason});
       return {members:M.value(end.memberCount,{reason:'Members at the latest verified snapshot in this period ('+C.dayLong(end.date)+').'}),
-        growth,startingMembers:base?M.value(base.memberCount,{reason:'Starting snapshot: '+C.dayLong(base.date)+'.'}):growthFallback('No starting snapshot.'),
+        dailyGrowth:dailyFor(end),growth,startingMembers:base?M.value(base.memberCount,{reason:'Starting snapshot: '+C.dayLong(base.date)+'.'}):growthFallback('No starting snapshot.'),
         growthFrom:C.hasValue(growth)?base.date:'',growthTo:C.hasValue(growth)?end.date:'',memberDate:end.date};
     };
     const days=clicks?.days&&typeof clicks.days==='object'?clicks.days:null;
@@ -411,7 +424,7 @@
       week:{...period(ws,today,true),clicks:clicksIn(ws,today)},
       last:{...period(lws,lwe,false),clicks:clicksIn(lws,lwe)},
       all:{members:latest?M.value(latest.memberCount,{reason:'Latest verified member count ('+C.dayLong(latest.date)+').'}):naM('Member count unavailable.'),growth:allGrowth,
-        startingMembers:first?M.value(first.memberCount,{reason:'First verified snapshot: '+C.dayLong(first.date)+'.'}):naM('No starting snapshot.'),
+        dailyGrowth:dailyFor(latest),startingMembers:first?M.value(first.memberCount,{reason:'First verified snapshot: '+C.dayLong(first.date)+'.'}):naM('No starting snapshot.'),
         growthFrom:C.hasValue(allGrowth)?first.date:'',growthTo:C.hasValue(allGrowth)?latest.date:'',memberDate:latest?.date||'',
         clicks:clicks?M.value(clicks.total,{reason:'All course button clicks since the counter was enabled. Not signups or enrolments.'+(recent!==null?' Last 7 days: '+C.full(recent)+'.':'')}):clicksIn('','')}
     };
@@ -455,7 +468,7 @@
     const active=selectedPeriod('discord',st),todayUK=C.londonDay(Date.now()),startUK=C.weekStart(todayUK);
     const periodStats=discordStats(startUK,todayUK,C.addDays(startUK,-7),C.addDays(startUK,-1));
     const scoped=active==='all-time'?periodStats.all:active==='last-week'?periodStats.last:periodStats.week;
-    const strip=U.strip([metric('Members','users',scoped.members,'count'),metric('Net Growth','trend',scoped.growth,'signed'),metric('Course Clicks','graduation',scoped.clicks),metric('Start Members','users',scoped.startingMembers)]);
+    const strip=U.strip(discordMetrics(scoped));
     const chartPeriod=periodRange(active)||{from:startUK,to:todayUK};
     const chartScope={text:active==='last-week'?'Last Week':'This Week',detail:discordDateRange(chartPeriod.from,chartPeriod.to)+(active==='all-time'?' · Daily chart; headline metrics are all time.':'')};
     // The last four weeks that have snapshots. Earlier weeks are never back-filled.
@@ -464,16 +477,18 @@
     // Daily member growth: change between snapshots on consecutive UK days (last 14 days). Negative days are real.
     const byDay=new Map(readings.map(h=>[h.date,h.memberCount]));
     const today=C.londonDay(Date.now());
+    const dailyMembers=readings.map(h=>({week:h.date,label:C.dayShort(h.date),range:C.dayLong(h.date),value:h.memberCount,incomplete:h.date===today||h.source==='DISCORD_INVITE_APPROXIMATE'})).slice(-21);
     const dailyNet=[...byDay].filter(([d])=>byDay.has(C.addDays(d,-1))).map(([d,v])=>({week:d,label:C.dayShort(d),range:C.dayLong(d),value:v-byDay.get(C.addDays(d,-1)),incomplete:d===today})).slice(-14);
     const courseSeries=C.eventSeries(Object.entries(clicks?.days||{}).map(([date,clicks])=>({date,clicks})));
     const courseByWeek=new Map(courseSeries.map(p=>[p.week,p]));
     const dailyCourse=C.dailyEventSeries(Object.entries(clicks?.days||{}).map(([date,clicks])=>({date,clicks})));
     const chart=campaignChart(U.chartPanel({id:'discord-chart',allowEmptyWeek:true,headerNote:chartScope,measures:[
+      {key:'daily',label:'Daily Growth',title:'Daily Member Growth',series:dailyNet,period:'Day',weekFrom:chartPeriod.from,format:'signed',unit:'Net Members'},
+      {key:'members',label:'Members',title:'Daily Members',series:dailyMembers,period:'Day',weekFrom:chartPeriod.from,unit:'Members',tipFormat:'count'},
       {key:'course',label:'Course Clicks',title:'Daily Course Clicks',series:dailyCourse,period:'Day',weekFrom:chartPeriod.from,unit:'Course Clicks'},
-      dailyNet.length>=1?{key:'daily',label:'Daily Member Growth',title:'Daily Member Growth',series:dailyNet,period:'Day',weekFrom:chartPeriod.from,format:'signed',unit:'Member Growth',kinds:['bar','line']}:null,
       // Owner (26 Nov): "Weekly X" naming, matching OF Terms' "Weekly Clicks"; no table view (line/bar only, per every other chart).
 
-    ].filter(Boolean)},chartState('discord','discord-chart')),'Daily Course Clicks');
+    ].filter(Boolean)},chartState('discord','discord-chart')),'Daily Member Growth');
     const ts=tableState('discord','discord-table');if(!ts.sort)ts.sort={key:'week',dir:-1};
     const table=U.tablePanel({id:'discord-table',title:'Listings',icon:'users',dropEmptyRows:true,hideEmpty:false,search:true,searchPlaceholder:'Search weeks',searchText:r=>r.range,cls:'is-list is-discord-history',empty:'No verified weekly history',
       rows:weeks.slice().reverse(),rowKey:r=>r.week,

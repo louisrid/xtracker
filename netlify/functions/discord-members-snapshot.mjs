@@ -1,4 +1,5 @@
 import {getStore} from '@netlify/blobs';
+import {readBotMemberCount} from '../lib/discord-member-count.mjs';
 
 // 11:00 and 12:00 UTC cover midday in both BST and GMT.
 // Only the run whose local hour is 12 records a snapshot.
@@ -30,8 +31,11 @@ export async function captureMemberCount({
   const key='day-'+date;
   const old=await storage.get(key,{type:'json'});
   if(old?.date===date&&Number.isSafeInteger(old.memberCount))return {ok:true,skipped:'already-recorded',date};
-  let memberCount=null;
-  for(const code of INVITES){
+  // Prefer the exact bot count for new daily snapshots, with the verified invite API as fallback.
+  let memberCount=null,source='DISCORD_BOT_SNAPSHOT';
+  try{memberCount=await readBotMemberCount(fetcher);}catch{}
+  if(memberCount===null)source='DISCORD_INVITE_APPROXIMATE';
+  for(const code of memberCount===null?INVITES:[]){
     try{
       const request=await fetcher('https://discord.com/api/v10/invites/'+code+'?with_counts=true',{
         headers:{accept:'application/json','user-agent':'Fanvue-Tracker/1.0 (daily member count)'},
@@ -47,7 +51,7 @@ export async function captureMemberCount({
     }
   }
   if(memberCount===null)throw Error('No verified Fanvue Academy invite returned member counts');
-  const value={date,memberCount,source:'DISCORD_INVITE_APPROXIMATE',capturedAt:now.toISOString()};
+  const value={date,memberCount,source,capturedAt:now.toISOString()};
   await storage.setJSON(key,value);
   return {ok:true,...value};
 }
