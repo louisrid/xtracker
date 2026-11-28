@@ -272,7 +272,8 @@ try{
    assert.ok(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.every(e=>getComputedStyle(e).fontVariantNumeric.includes('tabular-nums'))),route+' consistent numeric alignment');
    if(viewport.width<768)assert.ok(await page.locator('#fvPage :is(.fv-subnav button,.fv-kpi-periods button,.fv-home-discord-link)').evaluateAll(es=>es.every(e=>getComputedStyle(e).touchAction==='manipulation')),route+' phone controls respond to taps');
    if(viewport.width>=768){
-    assert.ok(await page.locator('#fvPage > :is(.fv-kpi-periods,.fv-dashboard-layout > .fv-subnav)').evaluateAll(es=>es.every(e=>getComputedStyle(e).justifyContent==='flex-end')),route+' right-aligned desktop period selectors');
+    assert.ok(await page.locator('#fvPage>.fv-kpi-periods,#fvPage.fv-dashboard-layout>.fv-subnav').evaluateAll(es=>es.every(e=>getComputedStyle(e).justifyContent==='flex-end')),route+' right-aligned desktop period selectors');
+    assert.ok(await page.evaluate(()=>{const p=document.querySelector('#fvPage'),r=p.querySelector(':scope > .fv-kpi-periods'),l=p.querySelector(':scope > .fv-subnav,:scope > .fv-view-slot');if(!r||!l)return true;const a=l.getBoundingClientRect(),b=r.getBoundingClientRect(),c=p.getBoundingClientRect();return Math.abs(a.top-b.top)<=1&&a.right<=b.left&&Math.abs(a.left-c.left)<=1&&Math.abs(b.right-c.right)<=1&&getComputedStyle(l).justifyContent==='flex-start';}),route+' shared left/right desktop toolbar');
     assert.equal(await page.locator('#fvBack').evaluate(e=>getComputedStyle(e).height),'34px',route+' compact desktop Back slot');
     assert.equal(await page.locator('#fvHeader').evaluate(e=>getComputedStyle(e).marginBottom),'32px',route+' compact shared desktop header');
     return;

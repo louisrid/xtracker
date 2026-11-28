@@ -3082,3 +3082,26 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
  #fvShell #fvPage.fv-campaign-layout>.fv-kpi-periods,
  #fvShell #fvPage.fv-dashboard-layout>.fv-subnav{justify-content:flex-end;width:100%;justify-self:stretch}
 }
+
+/* Shared desktop toolbar: campaign views on the left, reporting periods on the right. */
+@media(min-width:768px){
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout):has(>.fv-kpi-periods){
+  grid-template-columns:minmax(0,1fr) max-content;column-gap:16px;
+ }
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout):has(>.fv-kpi-periods)>*{grid-column:1/-1}
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout):has(>.fv-kpi-periods)>:is(.fv-subnav,.fv-view-slot){
+  grid-column:1;grid-row:1;justify-content:flex-start;min-width:0;max-width:100%;width:100%;height:42px;min-height:42px;max-height:42px;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+ }
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout):has(>.fv-kpi-periods)>.fv-kpi-periods{
+  grid-column:2;grid-row:1;justify-content:flex-end;width:auto;max-width:100%;justify-self:end;flex-wrap:nowrap;
+ }
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout)>:is(.fv-subnav,.fv-view-slot)>:is(button,span){
+  height:40px;min-height:40px;max-height:40px;box-sizing:border-box;flex:0 0 auto;
+ }
+}
+@media(min-width:768px) and (max-width:1100px){
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout):has(>.fv-kpi-periods){column-gap:10px}
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout)>.fv-subnav>button,
+ #fvShell #fvPage.fv-campaign-layout:not(.fv-dashboard-layout)>.fv-kpi-periods>button{padding-inline:9px}
+}
