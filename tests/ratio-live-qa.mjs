@@ -13,15 +13,26 @@ await ctx.route('**/*',r=>{
 });
 const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
 try{
- let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v72-reporting-weeks')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
+ let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v73-historical-spend')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready,{},{timeout:120000});
  const readOverview=async()=>{const r=await fetch(base+'/.netlify/functions/campaign-overview',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)});assert.ok(r.ok,'overview fetch');return r.json();};
- const first=await readOverview(),second=await readOverview();assert.equal(first.reportingDatePolicyVersion,1);assert.equal(second.reportingDatePolicyVersion,1);
- const checkDates=ov=>ov.campaigns.flatMap(c=>(c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]).filter(r=>(r.paid===true&&r.planned!==true)||(/^gta-/.test(c.id)&&Number(r.cost)>0)).map(r=>({group:c.id,key:r.code||r.id||r.sourceRow,confirmed:r.plannedAt||r.bookedAt||r.paidAt||null,assumed:r.reportingAssumedDay||null,cost:r.cost,source:r.reportingDateSource})));
+ const first=await readOverview(),second=await readOverview();assert.equal(first.reportingDatePolicyVersion,2);assert.equal(second.reportingDatePolicyVersion,2);
+ const checkDates=ov=>ov.campaigns.flatMap(c=>(c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]).filter(r=>(r.paid===true&&r.planned!==true)||(/^gta-/.test(c.id)&&Number(r.cost)>0)).map(r=>({group:c.id,key:r.code||r.id||r.sourceRow,confirmed:r.plannedAt||r.bookedAt||r.paidAt||null,assumed:r.reportingAssumedDay||null,cost:r.cost,source:r.reportingDateSource,basis:r.reportingDateBasis})));
  const assigned=checkDates(first),again=checkDates(second);
  for(const r of assigned){assert.ok(r.confirmed||r.assumed,'undated eligible row '+r.group+' '+r.key);if(r.assumed)assert.match(r.source,/Assumed reporting week/);}
  const lookup=new Map(again.map(r=>[r.group+'|'+r.key,r]));for(const r of assigned.filter(r=>r.assumed)){const newer=lookup.get(r.group+'|'+r.key);if(newer?.assumed)assert.equal(newer.assumed,r.assumed,'persisted assignment');}
+ const finance=await page.evaluate(({ov})=>{
+   const C=window.FanvueCore,today=C.londonDay(Date.now()),ws=C.weekStart(today),prior=C.addDays(ws,-7),last=C.addDays(ws,-1);
+   return ov.campaigns.filter(c=>['x-articles','article-rts','of-terms','guru-rts','gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c.id)).map(c=>{
+     const rows=c.id==='guru-rts'?c.paidReposts||[]:c.rows||[];
+     const entries=rows.map(r=>C.financeEntry(r,C.isGtaSource(c))).filter(Boolean);
+     const week=C.financeSpend(entries,{from:ws,to:today}),previous=C.financeSpend(entries,{from:prior,to:last}),all=C.financeSpend(entries);
+     const basis={};for(const e of entries.filter(e=>e.assumedDay)){const label=e.assumedBasis||'First observed reporting week';const x=basis[label]||{count:0,amount:0};x.count++;x.amount+=Math.max(0,(e.cost||0)-(e.day?e.amount||0:0));basis[label]=x;}
+     return {id:c.id,week:week.value,previous:previous.value,all:all.value,basis};
+   });
+ },{ov:first});
+ console.log('FINANCE_RECONCILIATION '+JSON.stringify(finance));
  console.log('ASSUMED_DATES '+JSON.stringify({records:assigned.length,assumed:assigned.filter(r=>r.assumed).length,dates:[...new Set(assigned.map(r=>r.assumed).filter(Boolean))]}));
  const routes=[['home','Dashboard'],['gta-vi','GTA VI'],['gta-vi/lucia','GTA VI'],['gta-vi/mandy','GTA VI'],['viral-qrts','Viral QRTs'],['x-articles','X Articles'],['x-articles/articles','X Articles'],['x-articles/rts','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord']];
  const periods=['this-week','last-week','all-time'];let ratios=0,missing=0,views=0,rowRatios=0;
@@ -47,7 +58,7 @@ try{
          const expected=await page.evaluate(({spend,clicks})=>window.FanvueCore.money(spend/clicks),{spend,clicks});
          assert.equal(p.value,expected,route+' '+period+' CPC');ratios++;
        }else{assert.equal(p.value,null,route+' '+period+' unavailable CPC');assert.ok(p.status);missing++;}
-       console.log('RATIO '+JSON.stringify({route,period,spend,clicks,cpc:p.value??p.status}));
+       console.log('RATIO '+JSON.stringify({route,period,spend,clicks,views:vals.Views?.value,cpc:p.value??p.status}));
      }
    }
    if(route!=='home'&&route!=='discord'){
