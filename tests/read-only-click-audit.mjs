@@ -6,6 +6,24 @@ const fresh=async n=>{const r=await fetch(base+'/.netlify/functions/'+n,{cache:'
 let version=false;
 for(let i=0;i<30;i++){try{const r=await fetch(base+'/fanvue-app.js?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes("x.platform==='X'&&x.type!=='RT')for(const id of postIdsOfRecord(x))")){version=true;break;}}catch{}await pause(3000);}
 assert.ok(version,'latest live post rule deployed');
+
+// Aggregate by the real tracking hostname, without requesting any redirects.
+const domainReport=await fresh('gta-report');
+const domainGroups=[['gta-qrts',domainReport],['gta-originals',domainReport.originals],['gta-mandy',domainReport.mandy],['gta-instagram',domainReport.instagram]];
+for(const [campaign,group] of domainGroups){
+  const buckets=new Map();
+  for(const p of group?.shortIo?.links||[]){
+    let domain;try{domain=new URL(p.trackingUrl).hostname;}catch{continue}
+    if(!buckets.has(domain))buckets.set(domain,{links:0,published:0,verifiedLifetime:0,lifetimeHumanClicks:0,attributed:0,verifiedPostPublication:0,postPublicationHumanClicks:0,stale:0,errors:0,latestVerified:null,oldestVerified:null});
+    const b=buckets.get(domain);b.links++;if(p.posted)b.published++;if(p.attributed)b.attributed++;
+    if(Number.isSafeInteger(p.clicks)&&p.clicks>=0){b.verifiedLifetime++;if(p.posted)b.lifetimeHumanClicks+=p.clicks}
+    if(p.attributed&&Number.isSafeInteger(p.postPublicationClicks)&&p.postPublicationClicks>=0){b.verifiedPostPublication++;b.postPublicationHumanClicks+=p.postPublicationClicks}
+    if(p.stale||p.publicationStale)b.stale++;if(p.clickError||p.attributionError)b.errors++;
+    if(p.clickAt){if(!b.latestVerified||p.clickAt>b.latestVerified)b.latestVerified=p.clickAt;if(!b.oldestVerified||p.clickAt<b.oldestVerified)b.oldestVerified=p.clickAt}
+  }
+  console.log('DOMAIN_COVERAGE '+JSON.stringify({campaign,domains:Object.fromEntries(buckets)}));
+}
+
 const [o,dm,dc]=await Promise.all([fresh('campaign-overview'),fresh('discord-members'),fresh('discord-course-clicks')]);
 const ids=['gta-qrts','gta-originals','gta-mandy','gta-instagram','x-articles','article-rts','of-terms','guru-rts'];
 console.log('CURRENT_SOURCES '+JSON.stringify({at:o.checkedAt,health:o.sourceHealth,stale:o.stale,groups:o.campaigns.filter(c=>ids.includes(c.id)).map(c=>({id:c.id,paid:c.paidSpendKnown,spend:c.spendKnown,views:c.views,clicks:c.postPublicationClicks??c.trackedClicks,rows:c.rows?.length,posted:c.published,stale:c.sourceStale,history:c.history?.length})),discord:{members:dm.latest?.memberCount,latestDate:dm.latest?.date,course:dc.total}}));
