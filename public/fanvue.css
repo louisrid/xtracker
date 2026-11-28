@@ -2737,7 +2737,7 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
 #fvShell #fvRefreshStage{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #fvShell #fvRefreshCount{flex:none;font-variant-numeric:tabular-nums}
 #fvShell .fv-refresh-track{height:4px;overflow:hidden;border-radius:3px;background:#252525}
-#fvShell #fvRefreshFill{height:100%;display:block;width:0%;background:#FFF;border-radius:3px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+#fvShell #fvRefreshFill{height:100%;display:block;width:0%;background:#FFF;border-radius:3px;transition:width .34s ease}
 /* Keep verified numbers visible while the shared refresh is in progress. */
 @media(max-width:767px){
  #fvShell #fvRefreshProgress{width:100%;top:calc(100% + 1px)}
@@ -3137,17 +3137,17 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 
 /* Initial mount and manual refresh: one calm indicator, never a flash of the default theme.
    Do not animate navigation or feed rerenders, and never obscure saved figures. */
-#fvShell.is-mounted{animation:fv-first-paint .72s cubic-bezier(.4,0,.2,1)}
+#fvShell.is-mounted{animation:fv-first-paint .38s cubic-bezier(.22,.61,.36,1)}
 @keyframes fv-first-paint{from{opacity:0}to{opacity:1}}
-#fvShell #fvHeader #fvRefresh{flex-shrink:0;transition:background-color .24s ease,border-color .24s ease}
+#fvShell #fvHeader #fvRefresh{flex-shrink:0;transition:background-color .14s ease,border-color .14s ease}
 #fvShell #fvHeader #fvRefresh[hidden]{display:none!important}
 #fvShell[data-campaign-theme] #fvHeader #fvRefresh.is-busy:disabled{
  opacity:1;filter:none;cursor:progress;background:var(--fv-theme-fill);border-color:var(--fv-outline);color:#FFF;
 }
-#fvShell #fvRefreshProgress{top:calc(100% + 1px);gap:2px;animation:fv-refresh-enter .48s ease-out both}
+#fvShell #fvRefreshProgress{top:calc(100% + 1px);gap:2px;animation:fv-refresh-enter .28s ease-out both}
 #fvShell .fv-refresh-progress-copy{font-size:var(--fv-fs-s);line-height:12px}
 #fvShell .fv-refresh-track{height:3px;border-radius:3px;background:#272727}
-#fvShell #fvRefreshStatus:not(:empty){top:calc(100% + 2px);line-height:14px;animation:fv-refresh-enter .48s ease-out both}
+#fvShell #fvRefreshStatus:not(:empty){top:calc(100% + 2px);line-height:14px}
 @keyframes fv-refresh-enter{from{opacity:0}to{opacity:1}}
 #fvShell #fvPage .fv-metric-value>.fv-skel{
  width:min(76px,72%);max-width:100%;height:20px;max-height:1em;border-radius:5px;
@@ -3155,6 +3155,6 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 }
 @keyframes fv-skeleton-breathe{0%,100%{opacity:.55}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){
- #fvShell.is-mounted,#fvShell #fvRefreshProgress,#fvShell #fvRefreshStatus:not(:empty),#fvShell #fvPage .fv-metric-value>.fv-skel{animation:none}
+ #fvShell.is-mounted,#fvShell #fvRefreshProgress,#fvShell #fvPage .fv-metric-value>.fv-skel{animation:none}
  #fvShell #fvHeader #fvRefresh{transition:none}
 }
