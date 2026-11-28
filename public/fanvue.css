@@ -3076,3 +3076,9 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
     background:var(--fv-community-card);border-color:var(--fv-community-card-edge);border-left-color:#B5BCFF;
   }
 }
+
+/* Align the reporting period selectors to the right on desktop; preserve mobile full-width controls. */
+@media(min-width:768px){
+ #fvShell #fvPage.fv-campaign-layout>.fv-kpi-periods,
+ #fvShell #fvPage.fv-dashboard-layout>.fv-subnav{justify-content:flex-end;width:100%;justify-self:stretch}
+}
