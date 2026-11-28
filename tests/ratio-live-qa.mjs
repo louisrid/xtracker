@@ -13,7 +13,7 @@ await ctx.route('**/*',r=>{
 });
 const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
 try{
- let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v74-post-breakdown')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
+ let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v76-headline-posts')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready,{},{timeout:120000});
  const readOverview=async()=>{const r=await fetch(base+'/.netlify/functions/campaign-overview',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)});assert.ok(r.ok,'overview fetch');return r.json();};
@@ -67,7 +67,7 @@ try{
          const expected=await page.evaluate(({spend,clicks})=>window.FanvueCore.money(spend/clicks),{spend,clicks});
          assert.equal(p.value,expected,route+' '+period+' CPC');ratios++;
        }else{assert.equal(p.value,null,route+' '+period+' unavailable CPC');assert.ok(p.status);missing++;}
-       console.log('RATIO '+JSON.stringify({route,period,spend,clicks,views:vals.Views?.value,cpc:p.value??p.status}));
+       console.log('RATIO '+JSON.stringify({route,period,spend,clicks,views:(vals['Views Gained']||vals.Views)?.value,posts:(vals['New Posts']||vals.Posts)?.value,cpc:p.value??p.status}));
      }
    }
    if(route!=='home'&&route!=='discord'){
@@ -98,7 +98,7 @@ try{
  const postChoice=page.locator('select[data-chart-measure="xa-chart"]');
  await postChoice.selectOption('gained');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='gained');
  assert.ok(await page.evaluate(()=>window.FanvueUI.getMeasure('xa-chart','gained')?.series.some(p=>p.value>0)),'article daily view readings present');
- await postChoice.selectOption('posts');await page.waitForFunction(()=>document.querySelector('#xa-chart-posts'));
+ await page.locator('#fvPage>.fv-strip [data-posts-chart="xa-chart"]').click();await page.waitForFunction(()=>document.querySelector('#xa-chart-posts'));
  for(const period of ['last-week','this-week']){
   await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
   await page.waitForFunction(p=>document.querySelector('#xa-chart-posts-t')?.textContent.includes(p==='last-week'?'Last Week':'This Week'),period);
@@ -106,8 +106,11 @@ try{
   const total=breakdown.reduce((n,r)=>n+(r.gained?Number(r.gained.replaceAll(',','')):0),0);
   const expected=await page.evaluate(p=>{const C=window.FanvueCore,today=C.londonDay(Date.now()),w=C.weekStart(today),r=p==='last-week'?{from:C.addDays(w,-7),to:C.addDays(w,-1)}:{from:w,to:today};return window.FanvueApp.reporting.periodTotals(r.from,r.to,window.XTrackerCampaignReporting.getData().campaigns.filter(c=>c.id==='x-articles'||c.id==='article-rts').flatMap(c=>(c.rows||[]).map(raw=>({raw,platform:'X',type:c.id==='article-rts'?'RT':'Article',parent:'X Articles',live:raw.posted===true,paid:raw.paid===true})))).views.value;},period);
   assert.equal(total,expected,period+' post contribution total');
+  const headline=await page.locator('#fvPage>.fv-strip').evaluate(e=>Object.fromEntries([...e.children].map(c=>[c.querySelector('.fv-metric-label>span:last-child').textContent,c.querySelector('.fv-num')?.textContent])));assert.equal(Object.keys(headline).length,5);assert.ok('New Posts' in headline&&'Views Gained' in headline);
+  const note=await page.locator('#fvPage>.fv-kpi-context').innerText();console.log('HEADLINE_POSTS '+JSON.stringify({period,headline,note}));
   console.log('POST_BREAKDOWN '+JSON.stringify({period,total,count:breakdown.length,top:breakdown.slice(0,3)}));
  }
  await postChoice.selectOption('clicks');
+ for(const width of [320,390,1440]){await page.setViewportSize({width,height:900});await page.waitForTimeout(250);assert.ok(await page.locator('#fvPage>.fv-strip').evaluate(e=>[...e.children].every(c=>c.getBoundingClientRect().right<=innerWidth+1&&c.getBoundingClientRect().bottom<=e.getBoundingClientRect().bottom+1)),'headline containment '+width);}
  console.log('RECONCILED '+JSON.stringify({views,ratios,missing,rowRatios,accounts:accounts.length,blockedWrites}));
 }finally{await browser.close();}
