@@ -540,3 +540,13 @@ test('all reporting periods keep the KPI cards free of explanatory paragraphs',(
  }
  assert.match(a.pages['gta-vi']({period:'this-week'}).body,/assigned to an assumed reporting week/);
 });
+
+
+test('X Articles does not show the redundant all-time spend footer',()=>{
+ const a=app({campaigns:[campaign('x-articles',[]),campaign('article-rts',[])]});
+ for(const period of ['this-week','last-week','all-time']){
+  const html=a.pages['x-articles']({view:'overview',period}).body;
+  assert.doesNotMatch(html,/All-Time Article Spend|All-Time RT Spend|fv-cost-split/);
+  assert.match(html,/>Spend</);
+ }
+});

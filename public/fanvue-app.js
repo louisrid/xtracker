@@ -795,7 +795,7 @@
     }
     const label={overview:'Article Performance',articles:'Article Performance',rts:'Paid RT Performance'}[tab];
     return {title:'X Articles',chip:'x-articles',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||xa?.sourceStale||xa?.dataWarning),
-      body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+body+overviewNotice()+(tab==='overview'&&s?'<div class="fv-cost-split"><span>All-Time Article Spend <b>'+U.value(C.spendOf(xa),'money')+'</b></span><span>All-Time RT Spend <b>'+U.value(C.spendOf(D.campaign('article-rts')),'money')+'</b></span></div>':'')};
+      body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+body+overviewNotice()};
   }
 
   // GTA VI content groups: Mandy is tab 17; the owner confirmed (25 Nov) that the earlier X tabs 12, 14, 15 and 16 are Lucia.
