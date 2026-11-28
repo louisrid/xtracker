@@ -385,6 +385,27 @@
     if(stale)return {state:'stale',value,reason:'Uses last verified readings. '+detail};
     return partial?M.partial(value,detail):M.value(value,{reason:detail});
   }
+  // Allocate a placement's recorded cost across its lifetime tracked clicks.
+  // This is an estimated performance cost, NEVER a cash payment or date.
+  // No cost or clicks are invented for unmatched traffic.
+  function attributedTrafficCost(groups,clicks){
+    if(clicks?.state==='loading')return {cost:M.loading(),cpc:M.loading(),matched:0};
+    if(!hasValue(clicks))return {cost:M.na('No verified period clicks.'),cpc:M.na('No verified period clicks.'),matched:0};
+    const total=num(clicks.value);
+    if(total===0)return {cost:M.value(0,{reason:'No recorded clicks to allocate costs to.'}),cpc:M.na('No recorded clicks in this period.',{label:'No clicks'}),matched:0};
+    let cost=0,matched=0,partial=false;
+    for(const g of groups){
+      const life=num(g.lifetimeClicks),n=num(g.periodClicks);
+      if(life===null||life<=0||n===null||n<=0||n>life||!hasValue(g.cost)||g.cost.value<0)continue;
+      cost+=g.cost.value*n/life;matched+=n;
+      partial||=g.cost.state==='partial'||g.cost.state==='stale'||g.partial===true;
+    }
+    if(!matched||matched>total)return {cost:M.na('No reliable matched placement costs for these recorded clicks.',{label:'Unmatched'}),cpc:M.na('No reliable matched placement costs for these recorded clicks.',{label:'Unmatched'}),matched:0};
+    const amount=Math.round(cost*100)/100,reason='Estimated traffic cost: each tracked placement’s recorded cost × selected-week clicks ÷ lifetime clicks. Includes directly linked paid repost costs where identified. Unlinked and unmatched costs are excluded. Covers '+full(matched)+' of '+full(total)+' recorded clicks. This is not cash spend.';
+    const m=M.partial(amount,reason,{matchedClicks:matched,totalClicks:total,estimated:true});
+    const cpc=M.partial(amount/matched,reason+' Estimated CPC uses the '+full(matched)+' matched clicks.',{matchedClicks:matched,totalClicks:total,estimated:true});
+    return {cost:m,cpc,matched,complete:matched===total&&!partial};
+  }
   const reportedCpc=(spend,clicks)=>reportedRatio(spend,clicks,{name:'CPC'});
   const reportedCpm=(spend,views)=>reportedRatio(spend,views,{name:'CPM',bottom:'views',scale:1000});
   const reportedCostPerRt=(spend,rts)=>reportedRatio(spend,rts,{name:'Cost/RT',bottom:'RTs'});
@@ -566,6 +587,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,attributedTrafficCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

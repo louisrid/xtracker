@@ -475,7 +475,7 @@ try{
    await auditPhone('Dashboard '+period);
    if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close([g[k][0],g[k][2],g[k][3]],[homeReference[k][0],homeReference[k][2],homeReference[k][3]],viewport.width+' dashboard period '+period+' '+k);
    assert.equal(await page.locator('#home-comparison').count(),0);
-   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained',period==='all-time'?'Spend':'Est. Cost',period==='all-time'?'CPC':'Est. CPC',period==='all-time'?'Posts':'New Posts']);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
    assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';

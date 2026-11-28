@@ -186,20 +186,20 @@ test('dashboard has five headline KPIs including CPC and Posts, a chart and Disc
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),d=html.indexOf('fv-home-discord');
   assert.ok(k>=0&&k<g&&g<d);
   assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,5);
-  assert.match(html.slice(k,g),/>CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
+  assert.match(html.slice(k,g),view==='all-time'?/>CPC</:/>Est\. CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
   assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,4);
   assert.match(html.slice(d),/aria-label="Discord metrics"/);
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
 });
-test('dashboard CPC reconciles with displayed spend and clicks in both weekly and lifetime views',()=>{
+test('dashboard weekly CPC allocates tracked placement costs and lifetime CPC retains recorded spend',()=>{
  const day=C.londonDay(Date.now());
  const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
  const A=row('A',100,25),B=row('B',20,10),S={...row('S',1000,0),sharedTracking:true};
  const ov={campaigns:[campaign('x-articles',[A,S],{trackedClicks:25}),campaign('of-terms',[B],{trackedClicks:10})]};
  const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
  const t=a.periodTotals(day,day);
- assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,t.spend.value/t.clicks.value);
+ assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,26/8);
  assert.equal(a.dashboardCpc().value,1120/35);
  assert.equal(C.reportedCpc(C.M.value(3050),C.M.value(428)).value,3050/428);
  assert.equal(C.reportedCpc(C.M.value(1405),C.M.value(312)).value,1405/312);
@@ -434,7 +434,15 @@ test('headline post count shares weekly view scope and exposes assigned costs',(
  const row={code:'ARTICLE-OLD',publisher:'Old',paid:true,posted:true,cost:100,postUrl:url(pid),trackingUrl:'https://example.com/old'};
  const a=app({campaigns:[campaign('x-articles',[row],{history:[{id:pid,at:C.addDays(w,-1)+'T22:00:00Z',views:1000},{id:pid,at:today+'T12:00:00Z',views:1010}]})]});
  const page=a.pages['x-articles']({view:'overview',period:'this-week'}).body;
- assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.match(page,/No new posts; views came from existing posts/);
+ assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.match(page,/Views came from existing posts/);
  assert.equal(a.periodTotals(w,today).posts.value,0);
  assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
+});
+
+test('weekly performance costs allocate only matching measured traffic, not the recorded cash week',()=>{
+ const groups=[{lifetimeClicks:100,periodClicks:20,cost:C.M.value(50)},{lifetimeClicks:100,periodClicks:10,cost:C.M.value(200)}];
+ const a=C.attributedTrafficCost(groups,C.M.value(30));assert.equal(a.cost.value,30);assert.equal(a.cpc.value,1);assert.equal(a.matched,30);
+ const b=C.attributedTrafficCost([{lifetimeClicks:100,periodClicks:10,cost:C.M.value(50)}],C.M.value(20));assert.equal(b.cost.value,5);assert.equal(b.cpc.value,.5);assert.equal(b.matched,10);assert.equal(b.cost.state,'partial');
+ const missing=C.attributedTrafficCost([{lifetimeClicks:2,periodClicks:5,cost:C.M.value(100)}],C.M.value(5));assert.equal(missing.cost.value,null);assert.equal(missing.cpc.value,null);
+ assert.equal(C.attributedTrafficCost([],C.M.value(0)).cost.value,0);assert.equal(C.attributedTrafficCost([],C.M.value(0)).cpc.value,null);
 });
