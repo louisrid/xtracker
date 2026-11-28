@@ -192,14 +192,14 @@ test('dashboard has five headline KPIs including CPC and Posts, a chart and Disc
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
 });
-test('dashboard weekly CPC allocates tracked placement costs and lifetime CPC retains recorded spend',()=>{
+test('dashboard weekly CPC uses matched recorded payments and lifetime CPC retains recorded spend',()=>{
  const day=C.londonDay(Date.now());
  const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
  const A=row('A',100,25),B=row('B',20,10),S={...row('S',1000,0),sharedTracking:true};
  const ov={campaigns:[campaign('x-articles',[A,S],{trackedClicks:25}),campaign('of-terms',[B],{trackedClicks:10})]};
  const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
  const t=a.periodTotals(day,day);
- assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,26/8);
+ assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,120/8);
  assert.equal(a.dashboardCpc().value,1120/35);
  assert.equal(C.reportedCpc(C.M.value(3050),C.M.value(428)).value,3050/428);
  assert.equal(C.reportedCpc(C.M.value(1405),C.M.value(312)).value,1405/312);
@@ -264,7 +264,7 @@ test('every campaign KPI group has the same period controls; GTA VI period spend
  const ov={campaigns:[campaign('gta-mandy',rows,{plannedSpendKnown:70}),campaign('gta-qrts',[]),campaign('gta-originals',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
  const a=app(ov),pages=['gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','discord'];
  for(const key of pages){const html=a.pages[key]({}).body;assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['this-week','last-week','all-time'],key);assert.match(html,/data-period="this-week" aria-pressed="true"/);}
- for(const key of ['gta-vi','viral-qrts']){for(const [period,amount] of [['this-week',120],['last-week',120],['all-time',240]]){const html=a.pages[key]({period}).body;assert.match(html,new RegExp('data-period="'+period+'" aria-pressed="true"'));const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(period==='all-time'?strip.includes(C.money(amount)):html.includes('Recorded spend: '+C.money(amount)),key+' '+period+' '+amount);}}
+ for(const key of ['gta-vi','viral-qrts']){for(const [period,amount] of [['this-week',120],['last-week',120],['all-time',240]]){const html=a.pages[key]({period}).body;assert.match(html,new RegExp('data-period="'+period+'" aria-pressed="true"'));const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),key+' '+period+' '+amount);}}
 });
 
 test('Discord period scope is visible and both pages use identical verified member snapshots',()=>{
@@ -439,22 +439,22 @@ test('headline post count shares weekly view scope and exposes assigned costs',(
  assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
 });
 
-test('weekly performance costs allocate only matching measured traffic, not the recorded cash week',()=>{
- const groups=[{lifetimeClicks:100,periodClicks:20,cost:C.M.value(50)},{lifetimeClicks:100,periodClicks:10,cost:C.M.value(200)}];
- const a=C.attributedTrafficCost(groups,C.M.value(30));assert.equal(a.cost.value,30);assert.equal(a.cpc.value,1);assert.equal(a.matched,30);
- const b=C.attributedTrafficCost([{lifetimeClicks:100,periodClicks:10,cost:C.M.value(50)}],C.M.value(20));assert.equal(b.cost.value,5);assert.equal(b.cpc.value,.5);assert.equal(b.matched,10);assert.equal(b.cost.state,'partial');
- const missing=C.attributedTrafficCost([{lifetimeClicks:2,periodClicks:5,cost:C.M.value(100)}],C.M.value(5));assert.equal(missing.cost.value,null);assert.equal(missing.cpc.value,null);
- assert.equal(C.attributedTrafficCost([],C.M.value(0)).cost.value,0);assert.equal(C.attributedTrafficCost([],C.M.value(0)).cpc.value,null);
+test('weekly CPC uses full recorded period costs, not fractional lifetime click allocation',()=>{
+ const groups=[{periodClicks:20,cost:C.M.value(50)},{periodClicks:10,cost:C.M.value(200)}];
+ const a=C.matchedPeriodCost(groups,C.M.value(30));assert.equal(a.cost.value,250);assert.equal(a.cpc.value,250/30);assert.equal(a.matched,30);
+ const b=C.matchedPeriodCost([{periodClicks:10,cost:C.M.value(50)},{periodClicks:10,cost:C.M.value(0)}],C.M.value(20));assert.equal(b.cost.value,50);assert.equal(b.cpc.value,5);assert.equal(b.matched,10);assert.equal(b.cost.state,'partial');
+ const old=C.matchedPeriodCost([{periodClicks:5,cost:C.M.value(0)}],C.M.value(5));assert.equal(old.cost.value,null);assert.equal(old.cpc.value,null);
+ const zero=C.matchedPeriodCost([{periodClicks:0,cost:C.M.value(50)}],C.M.value(0));assert.equal(zero.cost.value,50);assert.equal(zero.cpc.value,null);
+ const mixed=C.matchedPeriodCost([{periodClicks:0,cost:C.M.value(50)},{periodClicks:10,cost:C.M.value(100)}],C.M.value(10));assert.equal(mixed.cost.value,150);assert.equal(mixed.cpc.value,15);
 });
 
-
-test('spend display rounds to whole dollars without changing exact CPC, ledger or attribution',()=>{
- assert.equal(C.moneyShort(64.79),'$65.00');assert.equal(C.moneyShort(128.13),'$128.00');assert.equal(C.moneyShort(null),'');
- assert.equal(C.money(64.79),'$64.79');assert.equal(C.money(4.5),'$4.50');
- const g=C.attributedTrafficCost([{lifetimeClicks:13,periodClicks:3,cost:C.M.value(100)}],C.M.value(3));
- assert.equal(g.cost.value,23.08);assert.equal(C.moneyShort(g.cost.value),'$23.00');assert.equal(C.money(g.cpc.value),'$7.69');
- const context=vm.createContext({window:{FanvueCore:C},URL,Intl,Date,Math,Number,String,Array,Object,Map,Set,JSON});
- vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);const U=context.window.FanvueUI;
- const html=U.strip([{label:'Spend',icon:'wallet',metric:C.M.value(64.79),format:'moneyShort'},{label:'CPC',icon:'cursor',metric:C.M.value(4.5),format:'money'}]);
- assert.match(html,/>\$65\.00</);assert.match(html,/Exact: \$64\.79/);assert.match(html,/>\$4\.50</);
+test('recorded spend is exact and never fabricated from clicks; CPC retains two decimals',()=>{
+ assert.equal(C.moneyShort(100),'$100.00');assert.equal(C.moneyShort(133.85),'$133.85');assert.equal(C.money(4.5),'$4.50');
+ const day=C.londonDay(Date.now()),prior=C.addDays(C.weekStart(day),-1),code='old-paid';
+ const row={code,publisher:'Old',paid:true,posted:true,paidAt:prior,cost:100,postUrl:url(1),trackingUrl:'https://example.com/old',clicks:13};
+ const a=app({campaigns:[campaign('x-articles',[row],{trackedClicks:13})]},{dashboard:{activityReady:true,activity:[{code,date:day,clicks:3}]}});
+ assert.equal(a.periodTotals(day,day).spend.value,0);
+ assert.equal(a.dashboardCpc({from:day,to:day}).value,null);
+ const page=a.pages['x-articles']({period:'this-week'}).body;
+ assert.match(page,/>Spend</);assert.match(page,/>\$0\.00</);assert.doesNotMatch(page,/\$23\.08|Est\. Cost|Est\. CPC/);
 });

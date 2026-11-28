@@ -96,7 +96,7 @@
     mixed:{label:'Mixed',reason:'More than one format. Open the campaign for the breakdown.'}
   };
   const typeTag=k=>TYPES[k]?'<span class="fv-types">'+reasonButton(TYPES[k].label,TYPES[k].reason,'fv-type is-'+k)+'</span>':'';
-  const formatValue=(v,format)=>format==='moneyShort'?C.moneyShort(v):/^money/.test(format||'')?C.money(v):
+  const formatValue=(v,format)=>/^money/.test(format||'')?C.money(v):
     format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='rate'?C.rate(v):C.full(v);
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
@@ -195,7 +195,7 @@
     const raw=max/4,pow=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(x=>x*pow).find(x=>x>=raw)||pow*10;
     return {step,max:Math.ceil(max/step)*step};
   }
-  const tickText=(v,format)=>format==='moneyShort'?C.moneyShort(v):format&&format.startsWith('money')?C.money(v):C.compact(v);
+  const tickText=(v,format)=>format&&format.startsWith('money')?C.money(v):C.compact(v);
   /* Draw SVG into a .fv-plot using its real width. Called after render and on resize. */
   function drawChart(host,m,type){
     const plot=host.querySelector('.fv-plot');if(!plot)return;

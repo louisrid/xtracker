@@ -255,16 +255,15 @@
   function kpiStrip(k,{page,period=selectedPeriod(page||'home'),chartId}={}){
     const weekly=period!=='all-time',posts=k.posts||M.loading(),spend=k.spend;
     const postMetric={...metric(weekly?'New Posts':'Posts','doc',posts),chartId};
-    const attribution=weekly?k.traffic:null,performanceCost=weekly?(attribution?.cost||M.loading()):spend;
-    const performanceCpc=weekly?(attribution?.cpc||M.loading()):C.reportedCpc(spend,k.clicks);
-    const items=[metric('Clicks','cursor',k.clicks),metric(weekly?'Views Gained':'Views','eye',k.views,'compact'),metric('Spend','wallet',performanceCost,'moneyShort'),metric('CPC','cursor',performanceCpc,'money'),postMetric];
+    const matched=weekly?k.traffic:null,performanceCpc=weekly?(matched?.cpc||M.loading()):C.reportedCpc(spend,k.clicks);
+    const items=[metric('Clicks','cursor',k.clicks),metric(weekly?'Views Gained':'Views','eye',k.views,'compact'),metric('Spend','wallet',spend,'moneyShort'),metric('CPC','cursor',performanceCpc,'money'),postMetric];
     const assumed=C.num(spend?.assumedSpend)||0,notes=[];
     if(weekly&&C.hasValue(posts)&&posts.value===0&&C.hasValue(k.views)&&k.views.value>0)notes.push('Views came from existing posts.');
-    if(weekly&&C.hasValue(performanceCost)&&attribution?.matched>0){
-      notes.push('Weekly spend is allocated by recorded clicks and rounded to whole dollars.');
-      if(attribution.matched!==k.clicks?.value)notes.push('CPC covers '+C.full(attribution.matched)+' of '+C.full(k.clicks?.value)+' clicks.');
+    if(weekly&&matched&&C.hasValue(k.clicks)){
+      if(matched.matched>0&&C.hasValue(matched.cost)&&(matched.matched!==k.clicks.value||matched.cost.value!==spend?.value))notes.push('CPC: '+C.money(matched.cost.value)+' matched spend / '+C.full(matched.matched)+' paid clicks.');
+      else if(k.clicks.value>0&&!matched.matched)notes.push('No paid clicks matched to this week’s spend.');
     }
-    if(weekly&&C.hasValue(spend))notes.push('Recorded spend: '+C.money(spend.value)+(assumed>0?' ('+C.money(assumed)+' estimated timing)':'')+'.');
+    if(weekly&&assumed>0)notes.push(C.money(assumed)+' assigned to this reporting week using available dates.');
     return U.strip(items)+(notes.length?'<p class="fv-kpi-context">'+esc(notes.join(' '))+'</p>':'');
   }
   const trafficLoading=(page,st,chartId)=>{const m=feedDown()?M.na(FEED_DOWN):M.loading();return kpiStrip({clicks:m,views:m,spend:m,posts:m,traffic:{cost:m,cpc:m}},{page,period:selectedPeriod(page,st),chartId});};
@@ -350,21 +349,19 @@
     const expected=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
     return points.length<expected||points.some(p=>p.incomplete)?M.partial(total,'Recorded daily clicks only; some dates or link readings are incomplete.'):M.value(total);
   }
-  // Compute period attribution from the same daily link history as the click KPI.
-  // Group canonical links, avoid double-counting duplicate rows, and attach only
-  // repost costs which have an unambiguous link to a tracked original.
-  function attributedPerformance(source,records,period,clicks){
+  // Match actual paid ledger entries to their own dated tracking history.
+  // Group canonical links and attach only explicitly linked, paid, posted RTs.
+  function matchedPerformance(source,records,period,clicks){
     if(!period)return null;
     const groups=new Map(),posts=new Map();
     for(const x of records){
       const r=x.raw;
-      if(x.type==='RT'||x.platform!=='X'||unattributedClicks(r)||r.posted!==true)continue;
+      if(x.type==='RT'||x.platform!=='X'||unattributedClicks(r)||r.posted!==true||!actualPaid(x))continue;
       const key=r.trackingUrl||String(r.code||'');
       if(!key)continue;
-      if(!groups.has(key))groups.set(key,{records:[],finance:[],life:null});
+      if(!groups.has(key))groups.set(key,{records:[],finance:[]});
       const g=groups.get(key);g.records.push(x);
       const entry=financeEntry(x);if(entry)g.finance.push(entry);
-      if(C.hasValue(x.clicks))g.life=Math.max(g.life??0,x.clicks.value);
       for(const id of postIdsOfRecord(x)){if(!posts.has(id))posts.set(id,new Set());posts.get(id).add(key);}
     }
     for(const x of records.filter(x=>x.type==='RT'&&actualPaid(x)&&x.raw.posted===true)){
@@ -374,20 +371,17 @@
     const inputs=[];
     for(const g of groups.values()){
       const count=datedClickMetric(datedClicks(source,g.records),period.from,period.to);
-      if(!C.hasValue(count)||count.value<=0)continue;
-      inputs.push({lifetimeClicks:g.life,periodClicks:count.value,cost:g.finance.length?C.financeSpend(g.finance):M.na('No recorded placement cost.'),partial:count.state==='partial'||count.state==='stale'});
+      const cost=C.financeSpend(g.finance,{from:period.from,to:period.to});
+      if(!C.hasValue(count)||!C.hasValue(cost)||cost.value<=0)continue;
+      inputs.push({periodClicks:count.value,cost,partial:count.state==='partial'||count.state==='stale'});
     }
-    return C.attributedTrafficCost(inputs,clicks);
+    return C.matchedPeriodCost(inputs,clicks);
   }
   function dashboardTraffic(period,clicks){
     const data=[['gta-vi',gtaRecords()],['x-articles',xaRecords()],['of-terms',ofRecords()]];
-    const sources=data.map(([key,rows])=>attributedPerformance(key,rows,period,datedClickMetric(datedClicks(key,rows),period.from,period.to)));
-    const known=sources.filter(s=>s&&C.hasValue(s.cost)&&s.matched>0),matched=known.reduce((n,s)=>n+s.matched,0);
-    if(!C.hasValue(clicks)||clicks.value===0||!matched)return C.attributedTrafficCost([],clicks);
-    if(matched>clicks.value)return C.attributedTrafficCost([],clicks);
-    const amount=Math.round(known.reduce((n,s)=>n+s.cost.value,0)*100)/100;
-    const reason='Estimated cost allocated by recorded click share across tracked placements. Unlinked costs are excluded. Covers '+C.full(matched)+' of '+C.full(clicks.value)+' recorded clicks; not cash spend.';
-    return {cost:M.partial(amount,reason,{matchedClicks:matched,estimated:true}),cpc:M.partial(amount/matched,reason,{matchedClicks:matched,estimated:true}),matched};
+    const sources=data.map(([key,rows])=>matchedPerformance(key,rows,period,datedClickMetric(datedClicks(key,rows),period.from,period.to)));
+    const inputs=sources.filter(s=>s&&C.hasValue(s.cost)).map(s=>({cost:s.cost,periodClicks:s.matched,partial:!s.complete}));
+    return C.matchedPeriodCost(inputs,clicks);
   }
   function dashboardChart(period){
     const values=new Map();
@@ -412,7 +406,7 @@
     const partial=known.length<parts.length||known.some(([,m])=>m.state==='partial'),detail=reason+(partial?' Only available readings are included.':'');
     return known.some(([,m])=>m.state==='stale')?{state:'stale',value:total,reason:detail}:partial?M.partial(total,detail):M.value(total,{reason});
   }
-  // Headline CPC follows the same exact spend and click metrics as the cards.
+  // Weekly CPC uses matched actual costs; lifetime CPC uses lifetime recorded totals.
   function dashboardCpc(period){
     if(period){const t=periodTotals(period.from,period.to);return dashboardTraffic(period,t.clicks).cpc;}
     const ov=D.overview(),s=summaries();if(!s)return M.loading();
@@ -644,7 +638,7 @@
     const clicks=datedClickMetric(datedClicks(sourceKey,records),period.from,period.to),views=history?scopedViews(history,period):t.views;
     const preLaunch=!records.some(x=>x.type==='RT')&&beforeLaunch(records,period),zero=()=>M.value(0,{reason:'Verified publication dates are after this reporting period; no live posts in this period.'});
     const resolvedClicks=preLaunch&&!C.hasValue(clicks)?zero():clicks;
-    const traffic=attributedPerformance(sourceKey,records,period,resolvedClicks);
+    const traffic=matchedPerformance(sourceKey,records,period,resolvedClicks);
     return {spend:t.spend,views:preLaunch&&!C.hasValue(views)?zero():views,clicks:resolvedClicks,cpc:traffic.cpc,traffic,posts:t.posts};
   }
   function scopedRtKpis(page,st,records,history,allViews,allPosts){
@@ -1558,6 +1552,6 @@
     document.fonts?.ready?.then(queueNavFit);
   }
   window.FanvueApp=Object.freeze({hooks,rerender,go,parseHash,RECORDS,LEGACY,PAGES,data:D,state:pageState,tableState,
-    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,dashboardCpc,attributedPerformance,dashboardTraffic,accountRows,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,pages:RENDER})});
+    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,dashboardCpc,matchedPerformance,dashboardTraffic,accountRows,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,pages:RENDER})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
