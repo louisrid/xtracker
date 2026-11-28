@@ -20,7 +20,7 @@ page.on('pageerror',e=>errors.push(e.message));
 const waitReady=()=>page.waitForFunction(()=>!document.querySelector('#fvPage')?.classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvPage>.fv-strip .fv-skel'),{},{timeout:90000});
 try{
  // Verify that the exact mobile fix is deployed before measuring.
- let version=false;for(let i=0;i<25;i++){try{const response=await fetch(base+'/?mobileqa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await response.text()).includes('v69-discord-growth')){version=true;break;}}catch{}await new Promise(r=>setTimeout(r,3000));}
+ let version=false;for(let i=0;i<25;i++){try{const response=await fetch(base+'/?mobileqa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await response.text()).includes('v69-time-scope')){version=true;break;}}catch{}await new Promise(r=>setTimeout(r,3000));}
  assert.ok(version,'fixed production CSS is deployed');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready&&window.XTrackerCampaignReporting?.discord()?.members?.ok&&window.XTrackerCampaignReporting?.discord()?.clicks?.ok,{},{timeout:120000});
@@ -66,9 +66,17 @@ try{
        if(route==='home'||route==='discord'){
          const selector=route==='home'?'.fv-home-community-strip>.fv-metric':'#fvPage>.fv-strip>.fv-metric';
          const metrics=await page.locator(selector).evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child').textContent.trim(),e.querySelector('.fv-num')?.textContent.trim()||null])));
-         assert.deepEqual(Object.keys(metrics),['Members','Daily Growth','Net Growth','Course Clicks']);
+         assert.deepEqual(Object.keys(metrics),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);
          if(route==='home')communityByPeriod[period]=metrics;
          else {if(JSON.stringify(metrics)!==JSON.stringify(communityByPeriod[period]))issues.push({key:viewport.width+'-discord-'+period,violations:['dashboard/Discord metric disagreement']});console.log('DISCORD_METRICS '+JSON.stringify({width:viewport.width,period,metrics}));}
+       }
+       if(route!=='all-accounts'){
+         const scope=await page.locator('#fvPage>.fv-chart-panel .fv-chart-scope').innerText();
+         assert.equal(scope,period==='last-week'?'Last Week':'This Week',route+' '+period+' chart scope');
+         if(route!=='home'){
+           const title=await page.locator('#fvPage>.fv-table-panel>.fv-panel-head h2').innerText();
+           assert.equal(title,route==='discord'?'Weekly History':'All-Time Listings');
+         }
        }
        const key=viewport.width+'-'+route.replaceAll('/','-')+'-'+period;
        if(result.violations.length)issues.push({key,...result});
