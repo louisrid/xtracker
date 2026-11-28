@@ -351,8 +351,7 @@
     if(v!==null&&c?.conversionSource&&c.conversionSource!=='NOT_CONNECTED')return M.value(v);
     return M.na(OUTCOME_REASON);
   };
-  const costPerSignup=(spend,signups)=>hasValue(spend)&&hasValue(signups)&&signups.value>0?
-    M.value(spend.value/signups.value):M.na('Needs connected creator signups and matched spend.');
+  const costPerSignup=(spend,signups)=>reportedRatio(spend,signups,{name:'CPS',bottom:'signups'});
 
   /* Built-in campaign definitions: presentation names only; source IDs unchanged. */
   const CAMPAIGNS=[
@@ -369,20 +368,25 @@
     white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
   };
 
-  // Reported CPC is always the ratio of the exact two displayed headline metrics.
-  // The finance ledger may include allocations; unknown amounts/dates stay unknown.
-  function reportedCpc(spend,clicks){
-    if(spend?.state==='loading'||clicks?.state==='loading')return M.loading();
-    if(hasValue(clicks)&&clicks.value===0)return M.na('No recorded clicks in this selection; CPC cannot be calculated.',{label:'No clicks'});
-    if(!hasValue(spend))return M.na('CPC requires the recorded spend for this selection. '+(spend?.reason||''),{label:/dates/i.test(spend?.reason||'')?'Dates missing':'Spend missing'});
-    if(!hasValue(clicks)||clicks.value<0)return M.na('CPC requires recorded clicks for this selection. '+(clicks?.reason||''),{label:'Clicks missing'});
-    if(spend.value<0)return M.na('Negative recorded spend cannot be used for CPC.');
-    const reason='Reported spend '+money(spend.value)+' ÷ '+full(clicks.value)+' recorded clicks for the same selection. '+(spend.reason||'')+(clicks.reason?' '+clicks.reason:'');
-    const value=spend.value/clicks.value;
-    if(spend.state==='stale'||clicks.state==='stale')return {state:'stale',value,reason:'Uses last verified readings. '+reason};
-    if(spend.state==='partial'||clicks.state==='partial')return M.partial(value,reason+' Some recorded spend or clicks may be incomplete.');
-    return M.value(value,{reason});
+  // All displayed efficiency metrics use exactly the reported inputs, not a
+  // different subset of placements. Keep source coverage and missing states.
+  function reportedRatio(numerator,denominator,{name='Ratio',top='spend',bottom='clicks',format=money,scale=1}={}){
+    if(numerator?.state==='loading'||denominator?.state==='loading')return M.loading();
+    const n=hasValue(numerator)?num(numerator.value):null,d=hasValue(denominator)?num(denominator.value):null;
+    if(d===0)return M.na('No recorded '+bottom+' in this selection; '+name+' cannot be calculated.',{label:'No '+bottom});
+    if(n===null||n<0)return M.na(name+' requires the recorded '+top+' for this selection. '+(numerator?.reason||''),{label:top==='spend'&&/dates/i.test(numerator?.reason||'')?'Dates missing':top[0].toUpperCase()+top.slice(1)+' missing'});
+    if(d===null||d<0)return M.na(name+' requires recorded '+bottom+' for this selection. '+(denominator?.reason||''),{label:bottom[0].toUpperCase()+bottom.slice(1)+' missing'});
+    const reason='Reported '+top+' '+format(n)+' ÷ '+(bottom==='spend'?money(d):full(d))+' recorded '+bottom+(scale!==1?' × '+full(scale):'')+' for the same selection. '+(numerator.reason||'')+(denominator.reason?' '+denominator.reason:'');
+    const value=n/d*scale,partial=numerator.state==='partial'||denominator.state==='partial',stale=numerator.state==='stale'||denominator.state==='stale';
+    const detail=reason+(partial?' Some recorded inputs may be incomplete.':'');
+    if(stale)return {state:'stale',value,reason:'Uses last verified readings. '+detail};
+    return partial?M.partial(value,detail):M.value(value,{reason:detail});
   }
+  const reportedCpc=(spend,clicks)=>reportedRatio(spend,clicks,{name:'CPC'});
+  const reportedCpm=(spend,views)=>reportedRatio(spend,views,{name:'CPM',bottom:'views',scale:1000});
+  const reportedCostPerRt=(spend,rts)=>reportedRatio(spend,rts,{name:'Cost/RT',bottom:'RTs'});
+  const reportedClicksPerDollar=(clicks,spend)=>reportedRatio(clicks,spend,{name:'Clicks per $',top:'clicks',bottom:'spend',format:full});
+  const reportedClicksPerPost=(clicks,posts)=>reportedRatio(clicks,posts,{name:'Clicks per post',top:'clicks',bottom:'posts',format:full});
 
   /* Cost per click and cost per 1,000 views from matched rows only. A placement counts when it
      is paid with a recorded cost, published, and has its own verified reading. Untracked or
@@ -462,7 +466,7 @@
       const pp=parts.map(c=>num(c?.postPublicationClicks)).filter(v=>v!==null);
       const all=parts.map(c=>num(c?.allTimeHumanClicks)).filter(v=>v!==null);
       const gr=extras.gtaReport;
-      const stale=!!(gr&&(gr.shortIo?.stale||gr.originals?.shortIo?.stale));
+      const stale=!!(gr&&(gr.shortIo?.stale||gr.originals?.shortIo?.stale||gr.mandy?.shortIo?.stale));
       if(!pp.length)out.clicks=M.na(unavailable(o['gta-qrts'])?sourceReason(o['gta-qrts'],'Clicks'):'No Short.io reading yet.');
       else{
         const post=pp.reduce((a,b)=>a+b,0),allTime=all.reduce((a,b)=>a+b,0);
@@ -505,6 +509,7 @@
       out.cpc=M.na(reason);out.cpm=M.na(reason);
     }
     out.cpc=reportedCpc(out.spend,out.clicks);
+    out.cpm=reportedCpm(out.spend,out.views);
     const lead=Object.values(o).find(Boolean);
     out.signups=outcome(lead,'signups');out.kyc=outcome(lead,'kyc');out.earning=outcome(lead,'earningCreators');
     out.cps=costPerSignup(out.spend,out.signups);
@@ -558,6 +563,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,reportedCpc,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

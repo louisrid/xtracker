@@ -342,3 +342,28 @@ test('known campaign launch after a reporting window gives zero exposure, not fa
  const a=app({campaigns:[campaign('gta-mandy',[row])]});const html=a.pages['viral-qrts']({period:'last-week'}).body;
  assert.match(html,/>No clicks</);assert.ok((html.match(/class="fv-num"[^>]*>0</g)||[]).length>=2);
 });
+
+test('all derived ratios share the visible numerator and denominator and propagate source coverage',()=>{
+ const spend=C.M.partial(400,'Some payment dates missing'),clicks=C.M.value(100),views=C.M.value(20000),rts=C.M.value(8);
+ assert.equal(C.reportedCpc(spend,clicks).value,4);
+ assert.equal(C.reportedCpm(spend,views).value,20);
+ assert.equal(C.reportedCostPerRt(spend,rts).value,50);
+ assert.equal(C.reportedClicksPerDollar(clicks,spend).value,.25);
+ assert.equal(C.reportedClicksPerPost(clicks,C.M.value(4)).value,25);
+ for(const m of [C.reportedCpc(spend,clicks),C.reportedCpm(spend,views),C.reportedCostPerRt(spend,rts),C.reportedClicksPerDollar(clicks,spend)])assert.equal(m.state,'partial');
+ assert.equal(C.reportedClicksPerDollar(C.M.value(0),C.M.value(20)).value,0);
+ assert.equal(C.reportedClicksPerDollar(clicks,C.M.value(0)).value,null);
+ assert.equal(C.reportedCostPerRt(spend,C.M.value(0)).value,null);
+ assert.equal(C.reportedCpm(spend,C.M.na('Unavailable')).value,null);
+ assert.equal(C.reportedCpc(spend,{state:'stale',value:100,reason:'Saved'}).state,'stale');
+});
+test('publisher and campaign aggregates exclude cross-campaign and ambiguous tracking consistently',()=>{
+ const a=app({campaigns:[]});
+ const rows=[
+  {raw:{code:'A',publisher:'Example',campaign:'GTAM',paid:true,posted:true,trackingUrl:'https://example.com/a',postUrl:url(1),cost:100,views:1000},type:'QRT',platform:'X',account:'Example',parent:'GTA VI',live:true,price:100,clicks:C.M.value(25),views:C.M.value(1000),link:url(1)},
+  {raw:{code:'B',publisher:'Example',campaign:'GTAM',paid:true,posted:true,trackingUrl:'https://example.com/b',postUrl:url(2),cost:50,views:500,crossCampaignTracking:true},type:'QRT',platform:'X',account:'Example',parent:'GTA VI',live:true,price:50,clicks:C.M.value(900),views:C.M.value(500),link:url(2)}
+ ];
+ const k=a.xKpis(rows),p=a.accountRows(rows)[0];
+ assert.equal(k.clicks.value,25);assert.equal(k.clicks.state,'partial');assert.equal(k.cpc.value,6);
+ assert.equal(p.clicks.value,25);assert.equal(p.clicks.state,'partial');assert.equal(p.spend.value,150);assert.equal(p.cpc.value,6);assert.equal(p.perDollar.value,25/150);assert.equal(p.cpm.value,100);
+});

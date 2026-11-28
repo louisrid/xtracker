@@ -126,12 +126,13 @@
   const typeName=t=>TYPE_NAMES[String(t||'').toLowerCase()]||'Post';
   // A placement is a booking: it has a price, a payment, a live post, a planned stage or clicks. Contact-list rows are left out.
   const isBooking=r=>C.num(r.cost)!==null||r.paid===true||r.posted===true||!!r.stage||C.num(r.clicks)>0;
+  const unattributedClicks=r=>!!(r.sharedTracking||r.crossCampaignTracking||r.identityAmbiguous);
   function xRecord(r,{campaign,parent,platform='X',type,clicks,views,ownLink=true}){
     const deleted=isDeleted(r);
     const link=ownLink&&!deleted&&r.posted===true&&C.safeUrl(r.postUrl)&&C.postId(r.postUrl)?r.postUrl:'';
     return {raw:r,campaign,parent:parent||campaign,platform,type:typeName(type),account:accountLabel(r),price:C.num(r.cost),
       live:deleted?false:r.posted===true?true:r.posted===false?false:null,deleted,link,paid:r.paid===true&&r.planned!==true,planned:r.planned===true,
-      views:views?views(r):viewsOfRow(r),clicks:clicks?clicks(r):M.na('No tracked link for this placement.')};
+      views:views?views(r):viewsOfRow(r),clicks:unattributedClicks(r)?M.na('Tracking is shared or its placement identity is unverified; individual clicks cannot be attributed.'):clicks?clicks(r):M.na('No tracked link for this placement.')};
   }
   // Only publication evidence is eligible; reposts may point to somebody else's original.
   function publicationAge(x){
@@ -175,13 +176,13 @@
   ];
   // Record details, in a fixed order: booking, publication, tracking, results, history. Empty fields are left out.
   function xDetail(x,eff,{source,extra=[]}={}){
-    const r=x.raw,e=eff?.get(r)||{};
+    const r=x.raw,spend=recordSpend(x),cpc=C.reportedCpc(spend,x.clicks),cpm=C.reportedCpm(spend,x.views);
     return U.detailGrid([
       ['Payment',payStatus(r)],['Price',C.num(r.cost)!==null?U.value(M.value(C.num(r.cost)),'money'):''],['Paid Date',r.paidAt?when(r.paidAt):''],['Planned Date',r.plannedAt?when(r.plannedAt):''],['Quantity',C.num(r.purchasedPosts)!==null?U.value(M.value(C.num(r.purchasedPosts))):''],
       ['Published',r.postedAt?when(r.postedAt):''],['Source Post',source||''],['Profile',U.extLink(r.profileUrl,'Profile')||''],
       ...(r.postUrls?.length>1?[['Posts',r.postUrls.map((u,i)=>U.extLink(u,'Post '+(i+1))).join(' ')]]:[]),
       ['Tracking Link',trackingText(r.trackingUrl)],
-      ['Views',U.value(x.views)],['Clicks',U.value(x.clicks)],['CPC',e.cpc&&C.hasValue(e.cpc)?U.value(e.cpc,'money'):''],['CPM',e.cpm&&C.hasValue(e.cpm)?U.value(e.cpm,'money'):''],['Engagement',engagement(r)],
+      ['Views',U.value(x.views)],['Clicks',U.value(x.clicks)],['CPC',C.hasValue(cpc)?U.value(cpc,'money'):''],['CPM',C.hasValue(cpm)?U.value(cpm,'money'):''],['Engagement',engagement(r)],
       ...extra,
       ['Updated',r.metricAt||r.xUpdated?when(r.metricAt||r.xUpdated):''],['Source Row',sourceRow(r)]
     ]);
@@ -193,14 +194,13 @@
   }
   const articleHeadline=r=>r.articleTitle||r.headline||(!/^ARTICLE\s*\d/i.test(r.articleLabel||'')?r.articleLabel:'')||'';
   function resultColumns(records,{article=false}={}){
-    const eff=C.placementEfficiency(records.map(x=>x.raw));
     return [
       {key:'account',label:'Account',type:'name',html:x=>accountName(x.raw),sort:x=>x.account.toLowerCase()},
       {key:'type',label:'Type',type:'text',html:x=>esc(x.type),sort:x=>x.type},
       {key:'clicks',label:'Clicks',keep:true,get:x=>x.clicks},
       {key:'views',label:'Views',keep:true,get:x=>x.views},
       {key:'spend',label:'Spend',format:'money',get:recordSpend},
-      {key:'cpc',label:'CPC',format:'money',keep:true,get:x=>eff.get(x.raw)?.cpc||M.na('No matched traffic cost.')},
+      {key:'cpc',label:'CPC',format:'money',keep:true,get:x=>C.reportedCpc(recordSpend(x),x.clicks)},
       {key:'post',label:'Post',type:'link',html:x=>x.link?U.extLink(x.link,'Open post',{iconOnly:true}):dash('No live post link.')}
     ];
   }
@@ -211,7 +211,7 @@
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
       {key:'views',label:'Post Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
       {key:'spend',label:'Spend',format:'money',get:spend},
-      {key:'cost',label:'Cost/RT',format:'money',get:r=>{const m=spend(r),n=rtCount(r);return m?.state==='value'&&n>0?M.value(m.value/n):M.na('Needs verified spend and purchased RT count.');}},
+      {key:'cost',label:'Cost/RT',format:'money',get:r=>C.reportedCostPerRt(spend(r),M.value(rtCount(r)))},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
     ];
   }
@@ -224,18 +224,30 @@
   const financeEntry=x=>C.financeEntry(x.raw,gtaFinance(x));
   const bookedCost=x=>!!financeEntry(x);
   function recordSpend(x){
-    if(!bookedCost(x))return M.na('Not paid.');
-    const cost=C.num(x.raw.cost);
+    const entry=financeEntry(x);
+    if(!entry)return M.na('Not paid.');
+    const cost=entry.cost;
     return cost===null?M.na('Cost missing.'):M.value(cost,{reason:actualPaid(x)?'Recorded payment.':'Included in GTA VI allocated spend; not yet paid.'});
   }
+  function recordClickTotal(records){
+    const links=new Map();
+    let stale=false,partial=false;
+    for(const x of records){
+      if(!C.hasValue(x.clicks)||unattributedClicks(x.raw))continue;
+      const key=x.raw.trackingUrl||rowKeyOf(x.raw);
+      links.set(key,Math.max(links.get(key)||0,x.clicks.value));
+      stale||=x.clicks.state==='stale';partial||=x.clicks.state==='partial';
+    }
+    const clickValue=[...links.values()].reduce((n,v)=>n+v,0),missing=records.filter(x=>x.raw.trackingUrl&&x.live===true&&(!C.hasValue(x.clicks)||unattributedClicks(x.raw))).length;
+    if(!links.size)return M.na('No attributable tracked clicks in this selection.');
+    const reason='Verified clicks on distinct placement links. Shared counters are excluded.'+(missing?' '+missing+' live tracking links have missing or shared readings.':'')+(partial?' Some click readings are incomplete.':'');
+    return stale?{state:'stale',value:clickValue,reason}:missing||partial?M.partial(clickValue,reason):M.value(clickValue,{reason});
+  }
   function xKpis(records){
-    const raws=records.map(x=>x.raw),own=records.filter(x=>x.type!=='RT').map(x=>x.raw);
+    const own=records.filter(x=>x.type!=='RT').map(x=>x.raw);
     const spend=C.financeSpend(records.map(financeEntry));
     const views=C.viewsOf([{source:'FILTER',rows:own},{id:'article-rts',rows:records.filter(x=>x.type==='RT').map(x=>x.raw)}]);
-    const links=new Map();
-    for(const x of records){if(!C.hasValue(x.clicks)||x.raw.sharedTracking||x.raw.identityAmbiguous)continue;const key=x.raw.trackingUrl||rowKeyOf(x.raw);links.set(key,Math.max(links.get(key)||0,x.clicks.value));}
-    const clickValue=[...links.values()].reduce((n,v)=>n+v,0),missing=records.filter(x=>x.raw.trackingUrl&&x.live===true&&(!C.hasValue(x.clicks)||x.raw.sharedTracking||x.raw.identityAmbiguous)).length;
-    const clicks=links.size?(missing?M.partial(clickValue,missing+' live tracking links have missing or shared readings.'):M.value(clickValue,{reason:'Verified clicks on distinct placement links. Shared counters are excluded.'})):M.na('No attributable tracked clicks in this selection.');
+    const clicks=recordClickTotal(records);
     return {spend,views,clicks,cpc:C.reportedCpc(spend,clicks)};
   }
   const kpiStrip=k=>U.strip([metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact'),metric('Spend','wallet',k.spend,'moneyShort'),metric('CPC','cursor',C.reportedCpc(k.spend,k.clicks),'money')]);
@@ -305,7 +317,7 @@
       ...(campaign?.clickHistoryReady&&Array.isArray(campaign.clickHistory)?[{rows:campaign.clickHistory,at:campaign.clickHistoryCheckedAt||'',rank:0}]:[])];
     const best=candidates.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||b.rank-a.rank)[0];
     if(!best)return [];
-    const codes=new Set(records.map(x=>String(x.raw.code||'')).filter(Boolean));
+    const codes=new Set(records.filter(x=>x.type!=='RT'&&!unattributedClicks(x.raw)).map(x=>String(x.raw.code||'')).filter(Boolean));
     const series=C.dailyEventSeries(best.rows,{include:r=>codes.has(String(r.code||'')),days:14});
     // Do not extend a previously checked snapshot with fabricated zero-click days.
     const checked=C.londonDay(best.at);
@@ -339,7 +351,8 @@
     if(!known.length)return M.na('No verified click readings for this period.');
     const total=known.reduce((n,[,m])=>n+m.value,0);
     const reason=parts.map(([name,m])=>name+': '+(C.hasValue(m)?C.full(m.value):'not available')).join(' · ')+'. Recorded clicks across separate campaign links; provider filtering differs. This is not unique visitors or a human-only total.';
-    return known.length<parts.length||known.some(([,m])=>m.state==='partial')?M.partial(total,reason+' Only available readings are included.'):M.value(total,{reason});
+    const partial=known.length<parts.length||known.some(([,m])=>m.state==='partial'),detail=reason+(partial?' Only available readings are included.':'');
+    return known.some(([,m])=>m.state==='stale')?{state:'stale',value:total,reason:detail}:partial?M.partial(total,detail):M.value(total,{reason});
   }
   // Headline CPC follows the same exact spend and click metrics as the cards.
   function dashboardCpc(period){
@@ -721,7 +734,7 @@
     const f=xState('gta-vi',id),shown=scoped.filter(xMatch(f));
     let strip;
     if(!s)strip=loadingStrip(KPI_LOADING);
-    else if(tab==='overview'){
+    else if(tab==='overview'&&!xActive(f)){
       const k={spend:s.spend,views:s.views,clicks:s.clicks,cpc:s.cpc,spendNote:undefined,
         clicksChip:s.clicks&&C.hasValue(s.clicks)&&s.clicks.state!=='stale'&&s.clicks.allTime!==undefined?U.reasonButton(C.full(s.clicks.allTime)+' All-Time',s.clicks.reason,'fv-chip'):undefined};
 
@@ -795,7 +808,7 @@
     const mapping=new Map(quoted.flatMap(o=>(o.qrts||[]).map(q=>[C.postId(q.postUrl),o])));
     const records=gtaRecords().filter(x=>x.campaign==='Mandy');
     const f=xState('viral-qrts','viral-results'),shown=records.filter(xMatch(f));
-    const ids=postIdsOf(shown),daily=shortIoDaily(gr?.mandy,shown),chart=campaignChart(viewsChart('viral-chart','viral-qrts',xHistory(shown),{extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:daily,period:'Day',weekFrom:periodRange(selectedPeriod('viral-qrts',st))?.from,unit:'Clicks'}]}));
+    const ids=postIdsOf(shown),daily=datedClicks('viral-qrts',shown),chart=campaignChart(viewsChart('viral-chart','viral-qrts',xHistory(shown),{extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:daily,period:'Day',weekFrom:periodRange(selectedPeriod('viral-qrts',st))?.from,unit:'Clicks'}]}));
     const ts=tableState('viral-qrts','viral-results');if(!ts.sort)ts.sort={key:'age',dir:-1};
     const eff=C.placementEfficiency(shown.map(x=>x.raw));
     const table=U.tablePanel({id:'viral-results',title:'Listings',icon:'zap',age:publicationAge,records,rows:records,search:true,filter:xMatch(f),filters:xFilters('viral-results',records,f),rowKey:x=>rowKeyOf(x.raw),rowLabel:x=>x.account,
@@ -864,20 +877,17 @@
       const own=recs.filter(x=>x.type!=='RT'&&x.platform==='X').map(x=>x.raw);
       const posts=new Set();let liveNoLink=0;
       for(const x of recs){if(x.live!==true)continue;const ids=(x.raw.postUrls?.length?x.raw.postUrls:[x.link]).map(u=>C.postId(u)).filter(Boolean);if(ids.length)ids.forEach(i=>posts.add(i));else liveNoLink++;}
-      const costs=recs.filter(x=>bookedCost(x)&&x.price!==null),links=new Map();
-      for(const x of recs){if(!C.hasValue(x.clicks)||x.raw.sharedTracking||x.raw.identityAmbiguous)continue;const k=x.raw.trackingUrl||rowKeyOf(x.raw);links.set(k,Math.max(links.get(k)||0,x.clicks.value));}
-      const e=C.efficiency([{source:'ACCOUNTS',rows:own}]),matched=C.placementEfficiency(own);
+      const matched=C.placementEfficiency(own);
       const matchedClicks=own.reduce((n,r)=>n+(C.hasValue(matched.get(r)?.cpc)?C.num(r.clicks):0),0);
-      const totalPosts=posts.size+liveNoLink,totalClicks=links.size?[...links.values()].reduce((n,v)=>n+v,0):null;
-      const clicks=totalClicks!==null?M.value(totalClicks,{reason:'All tracked clicks on this account’s links, ever.'}):M.na('No tracked clicks.');
-      // Owner (26 Nov): clicks/post and clicks/$ alongside the existing (all-time) Clicks and CPC.
-      const perPost=totalClicks!==null&&totalPosts>0?M.value(totalClicks/totalPosts,{reason:'Total clicks ÷ live posts.'}):M.na('Needs at least one tracked click and one live post.');
-      const spend=costs.length?xKpis(recs).spend:M.na('No recorded costs.'),cpc=C.reportedCpc(spend,clicks);
-      const perDollar=C.hasValue(cpc)&&cpc.value>0?{...cpc,value:1/cpc.value,reason:'Recorded clicks divided by the same recorded spend. '+cpc.reason}:M.na('Needs positive recorded spend and tracked clicks.');
+      const totalPosts=posts.size+liveNoLink,clicks=recordClickTotal(recs);
+      // All efficiency values use the same account totals shown in the table.
+      const spend=recs.some(bookedCost)?C.financeSpend(recs.map(financeEntry)):M.na('No recorded costs.');
+      const views=C.viewsOf([{source:'ACCOUNTS',rows:own}]);
+      const cpc=C.reportedCpc(spend,clicks),perPost=C.reportedClicksPerPost(clicks,M.value(totalPosts)),perDollar=C.reportedClicksPerDollar(clicks,spend);
       return {...a,records:recs,campaigns:[...new Set(recs.map(x=>x.parent))],posts:totalPosts,
         spend,
-        views:C.viewsOf([{source:'ACCOUNTS',rows:own}]),
-        clicks,perPost,perDollar,matchedClicks,cpc,cpm:e.cpm};
+        views,
+        clicks,perPost,perDollar,matchedClicks,cpc,cpm:C.reportedCpm(spend,views)};
     });
   }
   function markAccountValue(rows){
@@ -921,11 +931,11 @@
   function customCampaignBody(slug,raw,linked,name){
     const page='added:'+slug,id='added-placements',records=raw.map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)})),f=xState(page,id);
     const nc=M.notConnected('No linked data source.'),k=linked?{clicks:C.num(linked.trackedClicks)===null?M.na('No recorded clicks.'):M.value(linked.trackedClicks),views:C.num(linked.xViews)===null?M.na('No verified X reading.'):M.value(linked.xViews),spend:C.num(linked.paidSpendKnown)===null?M.na('No recorded spend.'):M.value(linked.paidSpendKnown),cpc:null}:{clicks:nc,views:nc,spend:nc,cpc:nc};
-    const dash=D.dashboard(),codes=new Set(records.map(x=>String(x.raw.code||''))),series=dash?.activityReady?C.dailyEventSeries(dash.activity,{include:r=>codes.has(String(r.code))}):[];
+    const shown=records.filter(xMatch(f)),dash=D.dashboard(),codes=new Set(shown.map(x=>String(x.raw.code||''))),series=datedClicks(page,shown);
     const chart=U.chartPanel({id:'added-chart',allowEmptyWeek:true,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod(page))?.from,unit:'Clicks'}]},chartState(page,'added-chart'));
     const eff=C.placementEfficiency(records.map(x=>x.raw));
     const customHist=(dash?.history||[]).filter(h=>codes.has(String(h.code||''))).map(h=>({id:h.postId||h.code,at:h.at,views:h.views}));
-    return periodControls(page)+(linked?kpiStrip(scopedKpis(page,{},k,records.filter(xMatch(f)),{history:customHist})):kpiStrip(k))+chart+xTable(page,id,{title:'Listings',records,f,groups:false,empty:linked?'No placements recorded.':'No data source connected.',expand:x=>xDetail(x,eff)});
+    return periodControls(page)+(linked?kpiStrip(scopedKpis(page,{},xActive(f)?xKpis(shown):k,shown,{history:customHist})):kpiStrip(k))+chart+xTable(page,id,{title:'Listings',records,f,groups:false,empty:linked?'No placements recorded.':'No data source connected.',expand:x=>xDetail(x,eff)});
   }
   const RENDER={home:homePage,'all-accounts':accountsPage,discord:discordPage,'x-articles':xArticlesPage,'gta-vi':gtaPage,'viral-qrts':viralPage,'of-terms':ofPage,'guru-promotion':guruPage};
 
