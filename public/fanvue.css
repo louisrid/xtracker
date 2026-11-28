@@ -3040,3 +3040,39 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
   #fvShell #mainContent #fvBack .fv-icon{width:14px;height:14px}
   #fvShell #mainContent #fvHeader{margin-bottom:32px}
 }
+
+/* Final small-screen and desktop polish. Retain the shared layout and colour system. */
+body.fv .fv-tooltip,body.fv .fv-tooltip.is-chart{
+  max-width:min(320px,calc(100vw - 24px));background:#171717;border:1px solid #5A5A5A;
+  border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;color:#FFF;
+}
+body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-result){color:#FFF}
+#fvShell #fvPage :is(button,a,select,input):focus-visible{outline-width:2px;outline-offset:2px}
+#fvShell #fvPage :is(.fv-metric-value,.fv-num,.fv-updated){font-variant-numeric:tabular-nums}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-value .fv-dash{
+  font-weight:var(--fv-w-black);line-height:1.1;
+}
+@media(min-width:768px){
+  #fvShell #fvPage .fv-table :is(th,td){font-variant-numeric:tabular-nums}
+  #fvShell #fvPage .fv-table th button{gap:6px}
+  #fvShell #fvPage .fv-table th button:focus-visible{outline-offset:1px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord{padding:14px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){border-radius:12px}
+}
+@media(max-width:767px){
+  #fvShell #fvPage :is(.fv-subnav button,.fv-kpi-periods button,.fv-expand,.fv-ext.is-icon,.fv-home-discord-link){touch-action:manipulation}
+  #fvShell #fvPage .fv-table-panel .fv-table>tbody>tr.fv-row>td.is-name{overflow-wrap:anywhere}
+  #fvShell #fvPage .fv-table-panel .fv-table>tbody>tr.fv-row>td[data-column]:not(.is-name) .fv-num{font-variant-numeric:tabular-nums}
+  #fvShell #fvPage :is(.fv-search,.fv-select,.fv-mobile-sort){scroll-margin-top:72px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){border-radius:10px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-value .fv-dash{font-size:var(--fv-fs-l)}
+}
+@media(max-width:359px){
+  #fvShell #fvPage .fv-home-discord .fv-discord-heading{gap:3px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-home-discord-link{padding-inline:6px}
+}
+@media(hover:none){
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n):hover{
+    background:var(--fv-community-card);border-color:var(--fv-community-card-edge);border-left-color:#B5BCFF;
+  }
+}
