@@ -22,7 +22,7 @@ const qaOverview={checkedAt:new Date().toISOString(),campaigns:[
  qaCampaign('guru-rts','Guru RTs',[],{paidReposts:[qaG],rows:[{id:qaPost(2),publisher:'@qa2',postUrl:qaB.postUrl,views:2000,history:[]}]})
 ]};
 const qaActivity=(rows)=>rows.map(r=>({code:r.code,date:qaToday,clicks:r.clicks}));
-const qaMembers={latest:{date:qaToday,memberCount:24400},history:[{date:qaToday,memberCount:24400}],checkedAt:qaOverview.checkedAt};
+const qaMembers={latest:{date:qaToday,memberCount:24400},history:[{date:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date(qaNow-86400000)),memberCount:24395},{date:qaToday,memberCount:24400}],checkedAt:qaOverview.checkedAt};
 window.XTrackerCampaignReporting={getData:()=>qaOverview,status:()=>({}),ensure(){},refreshDiscord(){},discord:()=>({members:qaMembers,clicks:{total:100,last7Days:25,days:{[qaToday]:25},checkedAt:qaOverview.checkedAt}})};
 window.XTrackerApp={dashboard:()=>({activityReady:true,activity:qaActivity([qaA,qaB]),history:[]}),gta:()=>({report:{activity:qaActivity([qaQ]),originals:{activity:qaActivity([qaO])},mandy:{activity:qaActivity([qaM])}}}),of:()=>({report:{ready:true,activity:qaActivity([qaF])}}),loadGta(){},loadOf(){},showRecords(){},isUnlocked:()=>false};
 window.FanvueDirectory={state:{accounts:[{key:'X|unused',handle:'@unused',platform:'X'},{key:'Instagram|hidden',handle:'@hidden',platform:'Instagram'}],loaded:true},load(){}};
@@ -272,7 +272,7 @@ try{
    assert.ok(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.every(e=>getComputedStyle(e).fontVariantNumeric.includes('tabular-nums'))),route+' consistent numeric alignment');
    if(viewport.width<768)assert.ok(await page.locator('#fvPage :is(.fv-subnav button,.fv-kpi-periods button,.fv-home-discord-link)').evaluateAll(es=>es.every(e=>getComputedStyle(e).touchAction==='manipulation')),route+' phone controls respond to taps');
    if(viewport.width>=768){
-    assert.ok(await page.locator('#fvPage>.fv-kpi-periods,#fvPage.fv-dashboard-layout>.fv-subnav').evaluateAll(es=>es.every(e=>getComputedStyle(e).justifyContent==='flex-end')),route+' right-aligned desktop period selectors');
+    assert.ok(await page.locator('#fvPage>.fv-kpi-periods,#fvPage.fv-dashboard-layout>.fv-subnav').evaluateAll(es=>es.every(e=>{const last=e.lastElementChild;return last&&Math.abs(last.getBoundingClientRect().right-e.closest('#fvPage').getBoundingClientRect().right)<=1.1;})),route+' right-aligned desktop period selectors (visible button geometry)');
     assert.ok(await page.evaluate(()=>{const p=document.querySelector('#fvPage'),r=p.querySelector(':scope > .fv-kpi-periods'),l=p.querySelector(':scope > .fv-subnav,:scope > .fv-view-slot');if(!r||!l)return true;const a=l.getBoundingClientRect(),b=r.getBoundingClientRect(),c=p.getBoundingClientRect();return Math.abs(a.top-b.top)<=1&&a.right<=b.left&&Math.abs(a.left-c.left)<=1&&Math.abs(b.right-c.right)<=1&&getComputedStyle(l).justifyContent==='flex-start';}),route+' shared left/right desktop toolbar');
     assert.equal(await page.locator('#fvBack').evaluate(e=>getComputedStyle(e).height),'34px',route+' compact desktop Back slot');
     assert.equal(await page.locator('#fvHeader').evaluate(e=>getComputedStyle(e).marginBottom),'32px',route+' compact shared desktop header');
@@ -338,6 +338,11 @@ try{
    if(viewport.width<768)assert.equal(visual.clipped,false,route+' mobile rows must fit');
    const inset=await page.evaluate(()=>[...document.querySelectorAll('#fvPage>.fv-chart-panel>.fv-panel-head select[data-chart-measure],#fvPage>.fv-panel>.fv-panel-head .fv-control')].filter(e=>e.getBoundingClientRect().width>0).every(e=>{const a=e.getBoundingClientRect(),b=e.closest('.fv-panel-head').getBoundingClientRect(),p=e.closest('.fv-panel').getBoundingClientRect();return a.top-b.top>=6&&b.bottom-a.bottom>=6&&a.left-p.left>=8&&p.right-a.right>=8;}));
    assert.ok(inset,route+' nested controls have breathing room');
+   if(viewport.width<768&&route==='discord'){
+    assert.ok(await page.locator('#fvPage>.fv-chart-panel select[data-chart-measure]').isVisible(),'Discord live-style multi-metric control');
+    const result=await page.locator('#fvPage>.fv-chart-panel>.fv-panel-head').evaluate(e=>{const rect=n=>n.getBoundingClientRect(),h=rect(e),t=rect(e.querySelector('h2')),s=rect(e.querySelector('.fv-select')),n=rect(e.querySelector('.fv-chart-scope'));return t.right<=s.left+1&&n.right<=s.left+1&&s.top>=h.top+5&&s.bottom<=h.bottom-5&&n.top>=t.bottom-1&&n.bottom<=h.bottom+1;});
+    assert.ok(result,'Discord chart metric and week scope fit without clipping');
+   }
    const finish=await page.evaluate(()=>{const card=document.querySelector('#fvPage>.fv-strip>.fv-metric'),label=card.querySelector('.fv-metric-label'),value=card.querySelector('.fv-metric-value'),s=getComputedStyle(card),v=getComputedStyle(value),rect=card.getBoundingClientRect(),a=label.getBoundingClientRect(),z=value.getBoundingClientRect();return {background:s.backgroundColor,gradient:s.backgroundImage,radius:parseFloat(s.borderTopLeftRadius),weight:Number(v.fontWeight),center:Math.abs((a.top+z.bottom)/2-(rect.top+rect.bottom)/2),aligned:s.alignItems,justify:s.justifyContent};});
    if(viewport.width<768){
     assert.ok(["rgb(53, 23, 37)","rgb(38, 27, 61)","rgb(51, 35, 15)","rgb(34, 37, 42)","rgb(25, 43, 67)","rgb(33, 26, 61)","rgb(32, 40, 52)","rgb(18, 49, 58)","rgb(21, 52, 46)","rgb(24, 51, 34)"].includes(finish.background),route+' campaign-tinted KPI card '+JSON.stringify(finish));
