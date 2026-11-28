@@ -209,7 +209,7 @@
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:name(r)}),sort:name},
       {key:'type',label:'Type',type:'text',html:()=> 'RT',sort:()=> 'RT'},
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
-      {key:'views',label:'Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
+      {key:'views',label:'Post Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
       {key:'spend',label:'Spend',format:'money',get:spend},
       {key:'cost',label:'Cost/RT',format:'money',get:r=>{const m=spend(r),n=rtCount(r);return m?.state==='value'&&n>0?M.value(m.value/n):M.na('Needs verified spend and purchased RT count.');}},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
@@ -287,7 +287,7 @@
     const figures=U.strip([metric('Clicks','cursor',paid.clicks),metric('Views','eye',paid.views,'compact'),metric('Spend','wallet',paid.spend,'moneyShort'),metric('CPC','cursor',paid.cpc,'money')]);
     const discordHeading=U.panelHead('Discord','discord','<a class="fv-control fv-home-discord-link" href="#discord/'+active+'">'+U.icon('discord',15)+'View Discord</a>').replace('<span>Discord</span>','<span class="fv-discord-heading">Discord <span class="fv-discord-scope" title="'+esc(discordScope(active,community))+'">'+esc(tabs.find(t=>t.key===active).label)+'</span></span>');
     const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+
-      U.strip(discordMetrics(community),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
+      U.strip(discordMetrics(community,active),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
     const chart=dashboardChart(period);
     const lower=dashboardLayout==='8'?discord+chart:chart+discord;
     return {title:'Dashboard',refreshLabel:'Refresh All',chipHtml:'<span class="fv-campaign-chip" aria-hidden="true">'+U.icon('home',15)+'</span>',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:header+figures+lower+overviewNotice()};
@@ -369,8 +369,8 @@
 
   /* ---------- Home: Discord performance by period (This Week, Last Week, All Time) ---------- */
   // One presentation and one calculation for the Dashboard and dedicated Discord page.
-  function discordMetrics(stats){
-    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric('Net Growth','trend',stats.growth,'signed'),metric('Course Clicks','graduation',stats.clicks)];
+  function discordMetrics(stats,period){
+    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Total Growth':'Weekly Growth','trend',stats.growth,'signed'),metric('Course Clicks','graduation',stats.clicks)];
   }
   function discordStats(ws,today,lws,lwe){
     const dd=D.discord(),members=dd.members,clicks=dd.clicks;
@@ -387,9 +387,9 @@
     const dailyFor=end=>{
       if(!end)return growthFallback('No dated member reading in this period.');
       const previous=byDate.get(C.addDays(end.date,-1));
-      if(!previous)return growthFallback('Daily net growth needs a reading on '+C.dayLong(C.addDays(end.date,-1))+' and '+C.dayLong(end.date)+'. Missing days are not estimated.');
+      if(!previous)return growthFallback('Daily growth needs a reading on '+C.dayLong(C.addDays(end.date,-1))+' and '+C.dayLong(end.date)+'. Missing days are not estimated.');
       const approximate=[end,previous].some(h=>h.source==='DISCORD_INVITE_APPROXIMATE');
-      const reason='Net member change from '+C.dayLong(previous.date)+' to '+C.dayLong(end.date)+'. Not gross joins or a rolling 24-hour count.'+(end.source==='DISCORD_BOT_LIVE'?' Latest reading is live.':'')+(approximate?' Includes an approximate Discord invite snapshot.':'');
+      const reason='Member growth from '+C.dayLong(previous.date)+' to '+C.dayLong(end.date)+'. Not gross joins or a rolling 24-hour count.'+(end.source==='DISCORD_BOT_LIVE'?' Latest reading is live.':'')+(approximate?' Includes an approximate Discord invite snapshot.':'');
       return approximate?M.partial(end.memberCount-previous.memberCount,reason):M.value(end.memberCount-previous.memberCount,{reason});
     };
     const period=(from,to,isNow)=>{
@@ -399,7 +399,7 @@
         return {members:unknown,dailyGrowth:unknown,growth:unknown,startingMembers:unknown,growthFrom:'',growthTo:''};
       }
       const before=lastOnOrBefore(C.addDays(from,-1)),base=before||snaps.find(h=>h.date>=from&&h.date<=to);
-      const reason=base?'Net change between '+C.dayLong(base.date)+' and '+C.dayLong(end.date)+'. Not gross joins.':'Needs two member snapshots.';
+      const reason=base?'Member growth between '+C.dayLong(base.date)+' and '+C.dayLong(end.date)+'. Not gross joins.':'Needs two member snapshots.';
       const partial=base&&(base.date!==C.addDays(from,-1)||end.date!==to);
       const growth=!base||base.date===end.date?growthFallback('Needs two member snapshots.'+began):
         partial?M.partial(end.memberCount-base.memberCount,reason+' Complete period boundaries are not recorded.'):M.value(end.memberCount-base.memberCount,{reason});
@@ -418,7 +418,7 @@
       const covered=C.num(clicks.daysTotal),gap=covered!==null&&covered<clicks.total;
       return gap?M.partial(n,'Course button clicks with a recorded time ('+C.full(covered)+' of '+C.full(clicks.total)+' clicks have one).'):M.value(n,{reason:'Course button clicks recorded in this period.'});
     };
-    const allGrowth=first&&latest&&latest.date!==first.date?M.value(latest.memberCount-first.memberCount,{reason:'Net change from '+C.dayLong(first.date)+' to '+C.dayLong(latest.date)+'. Not gross joins.'}):growthFallback('Needs two member snapshots.'+began);
+    const allGrowth=first&&latest&&latest.date!==first.date?M.value(latest.memberCount-first.memberCount,{reason:'Member growth from '+C.dayLong(first.date)+' to '+C.dayLong(latest.date)+'. Not gross joins.'}):growthFallback('Needs two member snapshots.'+began);
     const recent=C.num(clicks?.last7Days);
     return {
       week:{...period(ws,today,true),clicks:clicksIn(ws,today)},
@@ -468,7 +468,7 @@
     const active=selectedPeriod('discord',st),todayUK=C.londonDay(Date.now()),startUK=C.weekStart(todayUK);
     const periodStats=discordStats(startUK,todayUK,C.addDays(startUK,-7),C.addDays(startUK,-1));
     const scoped=active==='all-time'?periodStats.all:active==='last-week'?periodStats.last:periodStats.week;
-    const strip=U.strip(discordMetrics(scoped));
+    const strip=U.strip(discordMetrics(scoped,active));
     const chartPeriod=periodRange(active)||{from:startUK,to:todayUK};
     const chartScope={text:active==='last-week'?'Last Week':'This Week',detail:discordDateRange(chartPeriod.from,chartPeriod.to)+(active==='all-time'?' · Daily chart; headline metrics are all time.':'')};
     // The last four weeks that have snapshots. Earlier weeks are never back-filled.
@@ -483,19 +483,19 @@
     const courseByWeek=new Map(courseSeries.map(p=>[p.week,p]));
     const dailyCourse=C.dailyEventSeries(Object.entries(clicks?.days||{}).map(([date,clicks])=>({date,clicks})));
     const chart=campaignChart(U.chartPanel({id:'discord-chart',allowEmptyWeek:true,headerNote:chartScope,measures:[
-      {key:'daily',label:'Daily Growth',title:'Daily Member Growth',series:dailyNet,period:'Day',weekFrom:chartPeriod.from,format:'signed',unit:'Net Members'},
+      {key:'daily',label:'Daily Growth',title:'Daily Member Growth',series:dailyNet,period:'Day',weekFrom:chartPeriod.from,format:'signed',unit:'Member Growth'},
       {key:'members',label:'Members',title:'Daily Members',series:dailyMembers,period:'Day',weekFrom:chartPeriod.from,unit:'Members',tipFormat:'count'},
       {key:'course',label:'Course Clicks',title:'Daily Course Clicks',series:dailyCourse,period:'Day',weekFrom:chartPeriod.from,unit:'Course Clicks'},
       // Owner (26 Nov): "Weekly X" naming, matching OF Terms' "Weekly Clicks"; no table view (line/bar only, per every other chart).
 
     ].filter(Boolean)},chartState('discord','discord-chart')),'Daily Member Growth');
     const ts=tableState('discord','discord-table');if(!ts.sort)ts.sort={key:'week',dir:-1};
-    const table=U.tablePanel({id:'discord-table',title:'Listings',icon:'users',dropEmptyRows:true,hideEmpty:false,search:true,searchPlaceholder:'Search weeks',searchText:r=>r.range,cls:'is-list is-discord-history',empty:'No verified weekly history',
+    const table=U.tablePanel({id:'discord-table',title:'Weekly History',icon:'users',dropEmptyRows:true,hideEmpty:false,search:true,searchPlaceholder:'Search weeks',searchText:r=>r.range,cls:'is-list is-discord-history',empty:'No verified weekly history',
       rows:weeks.slice().reverse(),rowKey:r=>r.week,
       columns:[
         {key:'week',label:'Week',type:'name',html:r=>esc(r.range)+(r.incomplete?' (in progress)':''),sort:r=>r.week},
         {key:'end',label:'Members',get:r=>r.end===null?M.na('No snapshot this week.'):M.value(r.end)},
-        {key:'net',label:'Net Growth',format:'signed',get:r=>r.value===null?M.na('Needs the previous week’s snapshot.'):M.value(r.value)},
+        {key:'net',label:'Weekly Growth',format:'signed',get:r=>r.value===null?M.na('Needs the previous week’s snapshot.'):M.value(r.value)},
         {key:'course',label:'Course Clicks',get:r=>courseByWeek.has(r.week)?M.value(courseByWeek.get(r.week).value):M.na('No dated course history in this week.')}
       ]},ts);
     // Owner (26 Nov): a short line saying what this page actually tracks, and the Weekly Stats table (previously built but never shown).
@@ -674,7 +674,7 @@
     const listState=tableState('x-articles',id);if(!listState.sort)listState.sort={key:tab==='rts'?'views':'clicks',dir:-1};
     const k=scopedKpis('x-articles',st,!s?null:tab==='overview'?{spend:s.spend,views:s.views,clicks:s.clicks,cpc:s.cpc}:xKpis(shown),tab==='overview'?records:shown);
     const rtK=s&&tab==='rts'?scopedRtKpis('x-articles',st,shown,xHistory(shown),C.viewsOf([{id:'article-rts',rows:shown.map(x=>x.raw)}]),new Set(shown.filter(actualPaid).map(x=>C.postId(x.raw.sourcePostUrl||x.raw.postUrl)).filter(Boolean)).size):null;
-    const strip=tab==='rts'?rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Articles','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Views','eye'],['Spend','wallet'],['Articles','doc']]):!k?loadingStrip(KPI_LOADING):kpiStrip(k);
+    const strip=tab==='rts'?rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Articles','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Articles','doc']]):!k?loadingStrip(KPI_LOADING):kpiStrip(k);
     // Chart history is limited to the posts in this tab.
     // The Paid RTs tab charts the articles the RTs promote (RT impressions are not measured).
     const own=(tab==='rts'?arts:shown).filter(x=>x.type!=='RT'),codes=new Set(own.map(x=>String(x.raw.code||''))),ids=postIdsOf(own);
@@ -835,7 +835,7 @@
     const adSpend=C.num(g?.boostSpendKnown);
     const chart=campaignChart(viewsChart('guru-chart','guru-promotion',guruHistory,{noun:'Views'}),'Daily Views');
     return {title:'Guru RTs',chip:'guru-promotion',refreshLabel:'Refresh',updated:ov?.checkedAt,
-      body:periodControls('guru-promotion',st)+(rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Posts','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Views','eye'],['Spend','wallet'],['Posts','doc']]))+
+      body:periodControls('guru-promotion',st)+(rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Posts','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Posts','doc']]))+
       chart+table+overviewNotice()+
       (adSpend!==null?U.supportPanel('Direct X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.value(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
   }

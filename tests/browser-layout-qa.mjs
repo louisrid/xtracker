@@ -432,7 +432,7 @@ try{
    assert.equal(await page.locator('#home-comparison').count(),0);
    assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC']);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
-   assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth','Net Growth','Course Clicks']);
+   assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth','Course Clicks']);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';
    assert.equal(await page.locator('.fv-home-discord .fv-panel-head .fv-discord-scope').innerText(),expectedDiscordLabel);
    assert.equal(await page.locator('.fv-home-discord > .fv-discord-scope').count(),0,'no extra Discord scope row');
@@ -440,7 +440,7 @@ try{
    assert.equal(await page.locator('#fvPage').getByText('Undated',{exact:true}).count(),0,'no visible undated tag');
    assert.ok(await page.locator('.fv-home-discord .fv-panel-head').evaluate(e=>{const h=e.querySelector('.fv-discord-heading'),b=e.querySelector('.fv-home-discord-link'),x=h.getBoundingClientRect(),y=b.getBoundingClientRect();return h.scrollWidth<=h.clientWidth+1&&x.right<=y.left+1;}),'compact Discord heading fits beside button');
    assert.equal(await page.locator('.fv-home-discord-link').getAttribute('href'),'#discord/'+period);
-   assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes('Net Growth'));
+   assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes(period==='all-time'?'Total Growth':'Weekly Growth'));
    const flat=await page.evaluate(()=>{
     const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e),mobile=innerWidth<768;
     return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&parseFloat(s(p).paddingLeft)>=7&&parseFloat(s(p).paddingRight)>=7&&parseFloat(s(strip).columnGap)>=5&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'2px')&&s(e).borderLeftWidth===(mobile?'2px':'3px')&&s(e).borderTopColor==='rgb(137, 146, 255)'&&s(e).backgroundColor==='rgb(45, 50, 125)'&&s(e).boxShadow==='none'&&['flex-start','start','flow-start'].includes(s(e).alignItems)&&e.querySelector('.fv-metric-label').getBoundingClientRect().width<=e.clientWidth+1&&[...e.querySelectorAll('.fv-num')].every(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=e.getBoundingClientRect().right+1)),details:{padding:s(p).padding,gap:s(strip).columnGap,stripBorder:s(strip).borderTopWidth,cards:cards.map(e=>({bg:s(e).backgroundColor,top:s(e).borderTopWidth,left:s(e).borderLeftWidth,color:s(e).borderTopColor,align:s(e).alignItems,labelWidth:e.querySelector('.fv-metric-label').getBoundingClientRect().width,width:e.clientWidth,nums:[...e.querySelectorAll('.fv-num')].map(n=>({text:n.textContent,scroll:n.scrollWidth,width:n.clientWidth,right:n.getBoundingClientRect().right,cardRight:e.getBoundingClientRect().right}))}))}};
