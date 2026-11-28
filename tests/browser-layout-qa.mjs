@@ -429,9 +429,9 @@ try{
    assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes('Net Growth'));
    const flat=await page.evaluate(()=>{
     const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e),mobile=innerWidth<768;
-    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&cards.every(e=>s(e).borderTopWidth==='0px'&&s(e).borderRightWidth==='0px'&&s(e).borderBottomWidth==='0px'&&s(e).borderLeftWidth==='0px'&&s(e).backgroundColor==='rgba(0, 0, 0, 0)'&&s(e).boxShadow==='none')};
+    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&parseFloat(s(p).paddingLeft)>=7&&parseFloat(s(p).paddingRight)>=7&&parseFloat(s(strip).columnGap)>=5&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'2px')&&s(e).borderLeftWidth===(mobile?'2px':'3px')&&s(e).borderTopColor==='rgb(137, 146, 255)'&&s(e).backgroundColor==='rgb(45, 50, 125)'&&s(e).boxShadow==='none'&&s(e).alignItems==='flex-start'&&e.querySelector('.fv-metric-label').getBoundingClientRect().width<=e.clientWidth+1&&[...e.querySelectorAll('.fv-num')].every(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=e.getBoundingClientRect().right+1))};
    });
-   assert.ok(flat.outer&&flat.inner,'Discord uses one saturated blue panel with unboxed metrics '+JSON.stringify(flat));
+   assert.ok(flat.outer&&flat.inner,'Discord uses padded darker blue inset KPI cards with matching bright borders '+JSON.stringify(flat));
    const homeVisual=await page.evaluate(()=>{
     const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],rect=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e);
     const nav=q('#fvPage>.fv-subnav'),active=nav.querySelector('[aria-current="page"]'),summary=q('.fv-home-community-strip'),cards=[...summary.children],main=q('#fvPage>.fv-strip>.fv-metric');
