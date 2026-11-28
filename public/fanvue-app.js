@@ -93,7 +93,7 @@
   const feedDown=()=>Boolean(D.overviewStatus().error)&&!D.overview();
   const FEED_DOWN='Data unavailable. The reporting feed did not respond and this browser has no saved copy yet.';
   // Loading placeholders list only the figures each page can show, so the strip does not jump.
-  const loadingStrip=labels=>U.strip(labels.map(([l,i])=>metric(l,i,feedDown()?M.na(FEED_DOWN):M.loading())));
+  const loadingStrip=labels=>U.strip(labels.map(([l,i])=>metric(l,i,feedDown()?M.na(FEED_DOWN):M.loading(),/^(Spend|CPC|Budget|Paid|Allocated|Committed|Planned|Remaining)$/i.test(l)?'money':'count')));
   const waiting=text=>feedDown()?'Data Unavailable':text;
   const money=v=>C.num(v)===null?'':esc(C.money(v));
   const count=v=>C.num(v)===null?'':esc(C.full(v));
@@ -863,13 +863,12 @@
     // Compact, campaign-wide (All Time) budget and IG summary, on the Overview only.
     const b=s?.budget;
     const budget=tab==='overview'&&b?U.supportPanel('All-Time Budget','wallet',U.inlineMetrics([
-      ['Budget',U.value(b.budget,'money')],
-      ['Paid',U.value(s.paidSpend,'money')],
-      ['Allocated',U.value(s.allocatedSpend,'money')],
-      ['Committed',U.value(M.value(s.committed||0),'money')],
-      ['Planned',U.value(M.value(s.planned||0),'money')],
-      ['Remaining',U.value(b.remaining,'money')],
-
+      ['Budget',U.numericValue(b.budget,'money')],
+      ['Paid',U.numericValue(s.paidSpend,'money')],
+      ['Allocated',U.numericValue(s.allocatedSpend,'money')],
+      ['Committed',U.numericValue(M.value(s.committed||0),'money')],
+      ['Planned',U.numericValue(M.value(s.planned||0),'money')],
+      ['Remaining',U.numericValue(b.remaining,'money')],
     ].filter(Boolean))):'';
     // Views chart for the posts in this tab (every post, including extra posts on a booking); Spend by group on the Overview.
     const ids=postIdsOf(shown);
@@ -967,7 +966,7 @@
     return {title:'Guru RTs',chip:'guru-promotion',refreshLabel:'Refresh',updated:ov?.checkedAt,
       body:periodControls('guru-promotion',st)+(rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Posts','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Posts','doc']]))+
       chart+table+overviewNotice()+
-      (adSpend!==null?U.supportPanel('All-Time X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.value(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
+      (adSpend!==null?U.supportPanel('All-Time X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.numericValue(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
   }
   // Two promoted posts by the same account are told apart by their post date.
   const postDay=id=>{try{return C.dayShort(C.londonDay(Number((BigInt(String(id))>>22n)+1288834974657n)));}catch{return '';}};

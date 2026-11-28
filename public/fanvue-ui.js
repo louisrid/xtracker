@@ -129,33 +129,30 @@
   function chipIcon(name,cls=''){return '<span class="fv-chipicon '+cls+'">'+icon(name,16)+'</span>';}
 
   /* ---------- metric strip (DESIGN §3, §4.1) ---------- */
-  // Keep the shared four-card frame; never show an unexplained dash for a metric.
-  function missingMetric(m){
-    const reason=m?.reason||'No verified reading for this metric.';
-    const label=m?.label||(m?.state==='notConnected'||/not connected|not configured/i.test(reason)?'Not connected':
-      /payment dates|costs? or dates|dates are unknown/i.test(reason)?'Spend unavailable':
-      /no clicks|zero clicks/i.test(reason)?'No clicks':
-      /no member snapshot|no dated course|no verified dated clicks|no verified view gains|needs two member snapshots|needs a reading|no starting snapshot|no dated member reading/i.test(reason)?'No history':
-      /not tracked|no tracked link|not measured/i.test(reason)||m?.state==='notTracked'?'Not tracked':'Unavailable');
-    return reasonButton(label,reason,'fv-metric-missing');
+  // Numeric boxes always show numbers, with currency/rate formatting as needed.
+  // A zero placeholder is presentation only: never turn missing data into an
+  // observed zero in the underlying descriptor, chart, aggregate or ratio.
+  function numericMetric(m,format='count'){
+    if(C.hasValue(m)&&C.num(m.value)!==null)return m;
+    const reason=m?.reason||(m?.state==='loading'?'Loading data.':'No verified reading for this metric.');
+    return C.M.partial(0,reason+' Displayed as '+formatValue(0,format)+' because a verified value is unavailable.',{placeholder:true});
+  }
+  function numericValue(m,format='count'){
+    return value(numericMetric(m,format),format);
   }
   function stripCell(it){
-    const m=displayMetric(it.metric,it.format),unavailable=!m||m.value===null||!['value','partial','stale'].includes(m.state);
-    // Rounded figures (1.61M, $4,441) show the exact value on hover and to screen readers.
-    const shown=unavailable?'':formatValue(m.value,it.format||'count');
-    const exact=unavailable?'':formatValue(m.value,/^money/.test(it.format||'')?'money':it.format==='rate'?'rate':'count');
-    // No notes under the numbers: scope and coverage (e.g. partial, includes planned) are in the hover text.
-    const tip=[!unavailable&&exact!==shown?'Exact: '+exact:'',!unavailable&&m.state==='partial'?'Partial: '+(m.reason||''):!unavailable&&m.state==='stale'?'Last verified: '+(m.reason||''):(!unavailable&&m.reason)||'',
-      !unavailable&&it.note?it.note:''].filter(Boolean).join(' · ');
+    const m=numericMetric(it.metric,it.format),format=it.format||'count';
+    const shown=formatValue(m.value,format);
+    const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'?'rate':'count');
+    const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
-    const interactive=!!it.chartId&&!unavailable,tag=interactive?'button':'div',inner=interactive?'span':'div';
+    const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value'+(unavailable&&m?.state!=='loading'?' is-state':'')+'"'+precise+'>'+(unavailable&&m?.state!=='loading'?missingMetric(m):value(m,it.format||'count'))+
-        (precise?'<span class="fv-sr"> (exact '+esc(exact)+')</span>':'')+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?m.reason:'')+'</'+inner+'>'+
     '</'+tag+'>';
   }
-  /* Only figures that exist are shown; slots without data are left out. */
+  /* The fixed number boxes never contain status words, chips or dashes. */
   function strip(items,{cls='',ariaLabel='Key metrics'}={}){
     const shown=items;
     if(!shown.length)return '';
@@ -438,6 +435,6 @@
     window.addEventListener('scroll',hideTip,{passive:true});
   }
 
-  window.FanvueUI=Object.freeze({icon,value,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,detailGrid,status,extLink,marker,accountMark,
+  window.FanvueUI=Object.freeze({icon,value,numericValue,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,detailGrid,status,extLink,marker,accountMark,
     inlineMetrics,supportLine,supportPanel,typeTag,bindTips,hideTip,formatValue,ageText,refreshAges,ICONS:Object.keys(P)});
 })();

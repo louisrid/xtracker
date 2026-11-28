@@ -340,7 +340,7 @@ test('known campaign launch after a reporting window gives zero exposure, not fa
  const now=Date.now(),today=C.londonDay(now),ws=C.weekStart(today),id=String((BigInt(Date.parse(today+'T00:00:00Z')-1288834974657)<<22n));
  const row={code:'GTAM-NEW',campaign:'GTAM',publisher:'New',paid:true,posted:true,cost:100,paidAt:today,postUrl:'https://x.com/test/status/'+id,trackingUrl:'https://example.com/new',clicks:50};
  const a=app({campaigns:[campaign('gta-mandy',[row])]});const html=a.pages['viral-qrts']({period:'last-week'}).body;
- assert.match(html,/>No clicks</);assert.ok((html.match(/class="fv-num"[^>]*>0</g)||[]).length>=2);
+ assert.doesNotMatch(html,/>No clicks</);assert.ok((html.match(/class="fv-num"[^>]*>0</g)||[]).length>=2);assert.match(html,/class="fv-num"[^>]*>\$0\.00</);
 });
 
 test('all derived ratios share the visible numerator and denominator and propagate source coverage',()=>{

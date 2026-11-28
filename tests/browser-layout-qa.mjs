@@ -100,6 +100,7 @@ try{
   // Manual refresh: test the real UI against a deliberately controlled asynchronous source.
   await open('home','Dashboard');
   const geometryBefore=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+  assert.ok(await page.locator('#fvPage .fv-metric-value,.fv-inline-metrics b').evaluateAll(es=>es.length>0&&es.every(e=>/^[+−-]?\$?[\d,.]+(?:[KMB%])?$/.test(e.textContent.trim()))),'number boxes contain numeric values only');
   const valuesBefore=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
   const buttonBefore=await page.locator('#fvRefresh').boundingBox();
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
