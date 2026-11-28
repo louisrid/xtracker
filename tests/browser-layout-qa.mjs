@@ -85,7 +85,8 @@ try{
   assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuemax'),'6');
   assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-value').evaluateAll(es=>es.length>0&&es.every(e=>getComputedStyle(e,'::after').animationName==='fv-spin'&&[...e.children].every(c=>getComputedStyle(c).visibility==='hidden'))),'only KPI values show loading wheels');
   assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-label').first().isVisible());
-  assert.ok(await page.locator('#home-comparison tbody .fv-row').first().isVisible());
+  assert.equal(await page.locator('#home-comparison').count(),0);
+  assert.ok(await page.locator('.fv-home-discord').isVisible());
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})),geometryBefore,'refresh preserves KPI geometry');
   qaJob={...qaJob,completed:3,label:'Updating sources…'};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
@@ -247,8 +248,8 @@ try{
    const top='#fvPage > ';
    const chart=q(top+'.fv-chart-panel'),table=q(top+'.fv-table-panel'),strip=q(top+'.fv-strip');
    const contained=(el,outer)=>{const a=el.getBoundingClientRect(),b=outer.getBoundingClientRect();return a.left>=b.left-1&&a.top>=b.top-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1;};
-   const heads=[chart,table].every(panel=>{const header=panel.querySelector('.fv-panel-head'),title=header.querySelector('h2');return contained(header,panel)&&contained(title,header)&&title.getBoundingClientRect().left>=panel.getBoundingClientRect().left+(innerWidth<768&&panel.classList.contains('fv-table-panel')?0:10);});
-   return {heads,title:box(q('#fvHeader .fv-title')).slice(0,2),header:box(q('#fvHeader')),strip:box(strip),card:box(strip.querySelector('.fv-metric')),chart:box(chart),plot:box(chart.querySelector('.fv-plot')),list:box(table).slice(0,3),toolbar:box(table.querySelector('.fv-table-tools')),cols:[...table.querySelectorAll('thead th')].map(e=>box(e)[2]),overflow:document.documentElement.scrollWidth>innerWidth+1,slots:chart.querySelectorAll('.fv-hit').length,bars:chart.querySelectorAll('[data-bar]').length,labels:chart.querySelectorAll('.fv-bar-value').length,cards:strip.querySelectorAll('.fv-metric').length};
+   const heads=[chart,table].filter(Boolean).every(panel=>{const header=panel.querySelector('.fv-panel-head'),title=header.querySelector('h2');return contained(header,panel)&&contained(title,header)&&title.getBoundingClientRect().left>=panel.getBoundingClientRect().left+(innerWidth<768&&panel.classList.contains('fv-table-panel')?0:10);});
+   return {heads,title:box(q('#fvHeader .fv-title')).slice(0,2),header:box(q('#fvHeader')),strip:box(strip),card:box(strip.querySelector('.fv-metric')),chart:box(chart),plot:box(chart.querySelector('.fv-plot')),list:table?box(table).slice(0,3):[],toolbar:table?box(table.querySelector('.fv-table-tools')):[],cols:table?[...table.querySelectorAll('thead th')].map(e=>box(e)[2]):[],overflow:document.documentElement.scrollWidth>innerWidth+1,slots:chart.querySelectorAll('.fv-hit').length,bars:chart.querySelectorAll('[data-bar]').length,labels:chart.querySelectorAll('.fv-bar-value').length,cards:strip.querySelectorAll('.fv-metric').length};
   });
   const auditContrast=async(route)=>{
    const violations=await page.evaluate(()=>{
@@ -258,7 +259,7 @@ try{
     const cards=all('#fvPage>.fv-strip>.fv-metric,#fvPage>.fv-chart-panel,#fvPage>.fv-home-discord,#fvPage>.fv-support'+(mobile?',#fvPage .fv-table-panel tbody>tr.fv-row':',#fvPage>.fv-table-panel'));
     const nums=all('#fvPage :is(.fv-metric-value,.fv-tile-value,.fv-inline-metrics,.fv-detail-grid,.fv-original-context) .fv-num'+(mobile?',#fvPage .fv-table-panel tbody>tr.fv-row .fv-num':''));
     const bad=[];
-    for(const e of cards){const s=css(e),width=parseFloat(s.borderTopWidth),key=e.classList.contains('fv-metric');if(key?(width!==(mobile?1:3)||ratio(s.borderTopColor,s.backgroundColor)<3):(width>0&&(!mobile&&e.classList.contains('fv-table-panel')?(width!==1||!['rgb(53, 53, 53)','rgb(64, 64, 64)'].includes(s.borderTopColor)):(width!==(mobile?1:2)||!(mobile?['rgb(58, 58, 61)']:['rgb(73, 73, 73)','rgb(90, 90, 90)']).includes(s.borderTopColor)))))bad.push({border:e.className,width,color:s.borderTopColor,bg:s.backgroundColor});}
+    for(const e of cards){const s=css(e),width=parseFloat(s.borderTopWidth),key=e.classList.contains('fv-metric');if(e.classList.contains('fv-home-discord')){if(width!==(mobile?1:2)||s.borderTopColor!=='rgb(89, 101, 217)')bad.push({border:e.className,width,color:s.borderTopColor});continue;}if(key?(width!==(mobile?1:3)||ratio(s.borderTopColor,s.backgroundColor)<3):(width>0&&(!mobile&&e.classList.contains('fv-table-panel')?(width!==1||!['rgb(53, 53, 53)','rgb(64, 64, 64)'].includes(s.borderTopColor)):(width!==(mobile?1:2)||!(mobile?['rgb(58, 58, 61)']:['rgb(73, 73, 73)','rgb(90, 90, 90)']).includes(s.borderTopColor)))))bad.push({border:e.className,width,color:s.borderTopColor,bg:s.backgroundColor});}
     for(const e of nums){const s=css(e),p=rect(e.parentElement),r=rect(e);if(s.backgroundColor!=='rgba(0, 0, 0, 0)'||parseFloat(s.borderTopLeftRadius)!==0||e.scrollWidth>e.clientWidth+1||r.width>p.width+1)bad.push({number:e.textContent,bg:s.backgroundColor,radius:s.borderTopLeftRadius,width:e.clientWidth,scroll:e.scrollWidth,parent:p.width});}
     if(!mobile)for(const e of all('#fvPage .fv-table-panel tr.fv-row .fv-num'))if(css(e).backgroundColor!=='rgba(0, 0, 0, 0)')bad.push({desktopTablePill:e.textContent});
     return bad;
@@ -411,17 +412,12 @@ try{
    for(const k of ['title','header'])close(g[k],reference[k],viewport.width+' dashboard '+period+' '+k);
    assert.deepEqual(await kpiStyle(),kpiReference,'Dashboard and campaign headline card styling match');
     // Dashboard retains the common page alignment, but restores its compact card and chart sizes.
-   for(const k of ['strip','chart','list','toolbar']){
-     if(k==='toolbar'&&viewport.width>=390&&viewport.width<768){
-      assert.ok(g.toolbar[2]>0&&g.toolbar[2]<g.list[2],'Dashboard has a compact two-column toolbar');
-      assert.ok(await page.locator('#home-comparison').evaluate(e=>{const a=e.querySelector('.fv-table-tools').getBoundingClientRect(),b=e.querySelector('.fv-mobile-sort').getBoundingClientRect();return Math.abs(a.top-b.top)<=1&&a.right<=b.left&&Math.abs(a.height-b.height)<=1;}),'Search and sort fit on one row');
-     }else close([g[k][0],g[k][2]],[reference[k][0],reference[k][2]],viewport.width+' Dashboard '+k+' width');
-    }
+   for(const k of ['strip','chart'])close([g[k][0],g[k][2]],[reference[k][0],reference[k][2]],viewport.width+' Dashboard '+k+' width');
    if(viewport.width<768){assert.equal(g.card[3],92);assert.equal(g.chart[3],216);}else{assert.equal(g.card[3],104);assert.equal(g.chart[3],310);}
    await auditPhone('Dashboard '+period);
-   if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot','list','toolbar','cols'])close(g[k],homeReference[k],viewport.width+' dashboard period '+period+' '+k);
-   assert.equal(await page.locator('#home-comparison .fv-row').count(),5);
-   if(viewport.width>=768)assert.equal(await page.locator('#home-comparison th[data-column="name"] button').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)','Campaign header stays white');
+   if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close(g[k],homeReference[k],viewport.width+' dashboard period '+period+' '+k);
+   assert.equal(await page.locator('#home-comparison').count(),0);
+   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC']);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),3);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';
    assert.equal(await page.locator('.fv-home-discord .fv-panel-head .fv-discord-scope').innerText(),expectedDiscordLabel);
@@ -432,65 +428,22 @@ try{
    assert.equal(await page.locator('.fv-home-discord-link').getAttribute('href'),'#discord/'+period);
    assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes('Net Growth'));
    const flat=await page.evaluate(()=>{
-    const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e);
-    const markers=[...document.querySelectorAll('#home-comparison .fv-campaign-row-name')].map(e=>getComputedStyle(e,'::before').backgroundColor);
-    return {outer:s(p).borderTopWidth===(innerWidth<768?'1px':'2px')&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&cards.every(e=>s(e).borderTopWidth==='0px'&&s(e).borderRightWidth==='0px'&&s(e).boxShadow==='none'),markers:markers.length===5&&new Set(markers).size===5};
+    const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e),mobile=innerWidth<768;
+    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(89, 101, 217)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'3px')&&s(e).borderTopColor==='rgb(115, 124, 229)'&&s(e).backgroundColor==='rgb(32, 35, 66)'&&s(e).boxShadow==='none')};
    });
-   assert.ok(flat.outer&&flat.inner&&flat.markers,'single Discord frame and distinct campaign markers '+JSON.stringify(flat));
+   assert.ok(flat.outer&&flat.inner,'Discord uses blue-violet metric cards without glow '+JSON.stringify(flat));
    const homeVisual=await page.evaluate(()=>{
     const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],rect=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e);
     const nav=q('#fvPage>.fv-subnav'),active=nav.querySelector('[aria-current="page"]'),summary=q('.fv-home-community-strip'),cards=[...summary.children],main=q('#fvPage>.fv-strip>.fv-metric');
-    const row=q('#home-comparison .fv-row'),metrics=[...row.querySelectorAll('td[data-column]:not(.is-name)')];
-    return {singleRow:!q('#fvPage>.fv-executive-controls')&&all('#fvPage>.fv-subnav button').every(e=>Math.abs(rect(e).top-rect(active).top)<1),active:css(active).backgroundColor==='rgb(199, 22, 103)',tabFit:nav.scrollWidth<=nav.clientWidth+1,scope:q('#home-chart-t')?.parentElement.querySelector('.fv-chart-scope')?.textContent,restored:['rgb(55, 24, 40)','rgb(53, 23, 37)'].includes(css(main).backgroundColor)&&parseFloat(css(main).borderTopLeftRadius)===(innerWidth<768?14:12)&&['flex-start','start','flow-start'].includes(css(main).alignItems)&&parseFloat(css(main).borderLeftWidth)===(innerWidth<768?2:3),restoredDetails:{bg:css(main).backgroundColor,radius:css(main).borderTopLeftRadius,align:css(main).alignItems,left:css(main).borderLeftWidth},compactCommunity:cards.every(e=>rect(e).height<=100)&&cards.every(e=>Math.abs(rect(e).top-rect(cards[0]).top)<1),compactRows:all('#home-comparison tbody>tr.fv-row').every(e=>rect(e).height<=160),rowHeights:all('#home-comparison tbody>tr.fv-row').map(e=>rect(e).height),grid:css(row).gridTemplateColumns,metricPairs:metrics.length===4&&Math.abs(rect(metrics[0]).top-rect(metrics[1]).top)<1&&Math.abs(rect(metrics[2]).top-rect(metrics[3]).top)<1&&rect(metrics[2]).top>rect(metrics[0]).top,
+    return {singleRow:!q('#fvPage>.fv-executive-controls')&&all('#fvPage>.fv-subnav button').every(e=>Math.abs(rect(e).top-rect(active).top)<1),active:css(active).backgroundColor==='rgb(199, 22, 103)',tabFit:nav.scrollWidth<=nav.clientWidth+1,scope:q('#home-chart-t')?.parentElement.querySelector('.fv-chart-scope')?.textContent,restored:['rgb(55, 24, 40)','rgb(53, 23, 37)'].includes(css(main).backgroundColor)&&parseFloat(css(main).borderTopLeftRadius)===(innerWidth<768?14:12)&&['flex-start','start','flow-start'].includes(css(main).alignItems)&&parseFloat(css(main).borderLeftWidth)===(innerWidth<768?2:3),restoredDetails:{bg:css(main).backgroundColor,radius:css(main).borderTopLeftRadius,align:css(main).alignItems,left:css(main).borderLeftWidth},compactCommunity:cards.every(e=>rect(e).height<=100)&&cards.every(e=>Math.abs(rect(e).top-rect(cards[0]).top)<1),
      summaryFits:cards.every(e=>rect(e).right<=rect(summary).right+1&&rect(e).left>=rect(summary).left-1)};
    });
    assert.ok(homeVisual.singleRow&&homeVisual.active&&homeVisual.tabFit, 'Home period row matches campaign layout '+JSON.stringify(homeVisual));
    assert.equal(homeVisual.scope,period==='last-week'?'Last Week':'This Week','visible chart scope');
    assert.ok(homeVisual.restored&&homeVisual.compactCommunity&&homeVisual.summaryFits,'Restored rounded rose KPI cards and compact Discord strip '+JSON.stringify(homeVisual));
-   if(viewport.width<768)assert.ok(homeVisual.compactRows,'Dashboard campaign rows are compact '+JSON.stringify(homeVisual.rowHeights));
-   if(viewport.width<768){assert.ok(homeVisual.metricPairs,'Home campaign values occupy a balanced 2x2 grid');
-    const clean=await page.evaluate(()=>{const css=e=>getComputedStyle(e),rows=[...document.querySelectorAll('#home-comparison tr.fv-row')],cells=rows.flatMap(r=>[...r.querySelectorAll('td[data-column]:not(.is-name)')]);return rows.every(r=>css(r).backgroundColor==='rgb(13, 13, 16)'&&css(r).borderTopWidth==='1px')&&cells.every(e=>css(e).flexDirection==='column'&&getComputedStyle(e,'::before').backgroundColor==='rgba(0, 0, 0, 0)')&&css(document.querySelector('.fv-home-discord>.fv-panel-head')).backgroundColor==='rgb(13, 13, 16)';});
-    assert.ok(clean,'mobile-only neutral cards, unboxed labels and flat Discord surface');
-   }
    await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});
-   if(viewport.width<768){
-    const realistic=await page.evaluate(()=>{
-     const row=document.querySelector('#home-comparison tbody>tr.fv-row'),saved=[];
-     for(const [key,value] of [['clicks','787'],['views','1,612,090'],['spend','$6,110.85'],['cpc','$3.19']]){
-      const td=row.querySelector('[data-column="'+key+'"]');const old=td.innerHTML;saved.push([td,old]);td.innerHTML='<span class="fv-num">'+value+'</span>';
-     }
-     const fit=saved.every(([td])=>{const span=td.firstElementChild,s=getComputedStyle(span),box=span.getBoundingClientRect(),pad=parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)+parseFloat(s.borderTopWidth)+parseFloat(s.borderBottomWidth);return box.width<=td.getBoundingClientRect().width+1&&box.height-pad<=parseFloat(s.lineHeight)+1&&span.scrollWidth<=span.clientWidth+1;});
-     for(const [td,old] of saved)td.innerHTML=old;return fit;
-    });
-    assert.ok(realistic,'live-sized campaign values fit on a single line');
-   }
   }
-  await page.evaluate(()=>{window.__qaChart=document.querySelector('#home-chart');window.__qaCard=document.querySelector('#fvPage .fv-metric');});
-  if(viewport.width>=768)await page.locator('#home-comparison [data-sort="spend"]').click();
-  else await page.locator('#home-comparison [data-mobile-sort]').selectOption('spend:-1');
-  const sorted=await geometry();for(const k of ['strip','chart','plot','list','toolbar','cols'])close(sorted[k],homeReference[k],viewport.width+' Dashboard sort '+k);
-  assert.equal(await page.evaluate(()=>window.__qaChart===document.querySelector('#home-chart')&&window.__qaCard===document.querySelector('#fvPage .fv-metric')),true);
-  await page.locator('#home-comparison [data-search]').fill('GTA');
-  assert.equal(await page.locator('#home-comparison .fv-row').count(),1);
-  const filteredHome=await geometry();for(const k of ['strip','chart','plot','list','toolbar','cols'])close(filteredHome[k],homeReference[k],viewport.width+' Dashboard search '+k);
-  await page.locator('#home-comparison [data-search]').fill('');
   if(viewport.width>=768){
-   const cell=page.locator('#home-comparison tbody tr.fv-row td[data-column="spend"]').first();
-   await cell.hover();
-   const hover=await page.evaluate(()=>{
-    const cells=[...document.querySelectorAll('#home-comparison tbody tr.fv-row td[data-column="spend"]')];
-    const others=[...document.querySelectorAll('#home-comparison tbody tr.fv-row td[data-column="views"]')];
-    return {column:cells.every(e=>getComputedStyle(e).backgroundColor===(e.matches(':hover')?'rgb(33, 18, 25)':'rgb(8, 6, 8)')),
-     other:others.every(e=>getComputedStyle(e).backgroundColor==='rgb(0, 0, 0)'),
-     yellow:cells.filter(e=>e.classList.contains('is-highlighted-number')).every(e=>getComputedStyle(e.querySelector('.fv-num')||e).color==='rgb(255, 154, 200)')};
-   });
-   assert.ok(hover.column&&hover.other&&hover.yellow,'hover highlights only the column and preserves sorted text '+JSON.stringify(hover));
-   await page.mouse.move(0,0);
-   assert.equal(await cell.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(0, 0, 0)','column highlight clears on mouse exit');
-   const nameCell=page.locator('#home-comparison tbody tr.fv-row td.is-name').first();
-   await nameCell.hover();
-   assert.ok(await nameCell.evaluate(e=>[...e.closest('tr').cells].filter(x=>x!==e).every(x=>getComputedStyle(x).backgroundColor==='rgb(8, 6, 8)')),'campaign name highlights its row subtly');
-   await page.mouse.move(0,0);
    await page.evaluate(()=>location.hash='all-accounts');
    const accountCell=page.locator('#acc-table tbody tr.fv-row td[data-column="clicks"]').first();
    await accountCell.hover();

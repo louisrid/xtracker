@@ -180,14 +180,26 @@ test('campaign and Discord views reserve four cards, a chart and listings even w
  assert.doesNotMatch(A.pages['all-accounts']({}).body,/fv-account-tag|fv-value-badge|is-best-value/);
 });
 
-test('dashboard always reserves campaign rows and follows the shared frame, even while loading',()=>{
- const html=app(null).pages.home({view:'all-time'}).body;
- const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),l=html.indexOf('home-comparison'),d=html.indexOf('fv-home-discord');
- assert.ok(k>=0&&k<g&&g<l&&l<d);
- assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,4);
- assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,3);
- assert.match(html.slice(d),/aria-label="Discord metrics"/);
- assert.equal((html.match(/class="fv-row"/g)||[]).length,5);
+test('dashboard has four headline KPIs including CPC, a chart and Discord but no redundant campaign table',()=>{
+ for(const view of ['this-week','last-week','all-time']){
+  const html=app(null).pages.home({view}).body;
+  const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),d=html.indexOf('fv-home-discord');
+  assert.ok(k>=0&&k<g&&g<d);
+  assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,4);
+  assert.match(html.slice(k,g),/>CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
+  assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,3);
+  assert.match(html.slice(d),/aria-label="Discord metrics"/);
+  assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
+ }
+});
+test('dashboard CPC weights matched costs and clicks across campaigns and excludes planned and shared links',()=>{
+ const day=C.londonDay(Date.now());
+ const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
+ const A=row('A',100,25),B=row('B',20,10),P={...row('P',900,900),planned:true},S={...row('S',1000,1000),sharedTracking:true};
+ const ov={campaigns:[campaign('x-articles',[A,P,S]),campaign('of-terms',[B])]};
+ const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5},{code:'P',date:day,clicks:900}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
+ assert.equal(a.dashboardCpc().value,120/35);
+ assert.equal(a.dashboardCpc({from:day,to:day}).value,120/8);
 });
 test('dashboard weekly clicks include scoped Short.io readings exactly once, not lifetime totals',()=>{
  const day=C.londonDay(Date.now());

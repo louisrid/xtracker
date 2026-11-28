@@ -278,18 +278,18 @@
     const active=tabs.some(t=>t.key===st.view)?st.view:'this-week';
     const period=active==='all-time'?null:active==='this-week'?{from:ws,to:today}:{from:lws,to:lwe};
     const dc=discordStats(ws,today,lws,lwe),community=active==='all-time'?dc.all:active==='this-week'?dc.week:dc.last;
-    const load=M.loading();let paid={clicks:load,views:load,spend:load,posts:load};
+    const load=M.loading();let paid={clicks:load,views:load,spend:load,cpc:load};
     if(S){
-      if(period)paid=periodTotals(period.from,period.to);
-      else{const T=C.homeTotals(ov,S);paid={clicks:clickBreakdown(),views:T.views,spend:T.spend,posts:M.value(livePosts(ov,Object.values(LIVE_SOURCES).flat()))};}
+      if(period)paid={...periodTotals(period.from,period.to),cpc:dashboardCpc(period)};
+      else{const T=C.homeTotals(ov,S);paid={clicks:clickBreakdown(),views:T.views,spend:T.spend,cpc:dashboardCpc()};}
     }
     const header=subTabs(tabs,active).replace('aria-label="Campaign sections"','aria-label="Dashboard periods"');
-    const figures=U.strip([metric('Clicks','cursor',paid.clicks),metric('Views','eye',paid.views,'compact'),metric('Spend','wallet',paid.spend,'moneyShort'),metric('Live Posts','check',paid.posts)]);
+    const figures=U.strip([metric('Clicks','cursor',paid.clicks),metric('Views','eye',paid.views,'compact'),metric('Spend','wallet',paid.spend,'moneyShort'),metric('CPC','cursor',paid.cpc,'money')]);
     const discordHeading=U.panelHead('Discord','discord','<a class="fv-control fv-home-discord-link" href="#discord/'+active+'">'+U.icon('discord',15)+'View Discord</a>').replace('<span>Discord</span>','<span class="fv-discord-heading">Discord <span class="fv-discord-scope" title="'+esc(discordScope(active,community))+'">'+esc(tabs.find(t=>t.key===active).label)+'</span></span>');
     const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+
       U.strip([metric('Members','users',community.members,'count'),metric('Net Growth','trend',community.growth,'signed'),metric('Course Clicks','graduation',community.clicks)],{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
-    const chart=dashboardChart(period),comparison=campaignComparison(S,period);
-    const lower=dashboardLayout==='2'||dashboardLayout==='5'?chart+discord+comparison:dashboardLayout==='3'?comparison+chart+discord:dashboardLayout==='8'?discord+chart+comparison:chart+comparison+discord;
+    const chart=dashboardChart(period);
+    const lower=dashboardLayout==='8'?discord+chart:chart+discord;
     return {title:'Dashboard',refreshLabel:'Refresh All',chipHtml:'<span class="fv-campaign-chip" aria-hidden="true">'+U.icon('home',15)+'</span>',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:header+figures+lower+overviewNotice()};
   }
   // The graph and period totals share the exact same scoped, dated click series.
@@ -341,25 +341,11 @@
     const reason=parts.map(([name,m])=>name+': '+(C.hasValue(m)?C.full(m.value):'not available')).join(' · ')+'. Recorded clicks across separate campaign links; provider filtering differs. This is not unique visitors or a human-only total.';
     return known.length<parts.length||known.some(([,m])=>m.state==='partial')?M.partial(total,reason+' Only available readings are included.'):M.value(total,{reason});
   }
-  function campaignComparison(S,period){
-    const load={clicks:M.loading(),views:M.loading(),spend:M.loading(),cpc:M.loading()};
-    const rows=NAV_ORDER.map(key=>{
-      const isViral=key==='viral-qrts',name=isViral?'Viral QRTs':C.CAMPAIGNS.find(c=>c.key===key).name;
-      const summary=S?(isViral?xKpis(gtaRecords().filter(x=>x.campaign==='Mandy')):S.find(s=>s.key===key)):null;
-      return {...(summary||load),key,name,alias:isViral};
-    });
-    if(S&&period)for(const row of rows)Object.assign(row,periodCampaign(row.key,period));
-    const ts=tableState('home','home-comparison');if(!ts.sort)ts.sort={key:'clicks',dir:-1};
-    return U.tablePanel({id:'home-comparison',title:'Campaigns',rows,rowKey:r=>r.key,hideEmpty:false,cls:'is-list is-home-comparison',minWidth:650,search:true,searchPlaceholder:'Search campaigns',searchText:r=>r.name,
-      columns:[{key:'name',label:'Campaign',type:'name',html:r=>'<a class="fv-campaign-row-name" style="--fv-row-accent:'+esc(C.PALETTE[look(r.key).color]?.icon||'#FFFFFF')+'" href="#'+esc(r.key)+'"'+(r.alias?' title="Included in GTA VI totals; counted once."':'')+'>'+esc(r.name)+'</a>',sort:r=>r.name},
-      {key:'clicks',label:'Clicks',get:r=>r.clicks},{key:'views',label:'Views',get:r=>r.views},{key:'spend',label:'Spend',format:'money',get:r=>r.spend},{key:'cpc',label:'CPC',format:'money',get:r=>r.cpc}]},ts);
-  }
-  function periodCampaign(key,period){
-    const records=key==='gta-vi'?gtaRecords():key==='viral-qrts'?gtaRecords().filter(x=>x.campaign==='Mandy'):key==='x-articles'?xaRecords():key==='of-terms'?ofRecords():guruRecords();
-    const totals=periodTotals(period.from,period.to,records,key==='gta-vi'?igSpendRecords():[]);
-    if(key==='guru-promotion')totals.views=scopedViews(xHistory(records,{includeGuru:true}),period);
-    const clicks=datedClickMetric(datedClicks(key,records),period.from,period.to);
-    return {...totals,clicks,cpc:scopedCpc(key,records,period)};
+  // Aggregate CPC uses unique, matched paid placements, never the allocated budget or an average of campaign ratios.
+  function dashboardCpc(period){
+    const records=[...xaRecords(),...gtaRecords(),...ofRecords()].filter(x=>x.type!=='RT');
+    if(period)return scopedCpc(x=>x.parent==='GTA VI'?'gta-vi':x.parent==='X Articles'?'x-articles':'of-terms',records,period);
+    return C.efficiency([{source:'DASHBOARD',rows:records.map(x=>x.raw.identityAmbiguous?{...x.raw,clickTracked:false}:x.raw)}]).cpc;
   }
   /* ---------- Home: This Week (owner, 26 Nov) ---------- */
   // UK week, Monday to today.
@@ -564,7 +550,7 @@
       const r=x.raw,day=paidDay(r);
       if(!actualPaid(x)||!day||day<period.from||day>period.to||x.live!==true||x.type==='RT'||x.price===null||!r.trackingUrl||r.sharedTracking||r.identityAmbiguous||usage.get(r.trackingUrl)>1)continue;
       const k=rowKeyOf(r);if(seen.has(k)||links.has(r.trackingUrl))continue;seen.add(k);links.add(r.trackingUrl);
-      const m=datedClickMetric(datedClicks(key,[x]),period.from,period.to);
+      const m=datedClickMetric(datedClicks(typeof key==='function'?key(x):key,[x]),period.from,period.to);
       if(!C.hasValue(m)){gaps++;continue;}
       const partial=C.num(r.datedPaidAmount),amount=partial===null?x.price:Math.min(x.price,partial);
       if(amount<x.price||m.state==='partial')gaps++;
@@ -1410,6 +1396,6 @@
     document.fonts?.ready?.then(queueNavFit);
   }
   window.FanvueApp=Object.freeze({hooks,rerender,go,parseHash,RECORDS,LEGACY,PAGES,data:D,state:pageState,tableState,
-    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,accountRows,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,pages:RENDER})});
+    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,dashboardCpc,accountRows,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,pages:RENDER})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

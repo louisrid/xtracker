@@ -2967,3 +2967,47 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
 @media(max-width:359px){
  #fvShell[data-campaign-theme] #fvPage.fv-campaign-layout>.fv-panel.fv-strip>.fv-metric:nth-child(n){padding-inline:10px}
 }
+
+/* Dashboard Discord: same compact metric-card design as the headline KPIs, with its own blue-violet palette. */
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord{
+  border-color:#5965D9;background:#090A13;border-radius:12px;box-shadow:none;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-panel-head,
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-panel-head:hover{
+  background:#15172C;border-bottom-color:#343B77;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-panel-head .fv-chipicon{
+  color:#A8AEFF;background:#292D59;border-color:#5965D9;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord .fv-home-discord-link{
+  background:#5865D9;border-color:#5865D9;color:#FFF;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord .fv-home-discord-link:hover{
+  background:#4652C2;border-color:#4652C2;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip{
+  background:#090A13;gap:10px;padding:12px;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){
+  background:#202342;border:3px solid #737CE5;border-left-color:#A0A7FF;border-radius:12px;
+  min-height:88px;padding:10px 12px;gap:6px;box-shadow:none;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n):hover{
+  background:#24284C;border-color:#929BFF;border-left-color:#A0A7FF;
+}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord .fv-metric-label>span:last-child{
+  background:#343B77;color:#E3E6FF;border-radius:4px;padding:2px 5px;line-height:1.2;
+}
+@media(max-width:767px){
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip{gap:6px;padding:8px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){
+    min-height:78px;border-width:1px;border-left-width:2px;border-radius:12px;padding:8px 4px;gap:5px;
+  }
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord .fv-metric-label>span:last-child{
+    background:transparent;color:#FFF;padding:0;
+  }
+}
+@media(max-width:359px){
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip{gap:4px;padding:6px}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){padding-inline:2px}
+}
