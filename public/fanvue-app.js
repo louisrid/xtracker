@@ -1026,6 +1026,12 @@
     for(let i=0;i<ordered.length;i++)if(host.children[i]!==ordered[i])host.insertBefore(ordered[i],host.children[i]||null);
     for(const el of [...host.children])if(!ordered.includes(el))el.remove();
   }
+  // Reveal the shell only after the route, theme, controls and first view are mounted.
+  // No artificial delay, no dependency on remote data or web fonts.
+  function finishBoot(shell){
+    if(!shell.hasAttribute('data-booting'))return;
+    shell.removeAttribute('data-booting');shell.classList.add('is-mounted');
+  }
   function render(){
     U.hideTip();
     const r=current;
@@ -1041,7 +1047,7 @@
       setNav(rec.parent);setTitle(rec.title);
       $('fvHeader').hidden=true;$('fvPage').hidden=true;$('fvPage').innerHTML='';$('fvRecords').hidden=false;
       D.app()?.showRecords?.(r.key);recordsShown=true;
-      syncRefreshUI();return;
+      finishBoot(shell);syncRefreshUI();return;
     }
     // Leave the record views only on navigation; re-renders must not close an open editor.
     if(recordsShown||!$('fvRecords').hidden){D.app()?.showRecords?.('');recordsShown=false;}
@@ -1077,6 +1083,7 @@
     $('fvPage').classList.toggle('fv-accounts-layout',r.kind==='page'&&r.key==='all-accounts');
     $('fvPage').classList.toggle('fv-dashboard-layout',r.kind==='page'&&r.key==='home');
     mountPage($('fvPage'),page.body,r.kind==='page'?'page:'+r.key:r.canonical);
+    finishBoot(shell);
     for(const el of $('fvPage').querySelectorAll('.fv-table-wrap')){const id=el.closest('.fv-table-panel')?.id;if(scrolls.has(id))el.scrollLeft=scrolls.get(id);}
     drawCharts();
     restoreFocus(focus);
@@ -1170,7 +1177,9 @@
     if(refreshDeployment&&deployment!==refreshDeployment)resetRefreshState();
     refreshDeployment=deployment;
   }
+  let refreshStatusTimer=0;
   function syncRefreshUI(){
+    clearTimeout(refreshStatusTimer);refreshStatusTimer=0;
     const run=activeRefresh,busy=busyJob(run),here=!!run&&current.kind!=='records',affected=relevantJob(run);
     const page=$('fvPage'),btn=$('fvRefresh'),progress=$('fvRefreshProgress'),track=$('fvRefreshTrack'),status=$('fvRefreshStatus');
     btn.disabled=busy;btn.classList.toggle('is-busy',busy&&here);
@@ -1193,12 +1202,14 @@
     progress.hidden=!(busy&&here&&!btn.hidden);
     if(progress.hidden){
       $('fvRefreshFill').style.width='0%';$('fvRefreshCount').textContent='';$('fvRefreshStage').textContent='';track.setAttribute('aria-valuemax','1');track.setAttribute('aria-valuenow','0');track.removeAttribute('aria-valuetext');
-      if(run&&!busy&&affected){const ok=run.state==='complete';status.textContent=ok?'Updated':'Latest available data';status.className='fv-refresh-status '+(ok?'is-ok':'is-error');status.title=(run.issues||[]).join('; ')||status.textContent;status.setAttribute('aria-label',status.textContent);}
+      const ok=run?.state==='complete',remaining=ok?Date.parse(run.finishedAt||'')+5000-Date.now():0;
+      if(run&&!busy&&affected&&(!ok||remaining>0)){status.textContent=ok?'Updated':'Latest available data';status.className='fv-refresh-status '+(ok?'is-ok':'is-error');status.title=(run.issues||[]).join('; ')||status.textContent;status.setAttribute('aria-label',status.textContent);if(ok)refreshStatusTimer=setTimeout(syncRefreshUI,remaining+25);}
       else{status.textContent='';status.className='fv-refresh-status';status.removeAttribute('title');status.removeAttribute('aria-label');}
       return;
     }
     const total=Math.max(1,run.total||1),completed=Math.min(total,Math.max(0,run.completed||0));
-    $('fvRefreshStage').textContent=run.label||'Refreshing connected sources…';
+    $('fvRefreshStage').textContent=run.state==='queued'?'Starting…':'Updating…';
+    $('fvRefreshStage').title=run.label||'Updating connected sources';
     $('fvRefreshCount').textContent=completed+' / '+total;
     track.setAttribute('aria-valuemax',String(total));track.setAttribute('aria-valuenow',String(completed));track.setAttribute('aria-valuetext',completed+' of '+total+' refresh tasks completed');
     $('fvRefreshFill').style.width=(100*completed/total)+'%';

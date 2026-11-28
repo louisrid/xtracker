@@ -2738,19 +2738,12 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
 #fvShell #fvRefreshCount{flex:none;font-variant-numeric:tabular-nums}
 #fvShell .fv-refresh-track{height:4px;overflow:hidden;border-radius:3px;background:#252525}
 #fvShell #fvRefreshFill{height:100%;display:block;width:0%;background:var(--fv-accent,#F0357C);border-radius:3px;transition:width .22s ease}
-#fvShell #fvPage.is-kpi-refreshing>.fv-panel.fv-strip>.fv-metric>.fv-metric-value{position:relative;color:transparent!important}
-#fvShell #fvPage.is-kpi-refreshing>.fv-panel.fv-strip>.fv-metric>.fv-metric-value>*{visibility:hidden!important}
-#fvShell #fvPage.is-kpi-refreshing>.fv-panel.fv-strip>.fv-metric>.fv-metric-value::after{
- content:"";position:absolute;box-sizing:border-box;width:26px;height:26px;left:50%;top:50%;margin:-13px 0 0 -13px;
- border:3px solid #292929;border-top-color:var(--fv-accent,#F0357C);border-right-color:var(--fv-accent,#F0357C);border-radius:50%;animation:fv-spin .8s linear infinite;pointer-events:none;
-}
+/* Keep verified numbers visible while the shared refresh is in progress. */
 @media(max-width:767px){
- #fvShell #fvRefreshProgress{width:100%;top:calc(100% + 3px)}
- #fvShell #fvPage.is-kpi-refreshing>.fv-panel.fv-strip>.fv-metric>.fv-metric-value::after{width:22px;height:22px;margin:-11px 0 0 -11px}
+ #fvShell #fvRefreshProgress{width:100%;top:calc(100% + 1px)}
 }
 @media(prefers-reduced-motion:reduce){
  #fvShell #fvRefreshFill{transition:none}
- #fvShell #fvPage.is-kpi-refreshing>.fv-panel.fv-strip>.fv-metric>.fv-metric-value::after{animation:none}
  #fvShell #fvRefresh.is-busy .fv-icon{animation:none}
 }
 
@@ -3140,4 +3133,28 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 #fvShell[data-campaign-theme="discord"] #fvPage>.fv-strip .fv-metric-label>span:last-child{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal}
 @media(max-width:767px){
  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-label{min-height:28px}
+}
+
+/* Initial mount and manual refresh: one calm indicator, never a flash of the default theme.
+   Do not animate navigation or feed rerenders, and never obscure saved figures. */
+#fvShell.is-mounted #mainContent{animation:fv-first-paint .14s ease-out both}
+@keyframes fv-first-paint{from{opacity:.45}to{opacity:1}}
+#fvShell #fvHeader #fvRefresh{flex-shrink:0;transition:background-color .14s ease,border-color .14s ease}
+#fvShell #fvHeader #fvRefresh[hidden]{display:none!important}
+#fvShell[data-campaign-theme] #fvHeader #fvRefresh.is-busy:disabled{
+ opacity:1;filter:none;cursor:progress;background:var(--fv-theme-fill);border-color:var(--fv-outline);color:#FFF;
+}
+#fvShell #fvRefreshProgress{top:calc(100% + 1px);gap:2px;animation:fv-refresh-enter .12s ease-out both}
+#fvShell .fv-refresh-progress-copy{font-size:var(--fv-fs-s);line-height:12px}
+#fvShell .fv-refresh-track{height:3px;border-radius:3px;background:#272727}
+#fvShell #fvRefreshStatus:not(:empty){top:calc(100% + 2px);line-height:14px}
+@keyframes fv-refresh-enter{from{opacity:0}to{opacity:1}}
+#fvShell #fvPage .fv-metric-value>.fv-skel{
+ width:min(76px,72%);max-width:100%;height:20px;max-height:1em;border-radius:5px;
+ background:rgba(255,255,255,.14);animation:fv-skeleton-breathe 1.35s ease-in-out infinite;
+}
+@keyframes fv-skeleton-breathe{0%,100%{opacity:.55}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ #fvShell.is-mounted #mainContent,#fvShell #fvRefreshProgress,#fvShell #fvPage .fv-metric-value>.fv-skel{animation:none}
+ #fvShell #fvHeader #fvRefresh{transition:none}
 }

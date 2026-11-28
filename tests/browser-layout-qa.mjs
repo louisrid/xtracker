@@ -67,7 +67,23 @@ try{
   let page=await context.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await context.route('**/*',route=>/^(https:\/\/fonts\.(googleapis|gstatic)\.com\/)/.test(route.request().url())||route.request().url().startsWith(base)?route.continue():route.abort());
-  await page.goto(base+'/#gta-vi');await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded);
+  // Hold the application script to inspect the actual uninitialised first paint.
+  let releaseBoot;const bootGate=new Promise(resolve=>{releaseBoot=resolve;});
+  const appScript=/\/fanvue-app\.js(?:\?|$)/;
+  await page.route(appScript,async route=>{await bootGate;await route.continue();});
+  try{
+   await page.goto(base+'/#gta-vi',{waitUntil:'commit'});
+   await page.locator('#fvBoot').waitFor({state:'visible'});
+   assert.equal(await page.locator('#fvRefresh').isVisible(),false,'no default pink refresh button before route/theme');
+   assert.equal(await page.locator('#fvHeader').isVisible(),false,'no uninitialised header');
+   await page.screenshot({path:dir+'/cold-start-'+viewport.width+'.png'});
+  }finally{releaseBoot();}
+  await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded&&!document.querySelector('#fvShell').hasAttribute('data-booting')&&document.querySelector('#fvTitle')?.textContent==='GTA VI');
+  await page.unroute(appScript);
+  assert.equal(await page.locator('#fvBoot').isVisible(),false);
+  assert.equal(await page.locator('#fvRefresh').isVisible(),true);
+  assert.equal(await page.locator('#fvRefresh').evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('#fvShell').evaluate(e=>{const probe=document.createElement('i');probe.style.color=getComputedStyle(e).getPropertyValue('--fv-theme-fill').trim();e.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}),'correct route theme from first visible frame');
+  assert.equal(qaRefreshCalls,0,'cold start never starts a manual refresh');
   const open=async(route,title)=>{
    await page.mouse.move(0,0);
    await page.evaluate(route=>{location.hash=route;},route);
@@ -79,11 +95,18 @@ try{
   // Manual refresh: test the real UI against a deliberately controlled asynchronous source.
   await open('home','Dashboard');
   const geometryBefore=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+  const valuesBefore=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
+  const buttonBefore=await page.locator('#fvRefresh').boundingBox();
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
   await page.waitForFunction(()=>document.querySelector('#fvPage').classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvRefreshProgress').hidden);
   assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuenow'),'0');
   assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuemax'),'6');
-  assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-value').evaluateAll(es=>es.length>0&&es.every(e=>getComputedStyle(e,'::after').animationName==='fv-spin'&&[...e.children].every(c=>getComputedStyle(c).visibility==='hidden'))),'only KPI values show loading wheels');
+  assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),valuesBefore,'cached values survive manual refresh');
+  assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-value').evaluateAll(es=>es.length>0&&es.every(e=>getComputedStyle(e,'::after').animationName!=='fv-spin'&&[...e.children].every(c=>getComputedStyle(c).visibility!=='hidden'))),'no KPI spinners or obscured numbers');
+  assert.deepEqual(await page.locator('#fvRefresh').boundingBox(),buttonBefore,'refresh button stays the same size and position');
+  assert.equal(await page.locator('#fvRefresh').evaluate(e=>getComputedStyle(e).opacity),'1','no disabled-state flash');
+  assert.equal(await page.locator('#fvRefreshStage').innerText(),'Updating…');
+  assert.ok(await page.evaluate(()=>{const a=document.querySelector('#fvRefreshProgress').getBoundingClientRect(),b=document.querySelector('#fvPage').getBoundingClientRect();return a.bottom<=b.top+1;}),'compact progress fits existing header gap');
   assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-label').first().isVisible());
   assert.equal(await page.locator('#home-comparison').count(),0);
   assert.ok(await page.locator('.fv-home-discord').isVisible());
