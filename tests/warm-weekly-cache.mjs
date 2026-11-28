@@ -17,6 +17,7 @@ await ctx.route('**/*',r=>{
 });
 const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
 try{
+ let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v69-clear-metrics')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.FanvueApp&&document.querySelector('#fvRefresh')&&!document.querySelector('#fvRefresh').hidden,{},{timeout:60000});
  let job=await status(),waitUntil=Date.now()+240000;
@@ -37,7 +38,7 @@ try{
  }));
  console.log('CACHE_SOURCES '+JSON.stringify(readSources));
  const routes=[['home','Dashboard'],['gta-vi','GTA VI'],['gta-vi/lucia','GTA VI'],['gta-vi/mandy','GTA VI'],['viral-qrts','Viral QRTs'],['x-articles','X Articles'],['x-articles/articles','X Articles'],['x-articles/rts','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord']];
- const periods=['this-week','last-week'];
+ const periods=['this-week','last-week','all-time'];
  const capture=async(label)=>{
    await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready&&window.XTrackerCampaignReporting?.discord()?.members?.ok&&window.XTrackerCampaignReporting?.discord()?.clicks?.ok,{},{timeout:120000});
    const entries=[];
@@ -48,12 +49,14 @@ try{
        const sel=route==='home'?'#fvPage [data-view="'+period+'"]':'#fvPage>.fv-kpi-periods [data-period="'+period+'"]';
        await page.locator(sel).click();
        await page.waitForFunction(s=>document.querySelector(s)?.getAttribute('aria-pressed')==='true'&&!document.querySelector('#fvPage')?.classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvPage>.fv-strip .fv-skel'),sel,{timeout:60000});
-       const values=await page.locator('#fvPage>.fv-strip>.fv-metric').evaluateAll(es=>es.map(e=>({label:e.querySelector('.fv-metric-label>span:last-child').textContent.trim(),value:e.querySelector('.fv-num')?.textContent.trim()||null,reason:e.querySelector('.fv-metric-value')?.getAttribute('data-reason')||e.querySelector('.fv-dash')?.getAttribute('data-reason')||null})));
+       const values=await page.locator('#fvPage>.fv-strip>.fv-metric').evaluateAll(es=>es.map(e=>({label:e.querySelector('.fv-metric-label>span:last-child').textContent.trim(),value:e.querySelector('.fv-num')?.textContent.trim()||null,status:e.querySelector('.fv-metric-missing')?.firstChild?.textContent?.trim()||null,reason:e.querySelector('.fv-metric-value')?.getAttribute('data-reason')||e.querySelector('.fv-metric-missing')?.getAttribute('data-reason')||null})));
        assert.equal(values.length,4,route+' '+period+' four metrics');
+       assert.ok(values.every(v=>v.value!==null||!!v.status),route+' '+period+' no empty metric cards');
+       assert.equal(await page.locator('#fvPage .fv-metric-value .fv-dash').count(),0,'no dash placeholders');
        const chart=await page.locator('#fvPage>.fv-chart-panel .fv-chart-scope').innerText();
-       assert.equal(chart,period==='this-week'?'This Week':'Last Week');
+       assert.equal(chart,period==='last-week'?'Last Week':'This Week');
        entries.push({route,period,values,chart});
-       console.log('WEEKLY_CACHE '+JSON.stringify({pass:label,route,period,values:values.map(({label,value})=>[label,value]),chart}));
+       console.log('WEEKLY_CACHE '+JSON.stringify({pass:label,route,period,values:values.map(({label,value,status})=>[label,value??status]),chart}));
      }
    }
    return entries;
@@ -63,5 +66,5 @@ try{
  const second=await capture('after-reload');
  assert.equal(submitted,1,'navigation and reload did not trigger extra refresh');
  assert.deepEqual(errors,[],'no browser exceptions');
- console.log('CACHE_VERIFIED '+JSON.stringify({routeViews:routes.length,periods,first:first.length,reloaded:second.length,unavailable:second.flatMap(x=>x.values.filter(v=>v.value===null).map(v=>({route:x.route,period:x.period,label:v.label}))),refresh:job.state,issues:job.issues}));
+ console.log('CACHE_VERIFIED '+JSON.stringify({routeViews:routes.length,periods,first:first.length,reloaded:second.length,unavailable:second.flatMap(x=>x.values.filter(v=>v.value===null).map(v=>({route:x.route,period:x.period,label:v.label,status:v.status,reason:v.reason}))),refresh:job.state,issues:job.issues}));
 }finally{await browser.close();}
