@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
 import {countPlannedAsPaid} from '../netlify/functions/gta-report.mjs';
-import {applyPaymentDates} from '../netlify/lib/payment-dates.mjs';
+import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
 import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
 import {parseDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
 await import('../public/fanvue-core.js');
@@ -37,12 +37,12 @@ test('CPC and clicks per dollar use matched paid traffic and exclude planned and
   assert.equal(C.efficiency([{rows}]).cpc.value,4);
   assert.equal(1/C.efficiency([{rows}]).cpc.value,.25);
 });
-test('weekly spend follows payment date independently of post date; undated payments are partial',()=>{
+test('weekly spend follows confirmed dates or the first assumed reporting week',()=>{
   const ov={campaigns:[campaign('x-articles',[{code:'A1',paid:true,posted:true,cost:100,paidAt:'2026-11-24T12:00:00Z',postUrl:url(1)},{code:'A2',paid:true,posted:true,cost:250,postUrl:url(2)}])]};
   const r=app(ov).periodTotals('2026-11-23','2026-11-29');
-  assert.equal(r.spend.value,100);assert.equal(r.spend.state,'partial');
+  assert.equal(r.spend.value,350);assert.equal(r.spend.state,'value');
   const missing=app({campaigns:[campaign('x-articles',[{code:'A3',paid:true,cost:50}])]}).periodTotals('2026-11-23','2026-11-29');
-  assert.equal(missing.spend.value,null);
+  assert.equal(missing.spend.value,50);
 });
 test('views never fabricate zero gain on a day with no reading or assign multi-day gains to a single day',()=>{
   const d=C.dailySeries([{id:'old',at:'2026-11-23T12:00:00Z',views:100},{id:'old',at:'2026-11-26T12:00:00Z',views:400}],{now:Date.parse('2026-11-26T15:00:00Z')});
@@ -208,7 +208,7 @@ test('reported CPC preserves scope and coverage; unknown spend and zero clicks d
  const c=C.reportedCpc(C.M.partial(300,'Recorded allocation; some dates missing.'),C.M.value(100));
  assert.equal(c.value,3);assert.equal(c.state,'partial');assert.match(c.reason,/300.*100/);
  assert.equal(C.reportedCpc(C.M.value(300),C.M.value(0)).label,'No clicks');
- assert.equal(C.reportedCpc(C.M.na('Payment dates missing.'),C.M.value(30)).label,'Dates missing');
+ assert.equal(C.reportedCpc(C.M.na('Payment dates missing.'),C.M.value(30)).label,'Spend unavailable');
  assert.equal(C.reportedCpc(C.M.value(0),C.M.value(30)).value,0);
  assert.equal(C.reportedCpc(C.M.loading(),C.M.value(30)).state,'loading');
 });
@@ -223,9 +223,9 @@ test('dashboard weekly clicks include scoped Short.io readings exactly once, not
  assert.equal(a.periodTotals(day,day).clicks.value,12);
 });
 
-test('only the confirmed portion of a changed payment amount is allocated to its known week',()=>{
+test('a changed payment amount retains its confirmed portion and assigns the undated remainder',()=>{
  const ov={campaigns:[campaign('gta-mandy',[{code:'GTAM-N',campaign:'GTAM',publisher:'Nekt_0',paid:true,cost:100,paidAt:'2026-11-25',datedPaidAmount:70}])]};
- const r=app(ov).periodTotals('2026-11-23','2026-11-29');assert.equal(r.spend.value,70);assert.equal(r.spend.state,'partial');
+ const r=app(ov).periodTotals('2026-11-23','2026-11-29');assert.equal(r.spend.value,100);assert.equal(r.spend.state,'value');
 });
 
 test('old saved campaign data receives confirmed payment dates without losing all-time spend',()=>{
@@ -233,12 +233,12 @@ test('old saved campaign data receives confirmed payment dates without losing al
  const raw={ok:true,campaigns:[campaign('gta-mandy',rows.slice(0,3)),campaign('gta-qrts',rows.slice(3))]};
  const migrated=applyPaymentDates(raw);assert.equal(raw.campaigns[0].rows[0].paidAt,undefined);
  assert.equal(migrated.campaigns[0].paidSpendKnown,330);
- assert.equal(app(raw).periodTotals('2026-11-23','2026-11-29').spend.value,280);
+ assert.equal(app(raw).periodTotals('2026-11-23','2026-11-29').spend.value,655);
  assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.value,75);
- assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.state,'partial');
+ assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.state,'value');
  const missing=app({campaigns:[campaign('x-articles',[{code:'null-date',paid:true,cost:100,paidAt:null}])]}).periodTotals('2026-11-23','2026-11-29').spend;
- assert.equal(missing.value,null);assert.equal(missing.label,undefined);assert.equal(missing.displayDash,true);assert.match(missing.reason,/Payment dates are not recorded/);
- assert.match(app(raw).pages.home({view:'this-week'}).body,/\$280/);
+ assert.equal(missing.value,100);assert.match(missing.reason,/assumed reporting week/);
+ assert.match(app(raw).pages.home({view:'this-week'}).body,/\$655/);
 });
 
 test('GTA VI spend includes allocations once, retaining genuine paid flags',()=>{
@@ -366,4 +366,28 @@ test('publisher and campaign aggregates exclude cross-campaign and ambiguous tra
  const k=a.xKpis(rows),p=a.accountRows(rows)[0];
  assert.equal(k.clicks.value,25);assert.equal(k.clicks.state,'partial');assert.equal(k.cpc.value,6);
  assert.equal(p.clicks.value,25);assert.equal(p.clicks.state,'partial');assert.equal(p.spend.value,150);assert.equal(p.cpc.value,6);assert.equal(p.perDollar.value,25/150);assert.equal(p.cpm.value,100);
+});
+
+test('assumed weeks persist across refreshes and rollover, with confirmed dates taking precedence',async()=>{
+ const a={code:'A',paid:true,cost:100},b={code:'B',paid:true,cost:80,paidAt:'2026-11-16',datedPaidAmount:50},c={code:'C',paid:true,cost:20};
+ const ov=rows=>({ok:true,campaigns:[campaign('x-articles',rows)]});
+ let saved=null,etag=0;
+ const store={async getWithMetadata(){return saved?{data:saved,etag:String(etag)}:null;},async setJSON(k,v,opts){if(opts.onlyIfNew&&saved||opts.onlyIfMatch&&opts.onlyIfMatch!==String(etag))return {modified:false};saved=structuredClone(v);etag++;return {modified:true};}};
+ const first=await persistReportingDates(store,ov([a,b]),{legacy:ov([a,b]),now:Date.parse('2026-11-28T20:00:00Z')});
+ const second=await persistReportingDates(store,ov([a,b,c]),{now:Date.parse('2026-12-01T10:00:00Z')});
+ const entries=second.campaigns[0].rows.map(r=>C.financeEntry(r));
+ assert.equal(first.campaigns[0].rows[0].reportingAssumedDay,'2026-11-28');
+ assert.equal(second.campaigns[0].rows[0].paidAt,undefined);
+ assert.equal(second.campaigns[0].rows[0].reportingAssumedDay,'2026-11-28');
+ assert.equal(second.campaigns[0].rows[2].reportingAssumedDay,'2026-12-01');
+ assert.equal(C.financeSpend(entries,{from:'2026-11-16',to:'2026-11-22'}).value,50);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,130);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-30',to:'2026-12-06'}).value,20);
+ assert.equal(C.financeSpend(entries).value,200);
+ await persistReportingDates(store,ov([c]),{now:Date.parse('2026-12-02T10:00:00Z')});
+ const restored=await persistReportingDates(store,ov([a,c]),{now:Date.parse('2026-12-03T10:00:00Z')});
+ assert.equal(restored.campaigns[0].rows[0].reportingAssumedDay,'2026-11-28');
+ const corrected=await persistReportingDates(store,ov([{...a,paidAt:'2026-11-10'},c]),{now:Date.parse('2026-12-04T10:00:00Z')});
+ assert.equal(C.financeEntry(corrected.campaigns[0].rows[0]).day,'2026-11-10');
+ assert.equal(C.financeSpend(corrected.campaigns[0].rows.map(r=>C.financeEntry(r)),{from:'2026-11-23',to:'2026-11-29'}).value,0);
 });

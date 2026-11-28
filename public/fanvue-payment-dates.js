@@ -1,4 +1,4 @@
-/* Shared by the report backend and cached browser rendering. No estimated dates. */
+/* Confirmed payment dates and separately stored reporting-week assumptions. */
 (function(root){
 'use strict';
 // Finance date ingestion: calendar dates are UK day labels, not inferred publication dates.
@@ -71,5 +71,51 @@ function applyPaymentDates(overview){
  if(!overview||!Array.isArray(overview.campaigns))return overview;
  return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(reconcileRow)}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(reconcileRow)}:{})}))};
 }
-root.FanvuePaymentDates=Object.freeze({paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan,applyPaymentDates});
+// Existing undated records are assigned once at the policy migration date.
+// New records use their first observed UK day. Never change the source paidAt.
+const POLICY_DAY='2026-11-28';
+const ukDay=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return POLICY_DAY;const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
+const normal=v=>String(v??'').trim().toLowerCase();
+function reportingIdentity(row,source){
+ const group=normal(row.campaign||source);
+ if(group==='gtam'&&row.trackingUrl)return 'gtam|'+normal(row.trackingUrl);
+ if(row.code)return group+'|code|'+normal(row.code);
+ // RT IDs generated from sheet row numbers can change when sorted.
+ const publisher=normal(row.profileUrl||row.publisher),post=normal(row.sourcePostUrl||row.postUrl);
+ if(publisher&&(post||row.sourceTab))return normal(row.sourceTab||source)+'|publisher|'+publisher+'|post|'+post+'|link|'+normal(row.trackingUrl);
+ return group+'|id|'+normal(row.id||row.sourceRow||row.trackingUrl||publisher);
+}
+function assignReportingDates(overview,existing={},day=POLICY_DAY){
+ const data=applyPaymentDates(overview);
+ if(!data||!Array.isArray(data.campaigns))return {data,ledger:existing};
+ const ledger={...existing},today=paymentDay(day)||POLICY_DAY;
+ const campaigns=data.campaigns.map(c=>{
+  const mapRows=rows=>{
+   const occurrences=new Map();
+   return rows.map(row=>{
+    const gta=['gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c.id)||['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(row.campaign);
+    const paid=row.paid===true&&row.planned!==true,cost=row.cost===null||row.cost===undefined||row.cost===''?null:Number(row.cost);
+    if(!paid&&!(gta&&Number.isFinite(cost)&&cost>0))return row;
+    const base=reportingIdentity(row,c.id),occ=(occurrences.get(base)||0)+1;occurrences.set(base,occ);
+    const key=base+'|'+occ;
+    const allocation=gta&&(paymentDay(row.plannedAt)||paymentDay(row.bookedAt));
+    const confirmed=allocation||(paid?paymentDay(row.paidAt):'');
+    const recorded=allocation?row.datedPlannedAmount:row.datedPaidAmount;
+    const knownAmount=recorded===null||recorded===undefined||recorded===''?cost:Number(recorded);
+    const remainder=Number.isFinite(cost)&&Number.isFinite(knownAmount)&&knownAmount<cost;
+    // Keep old assignments for the undated amount, even after a source refresh,
+    // or when a temporarily missing placement returns.
+    if(!confirmed||remainder){
+      const assumed=paymentDay(ledger[key])||paymentDay(row.reportingAssumedDay)||today;
+      ledger[key]=assumed;
+      return {...row,reportingAssumedDay:assumed,reportingDateSource:'Assumed reporting week; not a confirmed payment date'};
+    }
+    return row;
+   });
+  };
+  return {...c,...(Array.isArray(c.rows)&&c.id!=='guru-rts'?{rows:mapRows(c.rows)}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:mapRows(c.paidReposts)}:{})};
+ });
+ return {data:{...data,campaigns,reportingDatePolicyVersion:1},ledger};
+}
+root.FanvuePaymentDates=Object.freeze({paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan,applyPaymentDates,assignReportingDates,ukDay,POLICY_DAY});
 })(globalThis);

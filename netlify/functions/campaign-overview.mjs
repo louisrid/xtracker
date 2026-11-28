@@ -2,7 +2,7 @@
 // It composes the *existing* independently tracked campaigns, never redirects tracking URLs,
 // never writes to operational sheets and never represents missing conversions as zero.
 import ExcelJS from 'exceljs';
-import {paymentDay,paymentDetailsDate,applyPaymentDates} from '../lib/payment-dates.mjs';
+import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
 import '../../public/fanvue-core.js';
 const Finance=globalThis.FanvueCore;
@@ -456,8 +456,11 @@ export default async function handler(request){
   const store=overviewStore();
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
+  const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==1?saved.data:null;
   if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
-    return Response.json({...withReportedSpend(saved.data),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
+    const dated=await persistReportingDates(store,saved.data,{legacy});
+    if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
+    return Response.json({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
       headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
     });
   }
@@ -476,12 +479,14 @@ export default async function handler(request){
       result.stale=true;
     }
     // Retain coherent verified groups across independent source failures.
-    try{await store.setJSON('latest',{at:new Date().toISOString(),data:result});}catch{}
-    return Response.json({...result,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+    const dated=await persistReportingDates(store,result,{legacy});
+    try{await store.setJSON('latest',{at:new Date().toISOString(),data:dated});}catch{}
+    return Response.json({...dated,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
   }catch{
     if(saved?.data?.ok){
       const warning='Overview refresh failed; showing the last verified campaign snapshot.';
-      return Response.json({...withReportedSpend(saved.data),cached:true,stale:true,errors:[...(saved.data.errors||[]),warning]},{
+      const dated=await persistReportingDates(store,saved.data,{legacy});
+      return Response.json({...withReportedSpend(dated),cached:true,stale:true,errors:[...(saved.data.errors||[]),warning]},{
         headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
       });
     }

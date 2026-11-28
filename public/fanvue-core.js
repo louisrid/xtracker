@@ -268,7 +268,7 @@
   const isGtaSource=c=>['gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c?.id);
   const isGtaRow=r=>['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(r?.campaign);
   // Shared financial ledger. GTA VI allocations are recorded on the allocation date,
-  // including after payment; all other placements use confirmed payment dates.
+  // including after payment; undated amounts use the separately persisted reporting day.
   function financeEntry(row,gta=isGtaRow(row)){
     const paid=row?.paid===true&&row?.planned!==true,cost=num(row?.cost);
     const valid=cost!==null&&cost>=0;
@@ -279,23 +279,26 @@
     const amount=valid?(recorded===null?cost:Math.max(0,Math.min(cost,recorded))):null;
     const key=row.campaign==='GTAM'&&row.trackingUrl?'GTAM|'+row.trackingUrl:
       row.sourceTab&&row.sourceRow?'sheet|'+row.sourceTab+'|'+row.sourceRow:row.code?'code|'+row.code:row.id?'id|'+row.id:null;
-    return {key,cost:valid?cost:null,paid,gta,day,amount};
+    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay:validDay(row.reportingAssumedDay)?row.reportingAssumedDay:''};
   }
   function financeSpend(entries,{from,to}={}){
-    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0;
+    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0;
     for(const e of entries.filter(Boolean)){
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
       if(e.cost===null){unknown++;continue;}
       known++;
       if(!scoped){total+=e.cost;continue;}
-      if(!e.day){unknown++;continue;}
-      dated++;if(e.day>=from&&e.day<=to)total+=e.amount??e.cost;
-      if(e.amount!==null&&e.amount<e.cost)unknown++;
+      const confirmed=e.day?e.amount??e.cost:0,remainder=Math.max(0,e.cost-confirmed);
+      if(e.day){dated++;if(e.day>=from&&e.day<=to)total+=confirmed;}
+      if(!e.day||remainder>0){
+        if(e.assumedDay){dated++;if(e.assumedDay>=from&&e.assumedDay<=to){total+=remainder;assumed+=remainder;}}
+        else unknown++;
+      }
     }
     total=Math.round(total*100)/100;
     if(scoped&&!dated&&unknown)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
     if(!scoped&&!known&&unknown)return M.na('No recorded costs for eligible placements.',{displayDash:true});
-    const reason='Recorded payments and confirmed GTA VI allocations only; other unpaid bookings are excluded.';
+    const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week because the exact payment or allocation date is unconfirmed.':'');
     return unknown?M.partial(total,reason+' Some costs or dates are unknown.'):M.value(total,{reason});
   }
   function allocatedGtaSpend(c){
@@ -374,7 +377,7 @@
     if(numerator?.state==='loading'||denominator?.state==='loading')return M.loading();
     const n=hasValue(numerator)?num(numerator.value):null,d=hasValue(denominator)?num(denominator.value):null;
     if(d===0)return M.na('No recorded '+bottom+' in this selection; '+name+' cannot be calculated.',{label:'No '+bottom});
-    if(n===null||n<0)return M.na(name+' requires the recorded '+top+' for this selection. '+(numerator?.reason||''),{label:top==='spend'&&/dates/i.test(numerator?.reason||'')?'Dates missing':top[0].toUpperCase()+top.slice(1)+' missing'});
+    if(n===null||n<0)return M.na(name+' requires the recorded '+top+' for this selection. '+(numerator?.reason||''),{label:top==='spend'?'Spend unavailable':top[0].toUpperCase()+top.slice(1)+' unavailable'});
     if(d===null||d<0)return M.na(name+' requires recorded '+bottom+' for this selection. '+(denominator?.reason||''),{label:bottom[0].toUpperCase()+bottom.slice(1)+' missing'});
     const reason='Reported '+top+' '+format(n)+' ÷ '+(bottom==='spend'?money(d):full(d))+' recorded '+bottom+(scale!==1?' × '+full(scale):'')+' for the same selection. '+(numerator.reason||'')+(denominator.reason?' '+denominator.reason:'');
     const value=n/d*scale,partial=numerator.state==='partial'||denominator.state==='partial',stale=numerator.state==='stale'||denominator.state==='stale';

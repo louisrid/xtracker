@@ -124,7 +124,7 @@
   function missingMetric(m){
     const reason=m?.reason||'No verified reading for this metric.';
     const label=m?.label||(m?.state==='notConnected'||/not connected|not configured/i.test(reason)?'Not connected':
-      /payment dates|costs? or dates|dates are unknown/i.test(reason)?'Dates missing':
+      /payment dates|costs? or dates|dates are unknown/i.test(reason)?'Spend unavailable':
       /no matched paid costs|no matched costs/i.test(reason)?'No paid match':
       /no clicks|zero clicks/i.test(reason)?'No clicks':
       /no member snapshot|no dated course|no verified dated clicks|no verified view gains|needs two member snapshots|needs a reading|no starting snapshot|no dated member reading/i.test(reason)?'No history':

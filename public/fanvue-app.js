@@ -15,7 +15,7 @@
   const D={
     app:()=>window.XTrackerApp||null,
     rep:()=>window.XTrackerCampaignReporting||null,
-    overview(){const data=this.rep()?.getData?.()||null;return window.FanvuePaymentDates?.applyPaymentDates(data)||data;},
+    overview(){const data=this.rep()?.getData?.()||null,P=window.FanvuePaymentDates;if(!P||!data)return data;return data.reportingDatePolicyVersion===1?P.applyPaymentDates(data):P.assignReportingDates(data,{},P.POLICY_DAY).data;},
     overviewStatus(){return this.rep()?.status?.()||{};},
     discord(){return this.rep()?.discord?.()||{};},
     dashboard(){return this.app()?.dashboard?.()||null;},
@@ -365,7 +365,7 @@
   const weekRange=ws=>{const we=C.addDays(ws,6);return C.dayShort(ws).split(' ')[0]+(ws.slice(5,7)===we.slice(5,7)?'':' '+C.dayShort(ws).split(' ')[1])+'–'+C.dayShort(we);};
   const postIdsOfRecord=x=>(x.raw.postUrls?.length?x.raw.postUrls:[x.raw.postUrl]).map(u=>C.postId(u)).filter(Boolean).map(String);
   // GTA VI includes confirmed allocations, on the allocation date.
-  // Undated costs remain in all-time totals, not invented weekly figures.
+  // Undated recorded costs use their persistent assumed reporting week.
   function periodTotals(from,to,records,financeOnly){
     const all=records||[...xaRecords(),...gtaRecords(),...ofRecords(),...guruRecords()];
     const spendOnly=financeOnly||(records?[]:igSpendRecords());
@@ -569,7 +569,7 @@
     return C.periodViewMetric(history,period.from,period.to,{born:postBorn});
   }
   function paidDay(row){
-    return row?.paidAt?(window.FanvuePaymentDates?.paymentDay(row.paidAt)||C.londonDay(row.paidAt)):'';
+    return (row?.paidAt?(window.FanvuePaymentDates?.paymentDay(row.paidAt)||C.londonDay(row.paidAt)):'')||row?.reportingAssumedDay||'';
   }
   // A pre-launch zero is valid only if the connected group has known published
   // posts, every published post is demonstrably later than the reporting window,
