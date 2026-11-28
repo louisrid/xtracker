@@ -458,3 +458,18 @@ test('recorded spend is exact and never fabricated from clicks; CPC retains two 
  const page=a.pages['x-articles']({period:'this-week'}).body;
  assert.match(page,/>Spend</);assert.match(page,/>\$0\.00</);assert.doesNotMatch(page,/\$23\.08|Est\. Cost|Est\. CPC/);
 });
+
+
+test('unmatched paid CPC displays $0.00 without changing the recorded spend or ratio data',()=>{
+ const context=vm.createContext({window:{FanvueCore:C},URL,Intl,Date,Math,Number,String,Array,Object,Map,Set,JSON});
+ vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);const U=context.window.FanvueUI;
+ const missing=C.matchedPeriodCost([],C.M.value(19)).cpc;
+ assert.equal(missing.value,null);
+ const html=U.strip([{label:'CPC',icon:'cursor',metric:missing,format:'money'}]);
+ assert.match(html,/<span class="fv-num"[^>]*>\$0\.00<\/span>/);
+ assert.doesNotMatch(html,/>No paid match</);
+ assert.match(U.value(missing,'money'),/>\$0\.00</);
+ const zeroClicks=C.matchedPeriodCost([{periodClicks:0,cost:C.M.value(50)}],C.M.value(0)).cpc;
+ assert.match(U.value(zeroClicks,'money'),/>\$0\.00</);
+ assert.doesNotMatch(U.value(C.M.na('No verified period clicks.'),'money'),/>\$0\.00</);
+});

@@ -101,7 +101,16 @@
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
   const numberSpan=(value,reason='')=>{const raw=String(value),len=raw.length,attr=len>=12?' data-num-length="very-long"':len>=9?' data-num-length="long"':'';return '<span class="fv-num"'+attr+(reason?' tabindex="0" data-reason="'+esc(reason)+'"':'')+'>'+esc(raw)+'</span>';};
+  // A known absence of matched paid traffic displays as zero, not a text status.
+  // Keep the original missing ratio in the calculation layer and explain the
+  // display convention on hover; an unavailable feed still stays unavailable.
+  function displayMetric(m,format){
+    if(!m||m.state!=='na'||!/^money/.test(format||''))return m;
+    if(!['No paid match','No paid clicks'].includes(m.label)&&!(!m.label&&/no matched paid costs|no matched costs/i.test(m.reason||'')))return m;
+    return {...m,state:'partial',value:0,reason:(m.reason||'No matched paid traffic.')+' Shown as $0.00 because a paid CPC cannot be calculated.'};
+  }
   function value(m,format='count',{chipText}={}){
+    m=displayMetric(m,format);
     if(!m||m.state==='loading')return '<span class="fv-skel" aria-label="Loading"></span>';
     if(m.value===null||!['value','partial','stale'].includes(m.state))
       return m.displayDash?dashCell(m.reason):reasonButton(m.label||STATE_LABEL[m.state]||'Not available',m.reason,'is-'+m.state);
@@ -125,14 +134,13 @@
     const reason=m?.reason||'No verified reading for this metric.';
     const label=m?.label||(m?.state==='notConnected'||/not connected|not configured/i.test(reason)?'Not connected':
       /payment dates|costs? or dates|dates are unknown/i.test(reason)?'Spend unavailable':
-      /no matched paid costs|no matched costs/i.test(reason)?'No paid match':
       /no clicks|zero clicks/i.test(reason)?'No clicks':
       /no member snapshot|no dated course|no verified dated clicks|no verified view gains|needs two member snapshots|needs a reading|no starting snapshot|no dated member reading/i.test(reason)?'No history':
       /not tracked|no tracked link|not measured/i.test(reason)||m?.state==='notTracked'?'Not tracked':'Unavailable');
     return reasonButton(label,reason,'fv-metric-missing');
   }
   function stripCell(it){
-    const m=it.metric,unavailable=!m||m.value===null||!['value','partial','stale'].includes(m.state);
+    const m=displayMetric(it.metric,it.format),unavailable=!m||m.value===null||!['value','partial','stale'].includes(m.state);
     // Rounded figures (1.61M, $4,441) show the exact value on hover and to screen readers.
     const shown=unavailable?'':formatValue(m.value,it.format||'count');
     const exact=unavailable?'':formatValue(m.value,/^money/.test(it.format||'')?'money':it.format==='rate'?'rate':'count');

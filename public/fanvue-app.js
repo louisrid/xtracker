@@ -261,7 +261,6 @@
     if(weekly&&C.hasValue(posts)&&posts.value===0&&C.hasValue(k.views)&&k.views.value>0)notes.push('Views came from existing posts.');
     if(weekly&&matched&&C.hasValue(k.clicks)){
       if(matched.matched>0&&C.hasValue(matched.cost)&&(matched.matched!==k.clicks.value||matched.cost.value!==spend?.value))notes.push('CPC: '+C.money(matched.cost.value)+' matched spend / '+C.full(matched.matched)+' paid clicks.');
-      else if(k.clicks.value>0&&!matched.matched)notes.push('No paid clicks matched to this week’s spend.');
     }
     if(weekly&&assumed>0)notes.push(C.money(assumed)+' assigned to this reporting week using available dates.');
     return U.strip(items)+(notes.length?'<p class="fv-kpi-context">'+esc(notes.join(' '))+'</p>':'');
