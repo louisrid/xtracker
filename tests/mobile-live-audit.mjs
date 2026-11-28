@@ -19,6 +19,9 @@ const page=await ctx.newPage(),errors=[],issues=[];
 page.on('pageerror',e=>errors.push(e.message));
 const waitReady=()=>page.waitForFunction(()=>!document.querySelector('#fvPage')?.classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvPage>.fv-strip .fv-skel'),{},{timeout:90000});
 try{
+ // Verify that the exact mobile fix is deployed before measuring.
+ let version=false;for(let i=0;i<25;i++){try{const response=await fetch(base+'/?mobileqa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await response.text()).includes('v69-mobile-chart-fit')){version=true;break;}}catch{}await new Promise(r=>setTimeout(r,3000));}
+ assert.ok(version,'fixed production CSS is deployed');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready&&window.XTrackerCampaignReporting?.discord()?.members?.ok&&window.XTrackerCampaignReporting?.discord()?.clicks?.ok,{},{timeout:120000});
  await page.evaluate(()=>document.fonts.ready);
@@ -49,7 +52,7 @@ try{
          const period=q('#fvPage>.fv-kpi-periods');const tabs=q('#fvPage>.fv-subnav,#fvPage>.fv-view-slot');if(period&&tabs&&rect(period).top<rect(tabs).bottom-1)bad.push('period and campaign controls overlap');
          for(const e of all('#fvPage .fv-table>tbody>tr.fv-row>td[data-column]'))if(vis(e)&&!inside(e,e.closest('tr')))bad.push('listing cell outside row '+e.dataset.column);
          for(const e of all('#fvPage .fv-table>tbody>tr.fv-row .fv-num'))if(vis(e)&&(!inside(e,e.closest('td'))||e.scrollWidth>e.clientWidth+1))bad.push('listing number clipped '+e.textContent);
-         for(const e of all('#fvPage .fv-panel-head .fv-control,#fvPage .fv-panel-head select,#fvPage .fv-table-tools .fv-search,#fvPage .fv-table-tools select'))if(vis(e)&&!inside(e,e.closest('.fv-panel')))bad.push('panel control clipped');
+         for(const e of all('#fvPage .fv-panel-head .fv-control,#fvPage .fv-panel-head select,#fvPage .fv-table-tools .fv-search,#fvPage .fv-table-tools select'))if(vis(e)&&!inside(e,e.closest('.fv-panel')))bad.push('panel control clipped: '+e.tagName+' '+(e.dataset.chartMeasure||e.className));
          const h=q('.fv-home-discord .fv-discord-heading'),b=q('.fv-home-discord-link');if(h&&b&&(rect(h).right>rect(b).left+1||h.scrollWidth>h.clientWidth+1))bad.push('Discord heading overlap');
          const cards=all('.fv-home-community-strip>.fv-metric');if(cards.length&&cards.some(e=>!inside(e,e.parentElement)||Math.abs(rect(e).top-rect(cards[0]).top)>1))bad.push('Discord cards not aligned');
          const pad=parseFloat(getComputedStyle(q('#mainContent')).paddingTop);if(pad!==48)bad.push('unexpected mobile top padding '+pad);
@@ -59,6 +62,19 @@ try{
        if(result.violations.length)issues.push({key,...result});
        console.log('PHONE '+JSON.stringify({key,...result}));
        if(period==='all-time'||route==='home'||period==='accounts')await page.screenshot({path:'mobile-live-screens/'+key+'.png'});
+       if(period==='all-time'&&(route==='home'||route==='discord')){
+         const select=page.locator('#fvPage>.fv-chart-panel select[data-chart-measure]');
+         if(await select.count()){
+           const first=await select.inputValue(),options=await select.locator('option').evaluateAll(es=>es.map(e=>e.value));
+           for(const option of options.filter(v=>v!==first)){
+             await select.selectOption(option);await page.waitForFunction(v=>document.querySelector('#fvPage>.fv-chart-panel .fv-chart')?.dataset.measure===v,option);
+             const fit=await page.locator('#fvPage>.fv-chart-panel>.fv-panel-head').evaluate(e=>{const r=n=>n.getBoundingClientRect(),h=r(e),t=r(e.querySelector('h2')),s=r(e.querySelector('.fv-select')),n=r(e.querySelector('.fv-chart-scope'));return s.top>=h.top+4&&s.bottom<=h.bottom-4&&t.right<=s.left+1&&n.right<=s.left+1&&n.top>=t.bottom-1&&n.bottom<=h.bottom+1;});
+             if(!fit)issues.push({key:key+'-'+option,violations:['alternate metric controls overlap']});
+             await page.screenshot({path:'mobile-live-screens/'+key+'-'+option+'.png'});
+           }
+           await select.selectOption(first);
+         }
+       }
      }
    }
    await page.evaluate(()=>{location.hash='home';window.scrollTo(0,0)});
@@ -68,7 +84,7 @@ try{
    await button.tap();await page.waitForFunction(()=>document.querySelector('#fvShell').classList.contains('is-nav-open'));
    const fits=await page.locator('#fvSidebar').evaluate(e=>e.scrollHeight<=e.clientHeight+1&&e.getBoundingClientRect().bottom<=innerHeight+1);
    if(!fits)issues.push({key:viewport.width+'-menu',violations:['navigation clipped']});
-   await page.screenshot({path:'mobile-live-screens/'+viewport.width+'-menu.png'});
+   await page.waitForTimeout(200);await page.screenshot({path:'mobile-live-screens/'+viewport.width+'-menu.png'});
    await button.tap();await page.waitForFunction(()=>!document.querySelector('#fvShell').classList.contains('is-nav-open'));
    console.log('PHONE_WIDTH_COMPLETE '+viewport.width);
  }
