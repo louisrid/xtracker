@@ -32,7 +32,7 @@
       const na=reason=>U.reasonButton('Not recorded',reason);
       const date=d=>d?esc(C.dayLong(d)):'';
       const dates=c.startDate||c.endDate?(date(c.startDate)||'Not set')+' – '+(date(c.endDate)||'Not set'):na('No dates recorded.');
-      const budget=c.budget&&C.num(c.budget.amount)!==null?esc(new Intl.NumberFormat('en-GB',{style:'currency',currency:c.budget.currency||'USD'}).format(c.budget.amount))+' '+U.status('Budget, not spend'):na('No approved budget recorded.');
+      const budget=c.budget&&C.num(c.budget.amount)!==null?esc(new Intl.NumberFormat('en-GB',{style:'currency',currency:c.budget.currency||'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(c.budget.amount))+' '+U.status('Budget, not spend'):na('No approved budget recorded.');
       const links=(c.links||[]).map(l=>{const href=C.safeUrl(l.url);return href?'<a class="fv-ext" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(l.label)+' (opens in a new tab)">'+esc(l.label)+U.icon('external',14)+'</a>':'';}).filter(Boolean);
       return U.supportPanel('Campaign Details','info',
         U.detailGrid([

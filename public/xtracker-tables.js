@@ -9,7 +9,7 @@
   const savedViews = new Map();
   const nativeTables = new WeakMap();
   const integer = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 0});
-  const usdNumber = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+  const usdNumber = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const unknown = /^(?:n\/?a|unknown|not recorded|not tracked|not entered|not supplied|not linked|not available|no tracking link|click feed unavailable|x reading unavailable|original url missing|original x post not supplied|no matched paid rts|needs ad spend|needs spend|pending|unavailable|—|-|)$/i;
   const text = el => (el && el.textContent || '').replace(/\s+/g, ' ').trim();
   const safe = url => {
@@ -26,8 +26,8 @@
   };
   const formatNum = value => value == null || !Number.isFinite(value) ? '—' : integer.format(value);
   const formatUSD = value => value == null || !Number.isFinite(value) ? '—' : '$' + usdNumber.format(value);
-  const formatCPC = value => value == null || !Number.isFinite(value) ? '—' : '$' + value.toFixed(2);
-  const formatCPI = value => value == null || !Number.isFinite(value) ? '—' : '$' + value.toFixed(value > 0 && value < 0.0001 ? 6 : 4);
+  const formatCPC = formatUSD;
+  const formatCPI = formatUSD;
   const elem = (tag, cls, label) => {
     const el = document.createElement(tag);
     if (cls) el.className = cls;

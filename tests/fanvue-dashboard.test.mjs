@@ -39,9 +39,9 @@ test('formatting uses UK English, tabular-friendly compact figures and explicit 
   assert.equal(C.compact(10000),'10K');
   assert.equal(C.compact(24168),'24.2K');
   assert.equal(C.compact(9999),'9,999');
-  assert.equal(C.money(2830),'$2,830'); // owner (26 Nov): max one decimal, no trailing .0
+  assert.equal(C.money(2830),'$2,830.00'); // owner (28 Nov): exactly two decimal places
   assert.equal(C.money(6.26),'$6.26');
-  assert.equal(C.moneyShort(10225.85),'$10,226');
+  assert.equal(C.moneyShort(10225.85),'$10,225.85');
   assert.equal(C.signed(-12),'−12');
   assert.equal(C.weekLabel('2026-10-26'),'26 Oct – 1 Nov 2026');
   assert.equal(C.dayLong('2026-11-24'),'24 Nov 2026');
@@ -164,7 +164,7 @@ test('unavailable data is shown once: empty columns hide and neighbouring empty 
   assert.match(U.strip([{label:'X',icon:'wallet',metric:na}]),/Not connected/);
   assert.equal(U.chartPanel({id:'c1',measures:[]},{}),'');
   assert.equal(U.detailGrid([['KYC completions',U.value(na)],['Owner',U.reasonButton('Not recorded','x')],['Paid',C.money(5)]]).includes('KYC completions'),false);
-  assert.ok(U.detailGrid([['Paid',C.money(5)]]).includes('$5<')); // owner (26 Nov): no trailing .00
+  assert.ok(U.detailGrid([['Paid',C.money(5)]]).includes('$5.00<')); // owner (28 Nov): two decimal places
 });
 
 test('six-slot strip keeps fixed metric order on every paid campaign page',()=>{
@@ -281,4 +281,16 @@ test('missing KPI data has a short factual label rather than a dash or false zer
  const cases=[['No matched paid costs and dated clicks for this period.','No paid match'],['Payment dates are not recorded for these payments.','Dates missing'],['No member snapshot in this period.','No history'],['No clicks in this period.','No clicks']];
  for(const [reason,label] of cases){const out=U.strip([{label:'Metric',icon:'wallet',metric:C.M.na(reason,{displayDash:true})}]);assert.ok(out.includes('>'+label+'<'));assert.doesNotMatch(out,/fv-dash|class="fv-num"/);}
  const zero=U.strip([{label:'Clicks',icon:'cursor',metric:C.M.value(0)}]);assert.match(zero,/class="fv-num"[^>]*>0</);
+});
+
+test('money and performance rates use exactly two decimal places, including zero and large spend',()=>{
+ for(const [n,expected] of [[4.5,'$4.50'],[4,'$4.00'],[0,'$0.00'],[14515.85,'$14,515.85'],[100000,'$100,000.00'],[-1.5,'-$1.50']]){
+  assert.equal(C.money(n),expected);assert.equal(C.moneyShort(n),expected);
+ }
+ assert.equal(C.money(null),'');assert.equal(C.money(undefined),'');
+ assert.equal(C.rate(4.5),'4.50');assert.equal(C.rate(0),'0.00');assert.equal(C.rate(.125),'0.13');
+ assert.equal(C.money(C.reportedCpc(C.M.value(1405),C.M.value(312)).value),'$4.50');
+ for(const format of ['money','money0','moneyShort'])assert.equal(U.formatValue(4.5,format),'$4.50');
+ assert.equal(U.formatValue(4.5,'rate'),'4.50');
+ assert.equal(U.formatValue(428,'count'),'428');
 });

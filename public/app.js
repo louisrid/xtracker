@@ -9,7 +9,7 @@ function detachedNode(id){let node=detachedNodes.get(id);if(!node){node=document
 const legacyView=id=>Boolean(document.getElementById(id));
 const APP_VERSION='5.0.40';
 const fmt=n=>new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(Number(n));
-const money=n=>n===null||n===undefined?'—':'$'+fmt(n);
+const money=n=>n===null||n===undefined||n===''||!Number.isFinite(Number(n))?'—':new Intl.NumberFormat('en-GB',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n));
 const gbp=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
 const display=n=>n===null||n===undefined||n===''?'—':fmt(n);
 const fixed=(n,places=2)=>n===null||n===undefined||!Number.isFinite(Number(n))?'—':Number(n).toFixed(places);
@@ -330,7 +330,7 @@ function renderKpis(){if(!legacyView('dashboardKpis'))return;
   const clicksLifetime=verifiedClicks.reduce((sum,p)=>sum+number(p.clicks),0);
   const headline=[
     {id:'money',label:'Spend · all time',value:state.homeVerified?
-      (knownPaid.length?money(spend):paid.length?'—':'$0'):'—'},
+      (knownPaid.length?money(spend):paid.length?'—':money(0)):'—'},
     {id:'clicks',label:'UTM clicks · all time',value:state.trackingReady?
       (verifiedClicks.length||!placements.length?fmt(clicksLifetime):'—'):'—'},
     {id:'views',label:'X views · all time',value:state.homeVerified?
@@ -1069,8 +1069,8 @@ function restoreGtaReport(){
 }
 gtaState.report=restoreGtaReport();
 const gtaNumber=v=>v===null||v===undefined?'—':fmt(v);
-const gtaMoney=v=>v===null||v===undefined?'—':'$'+new Intl.NumberFormat('en-GB',{maximumFractionDigits:2}).format(Number(v));
-const gtaCpc=v=>v===null||v===undefined?'—':'$'+Number(v).toFixed(2);
+const gtaMoney=money;
+const gtaCpc=money;
 const gtaUKDate=at=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(new Date(at))+' UK';
 const gtaSafeLink=(url,label)=>safeUrl(url)?`<a class="button" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:'';
 function gtaDate(day){return new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}).format(new Date(day+'T12:00:00Z'));}
@@ -1502,7 +1502,7 @@ scheduleTextFit();
 const boostsState={tweets:[],loaded:false,loading:null,lastLoad:0,error:''};
 try{const saved=readReportCache('xtracker-boosts-v1','tweets','ok');if(saved){boostsState.tweets=saved.tweets;boostsState.loaded=true;}}catch{}
 const boostNumber=v=>v===null||v===undefined?'—':fmt(v);
-const boostMoney=v=>v===null||v===undefined?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(v);
+const boostMoney=money;
 const boostPercent=v=>v===null||v===undefined?'—':Number(v).toFixed(2)+'%';
 const boostDate=at=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(new Date(at))+' UK';
 const boostURL=t=>'https://x.com/'+t.handle+'/status/'+t.id;

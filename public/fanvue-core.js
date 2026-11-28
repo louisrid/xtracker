@@ -32,15 +32,15 @@
     if(a>=1e4)return d1(n/1e3)+'K';
     return nf.format(Math.round(n));
   }
-  // Owner (26 Nov): money shows at most one decimal place and drops a trailing .0 ($6.26 -> $6.3, $10,000.00 -> $10,000).
-  function money(v,dp=2){
+  // All currency amounts and fractional performance rates use exactly two
+  // decimal places. Counts remain integers; never round spend to whole dollars.
+  const decimal2=new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function money(v){
     const n=num(v);if(n===null)return '';
-    return (n<0?'-':'')+'$'+new Intl.NumberFormat('en-GB',{minimumFractionDigits:0,maximumFractionDigits:dp}).format(Math.abs(n));
+    return (n<0?'-':'')+'$'+decimal2.format(Math.abs(n));
   }
-  // Strip money: whole dollars below $100K, compact above.
-  const moneyShort=v=>{const n=num(v);if(n===null)return '';return Math.abs(n)>=1e5?'$'+compact(n):money(n,0);};
-  // A plain ratio (clicks per post, clicks per dollar): at most one decimal, no trailing .0, no currency sign.
-  const rate=v=>{const n=num(v);if(n===null)return '';return new Intl.NumberFormat('en-GB',{minimumFractionDigits:0,maximumFractionDigits:1}).format(n);};
+  const moneyShort=money;
+  const rate=v=>{const n=num(v);return n===null?'':decimal2.format(n);};
   const signed=v=>{const n=num(v);if(n===null)return '';return (n>0?'+':n<0?'−':'')+full(Math.abs(n));};
 
   /* ---------- dates (Europe/London) ---------- */

@@ -96,7 +96,7 @@
     mixed:{label:'Mixed',reason:'More than one format. Open the campaign for the breakdown.'}
   };
   const typeTag=k=>TYPES[k]?'<span class="fv-types">'+reasonButton(TYPES[k].label,TYPES[k].reason,'fv-type is-'+k)+'</span>':'';
-  const formatValue=(v,format)=>format==='money'?C.money(v):format==='money0'?C.money(v,0):format==='moneyShort'?C.moneyShort(v):
+  const formatValue=(v,format)=>/^money/.test(format||'')?C.money(v):
     format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='rate'?C.rate(v):C.full(v);
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
@@ -135,7 +135,7 @@
     const m=it.metric,unavailable=!m||m.value===null||!['value','partial','stale'].includes(m.state);
     // Rounded figures (1.61M, $4,441) show the exact value on hover and to screen readers.
     const shown=unavailable?'':formatValue(m.value,it.format||'count');
-    const exact=unavailable?'':formatValue(m.value,/^money/.test(it.format||'')?'money':'count');
+    const exact=unavailable?'':formatValue(m.value,/^money/.test(it.format||'')?'money':it.format==='rate'?'rate':'count');
     // No notes under the numbers: scope and coverage (e.g. partial, includes planned) are in the hover text.
     const tip=[!unavailable&&exact!==shown?'Exact: '+exact:'',!unavailable&&m.state==='partial'?'Partial: '+(m.reason||''):!unavailable&&m.state==='stale'?'Last verified: '+(m.reason||''):(!unavailable&&m.reason)||'',
       !unavailable&&it.note?it.note:''].filter(Boolean).join(' · ');
@@ -195,7 +195,7 @@
     const raw=max/4,pow=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(x=>x*pow).find(x=>x>=raw)||pow*10;
     return {step,max:Math.ceil(max/step)*step};
   }
-  const tickText=(v,format)=>{const s=C.compact(v);return format&&format.startsWith('money')?'$'+s:s;};
+  const tickText=(v,format)=>format&&format.startsWith('money')?C.money(v):C.compact(v);
   /* Draw SVG into a .fv-plot using its real width. Called after render and on resize. */
   function drawChart(host,m,type){
     const plot=host.querySelector('.fv-plot');if(!plot)return;
