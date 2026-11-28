@@ -428,13 +428,13 @@ test('post breakdown reconciles measured view gains from older posts and counts 
  assert.equal(r.published,1);assert.equal(r.rows.length,2);assert.equal(r.measured,2);assert.equal(r.total,1600);assert.equal(r.rows.find(x=>x.id===old).account,'Old');assert.equal(r.series.find(x=>x.week==='2026-11-24').value,1);
  assert.equal(r.total,C.periodViewMetric(h,'2026-11-23','2026-11-28',{born:key=>Number((BigInt(key)>>22n)+1288834974657n)}).value);
 });
-test('headline post count shares weekly view scope and exposes assigned costs',()=>{
+test('headline post count shares weekly view scope without standalone explanatory text',()=>{
  const id=d=>String((BigInt(Date.parse(d+'T12:00:00Z'))-1288834974657n)<<22n);
  const today=C.londonDay(Date.now()),w=C.weekStart(today),old=C.addDays(w,-14),pid=id(old);
  const row={code:'ARTICLE-OLD',publisher:'Old',paid:true,posted:true,cost:100,postUrl:url(pid),trackingUrl:'https://example.com/old'};
  const a=app({campaigns:[campaign('x-articles',[row],{history:[{id:pid,at:C.addDays(w,-1)+'T22:00:00Z',views:1000},{id:pid,at:today+'T12:00:00Z',views:1010}]})]});
  const page=a.pages['x-articles']({view:'overview',period:'this-week'}).body;
- assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.match(page,/Views came from existing posts/);
+ assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.doesNotMatch(page,/fv-kpi-context|Views came from existing posts|assigned to this reporting week using available dates/);
  assert.equal(a.periodTotals(w,today).posts.value,0);
  assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
 });
@@ -527,4 +527,16 @@ test('CPC always reconciles to the displayed spend and click boxes across report
      if(period==='last-week'){assert.equal(n.Spend,2140);assert.equal(n.Clicks,312);assert.equal(n.CPC,6.86);}
    }
  }
+});
+
+
+test('all reporting periods keep the KPI cards free of explanatory paragraphs',()=>{
+ const day=C.londonDay(Date.now());
+ const row={code:'GTA-TEST',campaign:'GTAQ',publisher:'Test',paid:true,cost:100,reportingAssumedDay:day,reportingDateBasis:'First observed reporting week'};
+ const a=app({reportingDatePolicyVersion:2,campaigns:[campaign('gta-qrts',[row]),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]});
+ for(const period of ['this-week','last-week','all-time'])for(const key of ['home','gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','discord']){
+  const html=a.pages[key]({period,view:key==='home'?period:'overview'}).body;
+  assert.doesNotMatch(html,/fv-kpi-context|assigned to this reporting week using available dates|Views came from existing posts|Figures show the selected records/,key+' '+period);
+ }
+ assert.match(a.pages['gta-vi']({period:'this-week'}).body,/assigned to an assumed reporting week/);
 });
