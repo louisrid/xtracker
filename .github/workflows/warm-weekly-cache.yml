@@ -1,0 +1,22 @@
+name: Warm production weekly reporting cache
+on:
+  push:
+    branches: [warm-weekly-cache-20261128]
+permissions:
+  contents: read
+concurrency:
+  group: production-durable-refresh
+  cancel-in-progress: false
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          if command -v google-chrome >/dev/null; then echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
+      - run: node tests/warm-weekly-cache.mjs
