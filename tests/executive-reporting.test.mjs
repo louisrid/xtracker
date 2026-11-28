@@ -186,7 +186,7 @@ test('dashboard has five headline KPIs including CPC and Posts, a chart and Disc
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),d=html.indexOf('fv-home-discord');
   assert.ok(k>=0&&k<g&&g<d);
   assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,5);
-  assert.match(html.slice(k,g),view==='all-time'?/>CPC</:/>Est\. CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
+  assert.match(html.slice(k,g),/>Spend</);assert.match(html.slice(k,g),/>CPC</);assert.doesNotMatch(html.slice(k,g),/>Est\. (?:Cost|CPC)</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
   assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,4);
   assert.match(html.slice(d),/aria-label="Discord metrics"/);
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);

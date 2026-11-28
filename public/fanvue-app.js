@@ -257,11 +257,11 @@
     const postMetric={...metric(weekly?'New Posts':'Posts','doc',posts),chartId};
     const attribution=weekly?k.traffic:null,performanceCost=weekly?(attribution?.cost||M.loading()):spend;
     const performanceCpc=weekly?(attribution?.cpc||M.loading()):C.reportedCpc(spend,k.clicks);
-    const items=[metric('Clicks','cursor',k.clicks),metric(weekly?'Views Gained':'Views','eye',k.views,'compact'),metric(weekly?'Est. Cost':'Spend','wallet',performanceCost,'moneyShort'),metric(weekly?'Est. CPC':'CPC','cursor',performanceCpc,'money'),postMetric];
+    const items=[metric('Clicks','cursor',k.clicks),metric(weekly?'Views Gained':'Views','eye',k.views,'compact'),metric('Spend','wallet',performanceCost,'moneyShort'),metric('CPC','cursor',performanceCpc,'money'),postMetric];
     const assumed=C.num(spend?.assumedSpend)||0,notes=[];
     if(weekly&&C.hasValue(posts)&&posts.value===0&&C.hasValue(k.views)&&k.views.value>0)notes.push('Views came from existing posts.');
     if(weekly&&C.hasValue(performanceCost)&&attribution?.matched>0){
-      notes.push('Estimated cost follows recorded clicks, not payment dates.');
+      notes.push('Weekly spend is allocated by recorded clicks, not payment dates.');
       if(attribution.matched!==k.clicks?.value)notes.push('CPC covers '+C.full(attribution.matched)+' of '+C.full(k.clicks?.value)+' clicks.');
     }
     if(weekly&&C.hasValue(spend))notes.push('Recorded spend: '+C.money(spend.value)+(assumed>0?' ('+C.money(assumed)+' estimated timing)':'')+'.');
