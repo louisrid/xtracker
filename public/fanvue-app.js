@@ -99,7 +99,7 @@
   const count=v=>C.num(v)===null?'':esc(C.full(v));
   const when=v=>v?esc(C.stamp(v)):'';
   // One restrained dash for an unavailable cell; the reason is available on hover, focus and to screen readers.
-  const dash=reason=>U.reasonButton('–',reason||'Not available.','fv-dash');
+  const dash=reason=>U.reasonButton('N/A',reason||'Not available.','fv-dash');
   const section=title=>'<h2 class="fv-section-title">'+esc(title)+'</h2>';
   const payState=r=>r.planned===true?'Planned':r.paid===true?'Paid':C.isGtaRow(r)&&C.num(r.cost)>0?'Committed':C.num(r.cost)!==null?'Unpaid':'';
   const payStatus=r=>{const s=payState(r);return s==='Paid'?U.status('Paid','good'):s?U.status(s):'';};
@@ -571,15 +571,29 @@
       if(amount<x.price||m.state==='partial')gaps++;
       cost+=amount;clicks+=m.value;matched++;
     }
-    if(!matched||clicks<=0)return M.na('No matched paid costs and dated clicks for this period.');
+    if(!matched)return M.na('No matched paid costs and dated clicks for this period.',{label:'No paid match'});
+    if(clicks<=0)return M.na('No clicks on matched paid placements in this period; CPC cannot be calculated.',{label:'No clicks'});
     return M.partial(cost/clicks,'Recorded payment amounts divided by dated clicks on the same matched placements. Planned allocations are excluded. Coverage may be incomplete.');
+  }
+  // A pre-launch zero is valid only if the connected group has known published
+  // posts, every published post is demonstrably later than the reporting window,
+  // and there are no ambiguous publication records. No historical estimates.
+  function beforeLaunch(records,period){
+    const own=records.filter(x=>x.type!=='RT'&&x.platform==='X');
+    const published=own.filter(x=>x.raw.posted===true);
+    return published.length>0&&own.every(x=>x.raw.posted===true||x.raw.posted===false)&&published.every(x=>{
+      const id=C.postId(x.raw.postUrl),at=id?postBorn(id):null;
+      return !x.raw.identityAmbiguous&&Number.isFinite(at)&&at>0&&C.londonDay(at)>period.to;
+    });
   }
   function scopedKpis(page,st,allTime,records,{finance=[],history,sourceKey=page}={}){
     const period=periodRange(selectedPeriod(page,st));
     if(!period||!allTime)return allTime;
     const t=periodTotals(period.from,period.to,records,finance);
-    const clicks=datedClickMetric(datedClicks(sourceKey,records),period.from,period.to);
-    return {spend:t.spend,views:history?scopedViews(history,period):t.views,clicks,cpc:scopedCpc(sourceKey,records,period)};
+    const clicks=datedClickMetric(datedClicks(sourceKey,records),period.from,period.to),views=history?scopedViews(history,period):t.views;
+    const preLaunch=!records.some(x=>x.type==='RT')&&beforeLaunch(records,period),zero=()=>M.value(0,{reason:'Verified publication dates are after this reporting period; no live posts in this period.'});
+    const resolvedClicks=preLaunch&&!C.hasValue(clicks)?zero():clicks;
+    return {spend:t.spend,views:preLaunch&&!C.hasValue(views)?zero():views,clicks:resolvedClicks,cpc:C.hasValue(resolvedClicks)&&resolvedClicks.value===0?M.na('No clicks in this reporting period; CPC cannot be calculated.',{label:'No clicks'}):scopedCpc(sourceKey,records,period)};
   }
   function scopedRtKpis(page,st,records,history,allViews,allPosts){
     const period=periodRange(selectedPeriod(page,st)),total=xKpis(records);

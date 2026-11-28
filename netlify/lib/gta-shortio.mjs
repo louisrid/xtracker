@@ -56,6 +56,21 @@ export async function dailyHumanClicks(id,start,end,{key,fetcher,cache,now=Date.
   }
   return out;
 }
+// Preserve verified daily intervals if a provider returns a valid headline
+// but one or more daily requests fail. This cache is isolated by link + post.
+export function retainDailyHistory(fresh,previous,start,end){
+  const first=londonDay(Math.max(Date.parse(start),Date.parse(end)-13*86400000)),last=londonDay(end),map=new Map();
+  for(const r of previous||[]){
+    if(!count(r.clicks)||r.date<first||r.date>last||!Number.isFinite(Date.parse(r.start))||!Number.isFinite(Date.parse(r.end))||Date.parse(r.start)<Date.parse(start)||Date.parse(r.end)>Date.parse(end))continue;
+    map.set(r.date,{...r,stale:true});
+  }
+  for(const r of fresh||[]){
+    if(!count(r.clicks)||r.date<first||r.date>last)continue;
+    const old=map.get(r.date);
+    if(!old||r.start===old.start&&Date.parse(r.end)>=Date.parse(old.end))map.set(r.date,r);
+  }
+  return [...map.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
 export async function readClicks(p,{key=globalThis.Netlify?.env?.get('SHORT_IO_API_KEY')??process.env.SHORT_IO_API_KEY,fetcher=fetch,store,force=false,now=Date.now(),linkTotals=false,cacheOnly=false,dailyHistory=false}={}){
   const link=trackingLink(p.trackingUrl),start=linkTotals?null:publicationTime(p.postUrl);
   if(!link||(!linkTotals&&(!p.posted||!start)))return {clicks:null,clickAt:null,clickStartAt:start,clickError:p.posted?'Short.io link or live post unavailable.':'Awaiting publication; clicks excluded.'};
@@ -80,7 +95,7 @@ export async function readClicks(p,{key=globalThis.Netlify?.env?.get('SHORT_IO_A
     const measured=data.humanClicks;
     if(data.loading===true||!count(measured)||(!linkTotals&&(Date.parse(data.interval?.startDate)!==Date.parse(start)||Date.parse(data.interval?.endDate)!==Date.parse(end))))throw Error('Unverified Short.io interval');
     if(count(prior?.clicks)&&prior.clicks>0&&measured===0)throw Error('Short.io count decreased');
-    const daily=dailyHistory&&!linkTotals?await dailyHumanClicks(id,start,end,{key,fetcher,cache,now}):undefined;
+    const daily=dailyHistory&&!linkTotals?retainDailyHistory(await dailyHumanClicks(id,start,end,{key,fetcher,cache,now}),prior?.dailyClicks,start,end):undefined;
     const result={clicks:measured,clickAt:end,clickStartAt:start,attemptAt:end,error:'',clickError:'',stale:false,...(daily?{dailyClicks:daily}:{})};
     await cache.setJSON(cacheKey,result);return result;
   }catch(e){

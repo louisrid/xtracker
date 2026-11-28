@@ -120,6 +120,17 @@
   function chipIcon(name,cls=''){return '<span class="fv-chipicon '+cls+'">'+icon(name,16)+'</span>';}
 
   /* ---------- metric strip (DESIGN §3, §4.1) ---------- */
+  // Keep the shared four-card frame; never show an unexplained dash for a metric.
+  function missingMetric(m){
+    const reason=m?.reason||'No verified reading for this metric.';
+    const label=m?.label||(m?.state==='notConnected'||/not connected|not configured/i.test(reason)?'Not connected':
+      /payment dates|costs? or dates|dates are unknown/i.test(reason)?'Dates missing':
+      /no matched paid costs|no matched costs/i.test(reason)?'No paid match':
+      /no clicks|zero clicks/i.test(reason)?'No clicks':
+      /no member snapshot|no dated course|no verified dated clicks|no verified view gains|needs two member snapshots|needs a reading|no starting snapshot|no dated member reading/i.test(reason)?'No history':
+      /not tracked|no tracked link|not measured/i.test(reason)||m?.state==='notTracked'?'Not tracked':'Unavailable');
+    return reasonButton(label,reason,'fv-metric-missing');
+  }
   function stripCell(it){
     const m=it.metric,unavailable=!m||m.value===null||!['value','partial','stale'].includes(m.state);
     // Rounded figures (1.61M, $4,441) show the exact value on hover and to screen readers.
@@ -131,7 +142,7 @@
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
     return '<div class="fv-metric">'+
       '<div class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></div>'+
-      '<div class="fv-metric-value'+(unavailable&&m?.state!=='loading'?' is-state':'')+'"'+precise+'>'+(unavailable&&m?.state!=='loading'&&!m?.label?dashCell(m?.reason):value(m,it.format||'count'))+
+      '<div class="fv-metric-value'+(unavailable&&m?.state!=='loading'?' is-state':'')+'"'+precise+'>'+(unavailable&&m?.state!=='loading'?missingMetric(m):value(m,it.format||'count'))+
         (precise?'<span class="fv-sr"> (exact '+esc(exact)+')</span>':'')+'</div>'+
 
     '</div>';
@@ -248,7 +259,7 @@
     if(col.type==='count')return numberSpan(C.full(v));
     return esc(v);
   }
-  const dashCell=reason=>'<span class="fv-dash" tabindex="0" data-reason="'+esc(reason||'Not available.')+'" aria-label="'+esc('No data. '+(reason||''))+'">–</span>';
+  const dashCell=reason=>'<span class="fv-dash" tabindex="0" data-reason="'+esc(reason||'Not available.')+'" aria-label="'+esc('No data. '+(reason||''))+'">N/A</span>';
   function sortValue(col,row){
     if(col.sort)return col.sort(row);
     const v=col.get?col.get(row):row[col.key];

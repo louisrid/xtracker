@@ -160,8 +160,8 @@ test('unavailable data is shown once: empty columns hide and neighbouring empty 
   assert.equal(U.tablePanel({id:'t4',title:'T',rows:[],rowKey:r=>r,columns:[]},{expanded:new Set()}),'');
   const strip=U.strip([{label:'Paid spend',icon:'wallet',metric:C.M.value(5)},{label:'Creator signups',icon:'user',metric:na},{label:'KYC completions',icon:'shield',metric:na}]);
   assert.equal((strip.match(/class="fv-metric"/g)||[]).length,3);
-  assert.match(strip,/Creator signups/);assert.match(strip,/fv-dash/);
-  assert.match(U.strip([{label:'X',icon:'wallet',metric:na}]),/fv-dash/);
+  assert.match(strip,/Creator signups/);assert.match(strip,/fv-metric-missing/);assert.doesNotMatch(strip,/fv-dash/);
+  assert.match(U.strip([{label:'X',icon:'wallet',metric:na}]),/Not connected/);
   assert.equal(U.chartPanel({id:'c1',measures:[]},{}),'');
   assert.equal(U.detailGrid([['KYC completions',U.value(na)],['Owner',U.reasonButton('Not recorded','x')],['Paid',C.money(5)]]).includes('KYC completions'),false);
   assert.ok(U.detailGrid([['Paid',C.money(5)]]).includes('$5<')); // owner (26 Nov): no trailing .00
@@ -276,3 +276,9 @@ test('all 27 listings appear immediately, even with a legacy row limit; search a
 
 
 test('all date-bearing listings default to newest first without overriding manual sorting',()=>{const rows=[{id:'old',at:1,name:'Old'},{id:'unknown',at:null,name:'Unknown'},{id:'new',at:3,name:'New'}];const cfg={id:'newest',title:'Listings',rows,rowKey:r=>r.id,age:r=>r.at==null?null:{at:r.at},columns:[{key:'name',label:'Account',type:'name',get:r=>r.name}]};const st={};const out=U.tablePanel(cfg,st);assert.equal(st.sort.key,'age');assert.equal(st.sort.dir,-1);assert.ok(out.indexOf('>New<')<out.indexOf('>Old<')&&out.indexOf('>Old<')<out.indexOf('>Unknown<'));const manual=U.tablePanel(cfg,{sort:{key:'name',dir:1,user:true}});assert.ok(manual.indexOf('>New<')<manual.indexOf('>Old<'));});
+
+test('missing KPI data has a short factual label rather than a dash or false zero',()=>{
+ const cases=[['No matched paid costs and dated clicks for this period.','No paid match'],['Payment dates are not recorded for these payments.','Dates missing'],['No member snapshot in this period.','No history'],['No clicks in this period.','No clicks']];
+ for(const [reason,label] of cases){const out=U.strip([{label:'Metric',icon:'wallet',metric:C.M.na(reason,{displayDash:true})}]);assert.ok(out.includes('>'+label+'<'));assert.doesNotMatch(out,/fv-dash|class="fv-num"/);}
+ const zero=U.strip([{label:'Clicks',icon:'cursor',metric:C.M.value(0)}]);assert.match(zero,/class="fv-num"[^>]*>0</);
+});

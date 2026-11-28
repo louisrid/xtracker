@@ -3158,3 +3158,14 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
  #fvShell.is-mounted,#fvShell #fvRefreshProgress,#fvShell #fvPage .fv-metric-value>.fv-skel{animation:none}
  #fvShell #fvHeader #fvRefresh{transition:none}
 }
+
+/* Clear compact missing-metric states; keep the approved four-card geometry. */
+#fvShell[data-campaign-theme] #fvPage .fv-metric-value.is-state .fv-metric-missing{
+ display:inline-block;max-width:100%;min-width:0;white-space:normal;overflow-wrap:normal;
+ color:#FFF;background:none;border:0;padding:0;text-align:left;
+ font-family:var(--fv-font);font-size:var(--fv-fs-m);font-weight:var(--fv-w-strong);line-height:1.18;letter-spacing:0;
+}
+#fvShell #fvPage .fv-table .fv-dash{font-size:var(--fv-fs-s);font-weight:var(--fv-w);padding:0;white-space:nowrap}
+@media(max-width:767px){
+ #fvShell[data-campaign-theme] #fvPage .fv-metric-value.is-state .fv-metric-missing{font-size:var(--fv-fs-s)}
+}
