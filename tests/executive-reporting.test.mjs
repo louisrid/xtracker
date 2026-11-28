@@ -192,14 +192,14 @@ test('dashboard has five headline KPIs including CPC and Posts, a chart and Disc
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
 });
-test('dashboard weekly CPC uses matched recorded payments and lifetime CPC retains recorded spend',()=>{
+test('dashboard weekly and all-time CPC both divide the same displayed spend by clicks',()=>{
  const day=C.londonDay(Date.now());
  const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
  const A=row('A',100,25),B=row('B',20,10),S={...row('S',1000,0),sharedTracking:true};
  const ov={campaigns:[campaign('x-articles',[A,S],{trackedClicks:25}),campaign('of-terms',[B],{trackedClicks:10})]};
  const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
  const t=a.periodTotals(day,day);
- assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,120/8);
+ assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,1120/8);
  assert.equal(a.dashboardCpc().value,1120/35);
  assert.equal(C.reportedCpc(C.M.value(3050),C.M.value(428)).value,3050/428);
  assert.equal(C.reportedCpc(C.M.value(1405),C.M.value(312)).value,1405/312);
@@ -454,7 +454,7 @@ test('recorded spend is exact and never fabricated from clicks; CPC retains two 
  const row={code,publisher:'Old',paid:true,posted:true,paidAt:prior,cost:100,postUrl:url(1),trackingUrl:'https://example.com/old',clicks:13};
  const a=app({campaigns:[campaign('x-articles',[row],{trackedClicks:13})]},{dashboard:{activityReady:true,activity:[{code,date:day,clicks:3}]}});
  assert.equal(a.periodTotals(day,day).spend.value,0);
- assert.equal(a.dashboardCpc({from:day,to:day}).value,null);
+ assert.equal(a.dashboardCpc({from:day,to:day}).value,0);
  const page=a.pages['x-articles']({period:'this-week'}).body;
  assert.match(page,/>Spend</);assert.match(page,/>\$0\.00</);assert.doesNotMatch(page,/\$23\.08|Est\. Cost|Est\. CPC/);
 });
@@ -498,4 +498,33 @@ test('observed non-GTA paid transitions count only within a verified reporting w
  assert.equal(C.financeSpend([C.financeEntry(late.data.campaigns[0].rows[0])],{from:'2026-11-30',to:'2026-12-06'}).value,0);
  const gta={code:'GTA',campaign:'GTAQ',publisher:'GTA',paid:true,cost:150,reportingAssumedDay:'2026-11-28',reportingDateBasis:'First observed reporting week'};
  assert.equal(C.financeSpend([C.financeEntry(gta)],{from:'2026-11-23',to:'2026-11-29'}).value,150);
+});
+
+
+test('CPC always reconciles to the displayed spend and click boxes across reporting periods',()=>{
+ const day=C.londonDay(Date.now()),last=C.addDays(C.weekStart(day),-1);
+ const row=(code,cost,clicks,paidAt)=>({code,publisher:code,paid:true,posted:true,paidAt,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
+ const A=row('A',4573.85,429,day),B=row('B',2140,312,last);
+ const ov={campaigns:[campaign('x-articles',[A,B],{trackedClicks:741})]};
+ const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:429},{code:'B',date:last,clicks:312}]}});
+ const check=html=>{
+  const section=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||'';
+  const numbers={};
+  for(const card of section.split('class="fv-metric"').slice(1)){
+   const label=card.match(/class="fv-metric-label"[^>]*>.*?<span>([^<]+)<\/span>/s)?.[1];
+   const val=card.match(/class="fv-num"[^>]*>([^<]+)</)?.[1];
+   if(label&&val)numbers[label]=Number(val.replace(/[$,]/g,''));
+  }
+  assert.ok(Number.isFinite(numbers.Spend)&&Number.isFinite(numbers.Clicks)&&Number.isFinite(numbers.CPC),JSON.stringify(numbers));
+  assert.equal(numbers.CPC,Number(C.money(numbers.Clicks>0?numbers.Spend/numbers.Clicks:0).replace(/[$,]/g,'')));
+  assert.doesNotMatch(section,/matched spend|paid clicks/);
+  return numbers;
+ };
+ for(const key of ['home','x-articles','gta-vi','viral-qrts','of-terms'])for(const period of ['this-week','last-week','all-time']){
+   const n=check(a.pages[key]({period,view:key==='home'?period:'overview'}).body);
+   if(key==='home'||key==='x-articles'){
+     if(period==='this-week'){assert.equal(n.Spend,4573.85);assert.equal(n.Clicks,429);assert.equal(n.CPC,10.66);}
+     if(period==='last-week'){assert.equal(n.Spend,2140);assert.equal(n.Clicks,312);assert.equal(n.CPC,6.86);}
+   }
+ }
 });

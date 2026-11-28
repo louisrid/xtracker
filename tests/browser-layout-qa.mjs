@@ -187,6 +187,14 @@ try{
   }
   await open('gta-vi','GTA VI');
   const trafficRoute=route=>!['discord','guru-promotion','x-articles/rts'].includes(route);
+  const reconcileHeadlineCpc=async(label)=>{
+    const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
+    for(const key of ['Spend','Clicks','CPC'])assert.ok(cards[key]!==undefined,label+' '+key+' exists');
+    const numeric=v=>Number(v.replace(/[$,]/g,''));
+    const spend=numeric(cards.Spend),clicks=numeric(cards.Clicks),cpc=numeric(cards.CPC);
+    assert.ok([spend,clicks,cpc].every(Number.isFinite),label+' numeric KPI values');
+    assert.ok(Math.abs(cpc-(clicks>0?spend/clicks:0))<=.005000001,label+' CPC equals displayed spend / clicks: '+JSON.stringify(cards));
+  };
   // Period controls on every KPI page use real period state without altering the listing scope.
   for(const [route,title] of routes){
     await open(route,title);
@@ -197,6 +205,7 @@ try{
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
+      if(trafficRoute(route))await reconcileHeadlineCpc(route+' '+period);
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }
@@ -477,6 +486,7 @@ try{
    if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close([g[k][0],g[k][2],g[k][3]],[homeReference[k][0],homeReference[k][2],homeReference[k][3]],viewport.width+' dashboard period '+period+' '+k);
    assert.equal(await page.locator('#home-comparison').count(),0);
    assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+   await reconcileHeadlineCpc('Dashboard '+period);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
    assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';
