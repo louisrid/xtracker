@@ -369,6 +369,21 @@
     white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
   };
 
+  // Reported CPC is always the ratio of the exact two displayed headline metrics.
+  // The finance ledger may include allocations; unknown amounts/dates stay unknown.
+  function reportedCpc(spend,clicks){
+    if(spend?.state==='loading'||clicks?.state==='loading')return M.loading();
+    if(hasValue(clicks)&&clicks.value===0)return M.na('No recorded clicks in this selection; CPC cannot be calculated.',{label:'No clicks'});
+    if(!hasValue(spend))return M.na('CPC requires the recorded spend for this selection. '+(spend?.reason||''),{label:/dates/i.test(spend?.reason||'')?'Dates missing':'Spend missing'});
+    if(!hasValue(clicks)||clicks.value<0)return M.na('CPC requires recorded clicks for this selection. '+(clicks?.reason||''),{label:'Clicks missing'});
+    if(spend.value<0)return M.na('Negative recorded spend cannot be used for CPC.');
+    const reason='Reported spend '+money(spend.value)+' ÷ '+full(clicks.value)+' recorded clicks for the same selection. '+(spend.reason||'')+(clicks.reason?' '+clicks.reason:'');
+    const value=spend.value/clicks.value;
+    if(spend.state==='stale'||clicks.state==='stale')return {state:'stale',value,reason:'Uses last verified readings. '+reason};
+    if(spend.state==='partial'||clicks.state==='partial')return M.partial(value,reason+' Some recorded spend or clicks may be incomplete.');
+    return M.value(value,{reason});
+  }
+
   /* Cost per click and cost per 1,000 views from matched rows only. A placement counts when it
      is paid with a recorded cost, published, and has its own verified reading. Untracked or
      shared readings are left out of both sides of the division, never treated as zero. */
@@ -489,6 +504,7 @@
       out.published=null;out.paidCount=null;out.notConnected=notConnected(c);
       out.cpc=M.na(reason);out.cpm=M.na(reason);
     }
+    out.cpc=reportedCpc(out.spend,out.clicks);
     const lead=Object.values(o).find(Boolean);
     out.signups=outcome(lead,'signups');out.kyc=outcome(lead,'kyc');out.earning=outcome(lead,'earningCreators');
     out.cps=costPerSignup(out.spend,out.signups);
@@ -542,6 +558,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,reportedCpc,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

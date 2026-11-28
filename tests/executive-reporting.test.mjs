@@ -192,14 +192,25 @@ test('dashboard has four headline KPIs including CPC, a chart and Discord but no
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
 });
-test('dashboard CPC weights matched costs and clicks across campaigns and excludes planned and shared links',()=>{
+test('dashboard CPC reconciles with displayed spend and clicks in both weekly and lifetime views',()=>{
  const day=C.londonDay(Date.now());
  const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
- const A=row('A',100,25),B=row('B',20,10),P={...row('P',900,900),planned:true},S={...row('S',1000,1000),sharedTracking:true};
- const ov={campaigns:[campaign('x-articles',[A,P,S]),campaign('of-terms',[B])]};
- const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5},{code:'P',date:day,clicks:900}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
- assert.equal(a.dashboardCpc().value,120/35);
- assert.equal(a.dashboardCpc({from:day,to:day}).value,120/8);
+ const A=row('A',100,25),B=row('B',20,10),S={...row('S',1000,0),sharedTracking:true};
+ const ov={campaigns:[campaign('x-articles',[A,S],{trackedClicks:25}),campaign('of-terms',[B],{trackedClicks:10})]};
+ const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
+ const t=a.periodTotals(day,day);
+ assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,t.spend.value/t.clicks.value);
+ assert.equal(a.dashboardCpc().value,1120/35);
+ assert.equal(C.reportedCpc(C.M.value(3050),C.M.value(428)).value,3050/428);
+ assert.equal(C.reportedCpc(C.M.value(1405),C.M.value(312)).value,1405/312);
+});
+test('reported CPC preserves scope and coverage; unknown spend and zero clicks do not become zero CPC',()=>{
+ const c=C.reportedCpc(C.M.partial(300,'Recorded allocation; some dates missing.'),C.M.value(100));
+ assert.equal(c.value,3);assert.equal(c.state,'partial');assert.match(c.reason,/300.*100/);
+ assert.equal(C.reportedCpc(C.M.value(300),C.M.value(0)).label,'No clicks');
+ assert.equal(C.reportedCpc(C.M.na('Payment dates missing.'),C.M.value(30)).label,'Dates missing');
+ assert.equal(C.reportedCpc(C.M.value(0),C.M.value(30)).value,0);
+ assert.equal(C.reportedCpc(C.M.loading(),C.M.value(30)).state,'loading');
 });
 test('dashboard weekly clicks include scoped Short.io readings exactly once, not lifetime totals',()=>{
  const day=C.londonDay(Date.now());
