@@ -268,8 +268,12 @@ try{
   };
   const auditPhone=async(route)=>{
    await auditContrast(route);
-   assert.equal(await page.locator('#mainContent').evaluate(e=>parseFloat(getComputedStyle(e).paddingTop)),viewport.width<768?48:72,route+' shared page top padding');
-   if(viewport.width>=768)return;
+   assert.equal(await page.locator('#mainContent').evaluate(e=>parseFloat(getComputedStyle(e).paddingTop)),viewport.width<768?48:52,route+' shared page top padding');
+   if(viewport.width>=768){
+    assert.equal(await page.locator('#fvBack').evaluate(e=>getComputedStyle(e).height),'34px',route+' compact desktop Back slot');
+    assert.equal(await page.locator('#fvHeader').evaluate(e=>getComputedStyle(e).marginBottom),'32px',route+' compact shared desktop header');
+    return;
+   }
    const result=await page.evaluate(()=>{
     const home=document.querySelector('#fvPage').classList.contains('fv-dashboard-layout');
     const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],rect=e=>e.getBoundingClientRect(),style=e=>getComputedStyle(e);
@@ -429,7 +433,7 @@ try{
    assert.ok((await page.locator('.fv-home-community-strip').innerText()).includes('Net Growth'));
    const flat=await page.evaluate(()=>{
     const p=document.querySelector('.fv-home-discord'),strip=p.querySelector('.fv-home-community-strip'),cards=[...strip.children],s=e=>getComputedStyle(e),mobile=innerWidth<768;
-    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&parseFloat(s(p).paddingLeft)>=7&&parseFloat(s(p).paddingRight)>=7&&parseFloat(s(strip).columnGap)>=5&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'2px')&&s(e).borderLeftWidth===(mobile?'2px':'3px')&&s(e).borderTopColor==='rgb(137, 146, 255)'&&s(e).backgroundColor==='rgb(45, 50, 125)'&&s(e).boxShadow==='none'&&s(e).alignItems==='flex-start'&&e.querySelector('.fv-metric-label').getBoundingClientRect().width<=e.clientWidth+1&&[...e.querySelectorAll('.fv-num')].every(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=e.getBoundingClientRect().right+1))};
+    return {outer:s(p).borderTopWidth===(mobile?'1px':'2px')&&s(p).borderTopColor==='rgb(114, 125, 255)'&&s(p).boxShadow==='none',inner:s(strip).borderTopWidth==='0px'&&s(p).backgroundColor==='rgb(70, 82, 217)'&&parseFloat(s(p).paddingLeft)>=7&&parseFloat(s(p).paddingRight)>=7&&parseFloat(s(strip).columnGap)>=5&&cards.every(e=>s(e).borderTopWidth===(mobile?'1px':'2px')&&s(e).borderLeftWidth===(mobile?'2px':'3px')&&s(e).borderTopColor==='rgb(137, 146, 255)'&&s(e).backgroundColor==='rgb(45, 50, 125)'&&s(e).boxShadow==='none'&&['flex-start','start','flow-start'].includes(s(e).alignItems)&&e.querySelector('.fv-metric-label').getBoundingClientRect().width<=e.clientWidth+1&&[...e.querySelectorAll('.fv-num')].every(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=e.getBoundingClientRect().right+1)),details:{padding:s(p).padding,gap:s(strip).columnGap,stripBorder:s(strip).borderTopWidth,cards:cards.map(e=>({bg:s(e).backgroundColor,top:s(e).borderTopWidth,left:s(e).borderLeftWidth,color:s(e).borderTopColor,align:s(e).alignItems,labelWidth:e.querySelector('.fv-metric-label').getBoundingClientRect().width,width:e.clientWidth,nums:[...e.querySelectorAll('.fv-num')].map(n=>({text:n.textContent,scroll:n.scrollWidth,width:n.clientWidth,right:n.getBoundingClientRect().right,cardRight:e.getBoundingClientRect().right}))}))}};
    });
    assert.ok(flat.outer&&flat.inner,'Discord uses padded darker blue inset KPI cards with matching bright borders '+JSON.stringify(flat));
    const homeVisual=await page.evaluate(()=>{

@@ -3020,10 +3020,23 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
     border-width:1px;border-left-width:2px;min-height:78px;padding:9px 7px;gap:5px;
   }
   #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-label{min-height:28px;font-size:var(--fv-fs-s);font-weight:var(--fv-w)}
-  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-value .fv-num{font-size:clamp(16px,4.65vw,22px)}
+  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-value .fv-num{font-size:var(--fv-fs-l)}
 }
 @media(max-width:359px){
   #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord{padding:7px}
   #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip{gap:5px}
   #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){padding-inline:5px}
+}
+
+/* Desktop only: shorter shared page header, including the hidden Dashboard Back slot. */
+@media(min-width:768px){
+  #fvShell #mainContent{padding-top:52px}
+  #fvShell #mainContent #fvBack:not([hidden]),
+  #fvShell.is-home #mainContent #fvBack[hidden]{
+    height:34px;min-height:34px;max-height:34px;padding:0 11px;margin-bottom:20px;
+    gap:5px;font-size:var(--fv-fs-s);border-radius:8px;
+  }
+  #fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack{border-width:1px}
+  #fvShell #mainContent #fvBack .fv-icon{width:14px;height:14px}
+  #fvShell #mainContent #fvHeader{margin-bottom:32px}
 }
