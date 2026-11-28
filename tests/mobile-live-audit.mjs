@@ -20,13 +20,18 @@ page.on('pageerror',e=>errors.push(e.message));
 const waitReady=()=>page.waitForFunction(()=>!document.querySelector('#fvPage')?.classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvPage>.fv-strip .fv-skel'),{},{timeout:90000});
 try{
  // Verify that the exact mobile fix is deployed before measuring.
- let version=false;for(let i=0;i<25;i++){try{const response=await fetch(base+'/?mobileqa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await response.text()).includes('v69-mobile-chart-fit')){version=true;break;}}catch{}await new Promise(r=>setTimeout(r,3000));}
+ let version=false;for(let i=0;i<25;i++){try{const response=await fetch(base+'/?mobileqa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await response.text()).includes('v69-discord-growth')){version=true;break;}}catch{}await new Promise(r=>setTimeout(r,3000));}
  assert.ok(version,'fixed production CSS is deployed');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready&&window.XTrackerCampaignReporting?.discord()?.members?.ok&&window.XTrackerCampaignReporting?.discord()?.clicks?.ok,{},{timeout:120000});
  await page.evaluate(()=>document.fonts.ready);
  console.log('LIVE_CSS '+await page.locator('link[href*="/fanvue.css"]').getAttribute('href'));
+ const sharedStatus=async context=>(await (await context.request.get(base+'/.netlify/functions/tracker-refresh',{headers:{'cache-control':'no-store'}})).json()).refresh;
+ const desktop=await browser.newContext({viewport:{width:1440,height:900}});const laptopJob=await sharedStatus(desktop),phoneJob=await sharedStatus(ctx);assert.equal(laptopJob?.id,phoneJob?.id,'isolated desktop and phone read the same server refresh job');await desktop.close();
+ const memberData=await (await ctx.request.get(base+'/.netlify/functions/discord-members',{headers:{'cache-control':'no-store'}})).json();
+ console.log('DISCORD_SNAPSHOTS '+JSON.stringify({source:memberData.source,latest:memberData.latest,previous:memberData.previous,dailyChange:memberData.dailyChange,history:memberData.history?.map(({date,memberCount,source,capturedAt})=>({date,memberCount,source,capturedAt})),sharedJobId:laptopJob?.id||null,sharedJobState:laptopJob?.state||null}));
  for(const viewport of phones){
+   const communityByPeriod={};
    await page.setViewportSize(viewport);
    for(const [route,title] of routes){
      await page.evaluate(route=>{location.hash=route;window.scrollTo(0,0)},route);
@@ -54,10 +59,17 @@ try{
          for(const e of all('#fvPage .fv-table>tbody>tr.fv-row .fv-num'))if(vis(e)&&(!inside(e,e.closest('td'))||e.scrollWidth>e.clientWidth+1))bad.push('listing number clipped '+e.textContent);
          for(const e of all('#fvPage .fv-panel-head .fv-control,#fvPage .fv-panel-head select,#fvPage .fv-table-tools .fv-search,#fvPage .fv-table-tools select'))if(vis(e)&&!inside(e,e.closest('.fv-panel')))bad.push('panel control clipped: '+e.tagName+' '+(e.dataset.chartMeasure||e.className));
          const h=q('.fv-home-discord .fv-discord-heading'),b=q('.fv-home-discord-link');if(h&&b&&(rect(h).right>rect(b).left+1||h.scrollWidth>h.clientWidth+1))bad.push('Discord heading overlap');
-         const cards=all('.fv-home-community-strip>.fv-metric');if(cards.length&&cards.some(e=>!inside(e,e.parentElement)||Math.abs(rect(e).top-rect(cards[0]).top)>1))bad.push('Discord cards not aligned');
+         const cards=all('.fv-home-community-strip>.fv-metric');if(cards.length&&(cards.length!==4||cards.some((e,i)=>!inside(e,e.parentElement)||Math.abs(rect(e).top-rect(cards[Math.floor(i/2)*2]).top)>1)))bad.push('Discord cards not aligned');
          const pad=parseFloat(getComputedStyle(q('#mainContent')).paddingTop);if(pad!==48)bad.push('unexpected mobile top padding '+pad);
          return {rows:all('#fvPage tr.fv-row').length,kpis:all('#fvPage>.fv-strip>.fv-metric').length,violations:[...new Set(bad)]};
        });
+       if(route==='home'||route==='discord'){
+         const selector=route==='home'?'.fv-home-community-strip>.fv-metric':'#fvPage>.fv-strip>.fv-metric';
+         const metrics=await page.locator(selector).evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child').textContent.trim(),e.querySelector('.fv-num')?.textContent.trim()||null])));
+         assert.deepEqual(Object.keys(metrics),['Members','Daily Growth','Net Growth','Course Clicks']);
+         if(route==='home')communityByPeriod[period]=metrics;
+         else {if(JSON.stringify(metrics)!==JSON.stringify(communityByPeriod[period]))issues.push({key:viewport.width+'-discord-'+period,violations:['dashboard/Discord metric disagreement']});console.log('DISCORD_METRICS '+JSON.stringify({width:viewport.width,period,metrics}));}
+       }
        const key=viewport.width+'-'+route.replaceAll('/','-')+'-'+period;
        if(result.violations.length)issues.push({key,...result});
        console.log('PHONE '+JSON.stringify({key,...result}));
