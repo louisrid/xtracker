@@ -13,7 +13,7 @@ await ctx.route('**/*',r=>{
 });
 const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
 try{
- let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v73-historical-spend')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
+ let ready=false;for(let i=0;i<45;i++){try{const res=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await res.text()).includes('v74-post-breakdown')){ready=true;break}}catch{}await sleep(3000)}assert.ok(ready,'new production build');
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData()?.viewHistoryVersion===2&&window.XTrackerApp?.gta()?.report?.ready&&window.XTrackerApp?.of()?.report?.ready,{},{timeout:120000});
  const readOverview=async()=>{const r=await fetch(base+'/.netlify/functions/campaign-overview',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)});assert.ok(r.ok,'overview fetch');return r.json();};
@@ -94,5 +94,20 @@ try{
  for(const r of accounts)assert.equal(r.actual,r.expected,'account CPC');
  assert.ok(ratios>0&&rowRatios>0&&accounts.length>0,'live values checked');
  assert.deepEqual(errors,[],'no page exceptions');
+ await page.evaluate(()=>location.hash='x-articles');await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='X Articles');
+ const postChoice=page.locator('select[data-chart-measure="xa-chart"]');
+ await postChoice.selectOption('gained');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='gained');
+ assert.ok(await page.evaluate(()=>window.FanvueUI.getMeasure('xa-chart','gained')?.series.some(p=>p.value>0)),'article daily view readings present');
+ await postChoice.selectOption('posts');await page.waitForFunction(()=>document.querySelector('#xa-chart-posts'));
+ for(const period of ['last-week','this-week']){
+  await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
+  await page.waitForFunction(p=>document.querySelector('#xa-chart-posts-t')?.textContent.includes(p==='last-week'?'Last Week':'This Week'),period);
+  const breakdown=await page.locator('#xa-chart-posts tr.fv-row').evaluateAll(es=>es.map(e=>({account:e.querySelector('[data-column="account"]')?.innerText,published:e.querySelector('[data-column="published"]')?.innerText,gained:e.querySelector('[data-column="gained"] .fv-num')?.textContent||null})));
+  const total=breakdown.reduce((n,r)=>n+(r.gained?Number(r.gained.replaceAll(',','')):0),0);
+  const expected=await page.evaluate(p=>{const C=window.FanvueCore,today=C.londonDay(Date.now()),w=C.weekStart(today),r=p==='last-week'?{from:C.addDays(w,-7),to:C.addDays(w,-1)}:{from:w,to:today};return window.FanvueApp.reporting.periodTotals(r.from,r.to,window.XTrackerCampaignReporting.getData().campaigns.filter(c=>c.id==='x-articles'||c.id==='article-rts').flatMap(c=>(c.rows||[]).map(raw=>({raw,platform:'X',type:c.id==='article-rts'?'RT':'Article',parent:'X Articles',live:raw.posted===true,paid:raw.paid===true})))).views.value;},period);
+  assert.equal(total,expected,period+' post contribution total');
+  console.log('POST_BREAKDOWN '+JSON.stringify({period,total,count:breakdown.length,top:breakdown.slice(0,3)}));
+ }
+ await postChoice.selectOption('clicks');
  console.log('RECONCILED '+JSON.stringify({views,ratios,missing,rowRatios,accounts:accounts.length,blockedWrites}));
 }finally{await browser.close();}
