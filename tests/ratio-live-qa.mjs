@@ -34,6 +34,15 @@ try{
  },{ov:first});
  console.log('FINANCE_RECONCILIATION '+JSON.stringify(finance));
  console.log('ASSUMED_DATES '+JSON.stringify({records:assigned.length,assumed:assigned.filter(r=>r.assumed).length,dates:[...new Set(assigned.map(r=>r.assumed).filter(Boolean))]}));
+ await page.evaluate(()=>location.hash='x-articles');await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='X Articles');
+ const attribution=await page.evaluate(({ov})=>{
+  const C=window.FanvueCore,A=window.FanvueApp.reporting,today=C.londonDay(Date.now()),ws=C.weekStart(today),prior=C.addDays(ws,-7),last=C.addDays(ws,-1),rows=ov.campaigns.filter(c=>c.id==='x-articles'||c.id==='article-rts').flatMap(c=>c.rows||[]),records=rows.map(r=>({raw:r,platform:'X',type:ov.campaigns.find(c=>c.id==='article-rts')?.rows?.includes(r)?'RT':'Article',parent:'X Articles'})),hist=A.xHistory(records);
+  const born=id=>{try{return Number((BigInt(id)>>22n)+1288834974657n)}catch{return null}};
+  return [...new Set(hist.map(h=>h.id))].map(id=>{
+   const h=hist.filter(r=>r.id===id).sort((a,b)=>a.at.localeCompare(b.at)),r=rows.find(r=>C.postId(r.postUrl||r.sourcePostUrl)===id),a=C.periodViewMetric(h,ws,today,{born}),b=C.periodViewMetric(h,prior,last,{born});
+   return {id,publisher:r?.publisher||null,published:C.londonDay(born(id)),thisWeek:a.value,lastWeek:b.value,snapshots:h.map(x=>[x.at,x.views]),lifetime:r?.views??null};
+  }).sort((a,b)=>(b.lastWeek||0)-(a.lastWeek||0));
+ },{ov:first});console.log('ARTICLE_VIEW_ATTRIBUTION '+JSON.stringify(attribution));
  const routes=[['home','Dashboard'],['gta-vi','GTA VI'],['gta-vi/lucia','GTA VI'],['gta-vi/mandy','GTA VI'],['viral-qrts','Viral QRTs'],['x-articles','X Articles'],['x-articles/articles','X Articles'],['x-articles/rts','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord']];
  const periods=['this-week','last-week','all-time'];let ratios=0,missing=0,views=0,rowRatios=0;
  const number=s=>s===null?null:Number(s.replace(/[$,]/g,''));
