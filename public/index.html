@@ -10,20 +10,17 @@
   <style>
     html,body{background:#000;color:#fff}
     #fvShell[data-booting] :is(#fvHeader,#fvBack,#fvPage,#fvRecords){display:none!important}
-    #fvShell[data-booting] #fvMenu{visibility:hidden}
+    #fvShell[data-booting] :is(#fvMenu,#fvSidebar,.fv-mobile-top,.fv-scrim){visibility:hidden}
     #fvRefresh[hidden]{display:none!important}
     #fvBoot{display:none}
-    #fvShell[data-booting] #fvBoot{display:flex;min-height:clamp(180px,40vh,360px);align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#fff;font:600 13px/1.4 system-ui,sans-serif}
-    #fvBoot .fv-boot-track{position:relative;width:72px;height:3px;overflow:hidden;border-radius:4px;background:#292929}
-    #fvBoot .fv-boot-track:after{content:"";position:absolute;left:0;top:0;height:100%;width:40%;border-radius:4px;background:#f0357c;animation:fv-boot-progress .85s ease-in-out infinite alternate}
-    @keyframes fv-boot-progress{from{transform:translateX(0)}to{transform:translateX(150%)}}
-    @media(prefers-reduced-motion:reduce){#fvBoot .fv-boot-track:after{animation:none;width:100%}}
+    #fvShell[data-booting] #fvBoot{display:block;position:fixed;inset:0;z-index:10000;background:#000;pointer-events:none}
+    #fvBoot span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   </style>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M16 44l11-11 8 7 13-16' stroke='white' stroke-width='6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/fanvue.css?v=20261128-fresh-exposure-v69-smooth-start">
+  <link rel="stylesheet" href="/fanvue.css?v=20261128-fresh-exposure-v69-black-fade">
   <link rel="stylesheet" href="/fanvue-records.css?v=20261128-fresh-exposure-v69">
   <script src="/last-good-cache.js?v=20261123-1" defer></script>
   <script src="/chart-tooltip.js?v=20261124-simple-points-2" defer></script>
@@ -53,7 +50,7 @@
       <button class="fv-drawer-close" id="fvDrawerClose" type="button" aria-label="Close navigation"></button>
     </aside>
     <main class="fv-main" id="mainContent" tabindex="-1">
-      <div id="fvBoot" role="status" aria-live="polite"><span>Loading…</span><span class="fv-boot-track" aria-hidden="true"></span></div>
+      <div id="fvBoot" role="status" aria-live="polite"><span>Loading…</span></div>
       <button class="fv-back" id="fvBack" type="button" hidden></button>
       <div class="fv-header" id="fvHeader">
         <div class="fv-title"><span id="fvTitleChip"></span><h1 id="fvTitle">Dashboard</h1></div>

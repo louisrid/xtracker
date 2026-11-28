@@ -76,11 +76,15 @@ try{
    await page.locator('#fvBoot').waitFor({state:'visible'});
    assert.equal(await page.locator('#fvRefresh').isVisible(),false,'no default pink refresh button before route/theme');
    assert.equal(await page.locator('#fvHeader').isVisible(),false,'no uninitialised header');
+   assert.equal(await page.locator('#fvBoot').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(0, 0, 0)','pure black startup');
+   assert.equal(await page.locator('#fvBoot .fv-boot-track').count(),0,'no startup loading bar');
+   assert.equal(await page.locator('#fvSidebar').isVisible(),false,'no sidebar flash');
    await page.screenshot({path:dir+'/cold-start-'+viewport.width+'.png'});
   }finally{releaseBoot();}
   await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded&&!document.querySelector('#fvShell').hasAttribute('data-booting')&&document.querySelector('#fvTitle')?.textContent==='GTA VI');
   await page.unroute(appScript);
   assert.equal(await page.locator('#fvBoot').isVisible(),false);
+  assert.equal(await page.locator('#fvShell').evaluate(e=>getComputedStyle(e).animationDuration),'0.38s','smooth initial fade');
   assert.equal(await page.locator('#fvRefresh').isVisible(),true);
   assert.equal(await page.locator('#fvRefresh').evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('#fvShell').evaluate(e=>{const probe=document.createElement('i');probe.style.color=getComputedStyle(e).getPropertyValue('--fv-theme-fill').trim();e.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}),'correct route theme from first visible frame');
   assert.equal(qaRefreshCalls,0,'cold start never starts a manual refresh');
@@ -114,6 +118,7 @@ try{
   qaJob={...qaJob,completed:3,label:'Updating sources…'};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
   assert.equal(await page.locator('#fvRefreshFill').evaluate(e=>e.style.width),'50%');
+  assert.equal(await page.locator('#fvRefreshFill').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','neutral manual refresh indicator');
   await page.screenshot({path:dir+'/refresh-'+viewport.width+'.png',fullPage:true});
   if(viewport.width===430||viewport.width===1440){
    await open('gta-vi','GTA VI');assert.equal(await page.locator('#fvRefreshProgress').isVisible(),true);assert.equal(await page.locator('#fvRefresh').isDisabled(),true);
