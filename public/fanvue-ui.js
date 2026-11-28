@@ -164,7 +164,9 @@
     const type='bar';
     const select=measures.length>1?'<label class="fv-select"><span class="fv-sr">Chart metric</span><select data-chart-measure="'+esc(opts.id)+'">'+
       measures.map(m=>'<option value="'+esc(m.key)+'"'+(m.key===sel.key?' selected':'')+'>'+esc(m.label)+'</option>').join('')+'</select>'+icon('select',14)+'</label>':'';
-    const note=opts.headerNote?'<span class="fv-chart-scope" title="'+esc(opts.headerNote.detail||opts.headerNote.text)+'" aria-label="'+esc(opts.headerNote.detail||opts.headerNote.text)+'">'+esc(opts.headerNote.text)+'</span>':'';
+    const today=C.londonDay(Date.now()),week=C.weekStart(today),from=sel.weekFrom||week;
+    const scope=opts.headerNote||(sel.period==='Day'?{text:from===week?'This Week':from===C.addDays(week,-7)?'Last Week':C.dayShort(from),detail:C.dayShort(from)+' – '+C.dayShort(C.addDays(from,6))+' · Daily chart'}:null);
+    const note=scope?'<span class="fv-chart-scope" title="'+esc(scope.detail||scope.text)+'" aria-label="'+esc(scope.detail||scope.text)+'">'+esc(scope.text)+'</span>':'';
     return '<section class="fv-panel fv-chart-panel" aria-labelledby="'+esc(opts.id)+'-t">'+panelHead(sel.title,'trend',select+note,opts.id+'-t')+
       '<div class="fv-chart" id="'+esc(opts.id)+'" data-type="'+type+'" data-measure="'+esc(sel.key)+'">'+chartBody(sel,type)+'</div>'+
       '</section>';
@@ -293,6 +295,8 @@
     return c.type==='text'?126:98;
   }
   function tablePanel(cfg,st){
+    const reserveEmpty=cfg.reserveEmpty||cfg.title==='Listings';
+    const title=cfg.title==='Listings'&&/\bis-(placement-list|accounts)\b/.test(cfg.cls||'')?'All-Time Listings':cfg.title;
     if(cfg.age)cfg={...cfg,columns:[{key:'age',label:cfg.ageLabel||'Posted',type:'text',keep:true,sort:r=>cfg.age(r)?.at??null,html:r=>ageCell(r,cfg.age)},...cfg.columns],widths:undefined};
     // Every date-bearing listings table starts newest first, preserving user sorting.
     if(cfg.age&&!st.sort?.user)st.sort={key:'age',dir:-1};
@@ -315,7 +319,7 @@
     if(cfg.dropEmptyRows)rows=rows.filter(r=>cols.filter(c=>c.get).some(c=>{const v=c.get(r);return !(v&&typeof v==='object'&&'state' in v&&unavailableState(v));}));
     // A table with no data at all is left out, unless its view tabs are needed to switch back.
     const all=rows;
-    if(!all.length&&!views&&cfg.title!=='Listings')return '';
+    if(!all.length&&!views&&!reserveEmpty)return '';
     // Search and filter only narrow what is shown; the panel and its controls always stay.
     if(q)rows=rows.filter(r=>(cfg.searchText?cfg.searchText(r):JSON.stringify(r)).toLowerCase().includes(q));
     if(cfg.filter)rows=rows.filter(cfg.filter);
@@ -366,8 +370,8 @@
       return '<option value="'+esc(v)+'"'+(selected?' selected':'')+'>'+esc(c.label+' · '+order)+'</option>';
     })).join('');
     const mobileSort=sortOptions?'<label class="fv-select fv-mobile-sort"><span class="fv-sr">Sort listings</span><select data-mobile-sort="'+esc(cfg.id)+'"'+(st.sort?.user?' data-user-sort="true"':'')+'><option value="">Sort listings</option>'+sortOptions+'</select>'+icon('select',14)+'</label>':'';
-    const table=(rows.length||cfg.title==='Listings')?'<div class="fv-table-wrap" tabindex="0" role="region" aria-label="'+esc(cfg.title)+' table"><table data-no-sort class="fv-table is-aligned" style="--min-w:'+minWidth+'px;--cols:'+cols.length+'">'+colgroup+'<thead>'+head+'</thead><tbody>'+ (rows.length?body:'<tr class="fv-empty-row"><td colspan="'+(cols.length+(cfg.expand?1:0))+'">'+empty+'</td></tr>')+'</tbody></table></div>':empty;
-    return '<section class="fv-panel fv-table-panel'+(cfg.cls?' '+esc(cfg.cls):'')+'" id="'+esc(cfg.id)+'" aria-labelledby="'+esc(cfg.id)+'-t">'+panelHead(cfg.title,cfg.icon||'layers','',cfg.id+'-t')+tools+mobileSort+table+'</section>';
+    const table=(rows.length||reserveEmpty)?'<div class="fv-table-wrap" tabindex="0" role="region" aria-label="'+esc(title)+' table"><table data-no-sort class="fv-table is-aligned" style="--min-w:'+minWidth+'px;--cols:'+cols.length+'">'+colgroup+'<thead>'+head+'</thead><tbody>'+ (rows.length?body:'<tr class="fv-empty-row"><td colspan="'+(cols.length+(cfg.expand?1:0))+'">'+empty+'</td></tr>')+'</tbody></table></div>':empty;
+    return '<section class="fv-panel fv-table-panel'+(cfg.cls?' '+esc(cfg.cls):'')+'" id="'+esc(cfg.id)+'" aria-labelledby="'+esc(cfg.id)+'-t">'+panelHead(title,cfg.icon||'layers','',cfg.id+'-t')+tools+mobileSort+table+'</section>';
   }
 
   /* Detail grid used inside expanded rows. items: [[label, html]] */

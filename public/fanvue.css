@@ -3133,3 +3133,11 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 @media(min-width:768px) and (max-width:1100px){
  #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n){padding-inline:9px}
 }
+
+/* Shared chart time scope and readable Discord period-specific labels. */
+#fvShell #fvPage>.fv-chart-panel .fv-chart-scope{font-size:var(--fv-fs-s);font-weight:var(--fv-w);line-height:1.15;color:#FFF;white-space:nowrap}
+#fvShell #fvPage .fv-home-community-strip .fv-metric-label>span:last-child,
+#fvShell[data-campaign-theme="discord"] #fvPage>.fv-strip .fv-metric-label>span:last-child{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal}
+@media(max-width:767px){
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord .fv-metric-label{min-height:28px}
+}

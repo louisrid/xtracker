@@ -338,6 +338,8 @@ try{
    if(viewport.width<768)assert.equal(visual.clipped,false,route+' mobile rows must fit');
    const inset=await page.evaluate(()=>[...document.querySelectorAll('#fvPage>.fv-chart-panel>.fv-panel-head select[data-chart-measure],#fvPage>.fv-panel>.fv-panel-head .fv-control')].filter(e=>e.getBoundingClientRect().width>0).every(e=>{const a=e.getBoundingClientRect(),b=e.closest('.fv-panel-head').getBoundingClientRect(),p=e.closest('.fv-panel').getBoundingClientRect();return a.top-b.top>=6&&b.bottom-a.bottom>=6&&a.left-p.left>=8&&p.right-a.right>=8;}));
    assert.ok(inset,route+' nested controls have breathing room');
+   assert.ok(await page.locator('#fvPage>.fv-chart-panel .fv-chart-scope').isVisible(),route+' explicit daily chart period');
+   assert.match(await page.locator('#fvPage>.fv-table-panel>.fv-panel-head h2').innerText(),route==='discord'?/Weekly History/:/All-Time Listings/);
    if(viewport.width<768&&route==='discord'){
     assert.ok(await page.locator('#fvPage>.fv-chart-panel select[data-chart-measure]').isVisible(),'Discord live-style multi-metric control');
     const result=await page.locator('#fvPage>.fv-chart-panel>.fv-panel-head').evaluate(e=>{const rect=n=>n.getBoundingClientRect(),h=rect(e),t=rect(e.querySelector('h2')),s=rect(e.querySelector('.fv-select')),n=rect(e.querySelector('.fv-chart-scope'));return t.right<=s.left+1&&n.right<=s.left+1&&s.top>=h.top+5&&s.bottom<=h.bottom-5&&n.top>=t.bottom-1&&n.bottom<=h.bottom+1;});
@@ -432,7 +434,7 @@ try{
    assert.equal(await page.locator('#home-comparison').count(),0);
    assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC']);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
-   assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth','Course Clicks']);
+   assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';
    assert.equal(await page.locator('.fv-home-discord .fv-panel-head .fv-discord-scope').innerText(),expectedDiscordLabel);
    assert.equal(await page.locator('.fv-home-discord > .fv-discord-scope').count(),0,'no extra Discord scope row');

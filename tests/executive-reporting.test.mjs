@@ -314,3 +314,13 @@ test('Discord daily growth compares consecutive UK dates and stays unknown acros
  const missing=app({campaigns:[]},{discord:{members:{history:history.slice(0,3),latest:{date:'2026-11-24',memberCount:140}}}}).discordStats('2026-11-23','2026-11-24','2026-11-16','2026-11-22');
  assert.equal(missing.week.dailyGrowth.value,null);assert.equal(missing.week.growth.value,30);
 });
+
+test('reporting labels identify weekly vs lifetime course clicks and preserve an empty weekly history panel',()=>{
+ const a=app({campaigns:[]});
+ for(const period of ['this-week','last-week','all-time']){
+  const label=period==='all-time'?'Total Course Clicks':'Weekly Course Clicks';
+  const home=a.pages.home({view:period}).body,discord=a.pages.discord({period}).body;
+  assert.ok(home.includes('>'+label+'<'));assert.ok(discord.includes('>'+label+'<'));assert.ok(discord.includes('>Weekly History<'));assert.ok(discord.includes('fv-table-panel'));
+ }
+ for(const key of ['gta-vi','x-articles','viral-qrts','of-terms','guru-promotion']){const html=a.pages[key]({}).body;assert.ok(html.includes('>All-Time Listings<'),key);assert.ok(html.includes('fv-chart-scope'),key);}
+});

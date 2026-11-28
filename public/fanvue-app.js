@@ -370,7 +370,7 @@
   /* ---------- Home: Discord performance by period (This Week, Last Week, All Time) ---------- */
   // One presentation and one calculation for the Dashboard and dedicated Discord page.
   function discordMetrics(stats,period){
-    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Total Growth':'Weekly Growth','trend',stats.growth,'signed'),metric('Course Clicks','graduation',stats.clicks)];
+    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Total Growth':'Weekly Growth','trend',stats.growth,'signed'),metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)];
   }
   function discordStats(ws,today,lws,lwe){
     const dd=D.discord(),members=dd.members,clicks=dd.clicks;
@@ -490,7 +490,7 @@
 
     ].filter(Boolean)},chartState('discord','discord-chart')),'Daily Member Growth');
     const ts=tableState('discord','discord-table');if(!ts.sort)ts.sort={key:'week',dir:-1};
-    const table=U.tablePanel({id:'discord-table',title:'Weekly History',icon:'users',dropEmptyRows:true,hideEmpty:false,search:true,searchPlaceholder:'Search weeks',searchText:r=>r.range,cls:'is-list is-discord-history',empty:'No verified weekly history',
+    const table=U.tablePanel({id:'discord-table',title:'Weekly History',reserveEmpty:true,icon:'users',dropEmptyRows:true,hideEmpty:false,search:true,searchPlaceholder:'Search weeks',searchText:r=>r.range,cls:'is-list is-discord-history',empty:'No verified weekly history',
       rows:weeks.slice().reverse(),rowKey:r=>r.week,
       columns:[
         {key:'week',label:'Week',type:'name',html:r=>esc(r.range)+(r.incomplete?' (in progress)':''),sort:r=>r.week},
@@ -617,7 +617,7 @@
     const gained=d.gained.some(p=>p.value!==null)?d.gained.map(tip):[],weekFrom=periodRange(selectedPeriod(page))?.from;
     return U.chartPanel({id,allowEmptyWeek:true,measures:[
       ...extra,
-      gained.length?{key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun==='Views'?'Views Gained':noun+' Gained'}:null
+      (gained.length||!extra.some(Boolean))?{key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun==='Views'?'Views Gained':noun+' Gained'}:null
     ].filter(Boolean)},chartState(page,id));
   }
   // Publication time of an X post, from its ID (X IDs carry their creation time).
@@ -706,7 +706,7 @@
     }
     const label={overview:'Article Performance',articles:'Article Performance',rts:'Paid RT Performance'}[tab];
     return {title:'X Articles',chip:'x-articles',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||xa?.sourceStale||xa?.dataWarning),
-      body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+body+overviewNotice()+(tab==='overview'&&s?'<div class="fv-cost-split"><span>Articles <b>'+U.value(C.spendOf(xa),'money')+'</b></span><span>RTs <b>'+U.value(C.spendOf(D.campaign('article-rts')),'money')+'</b></span></div>':'')};
+      body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+body+overviewNotice()+(tab==='overview'&&s?'<div class="fv-cost-split"><span>All-Time Article Spend <b>'+U.value(C.spendOf(xa),'money')+'</b></span><span>All-Time RT Spend <b>'+U.value(C.spendOf(D.campaign('article-rts')),'money')+'</b></span></div>':'')};
   }
 
   // GTA VI content groups: Mandy is tab 17; the owner confirmed (25 Nov) that the earlier X tabs 12, 14, 15 and 16 are Lucia.
@@ -732,7 +732,7 @@
     }else strip=kpiStrip(scopedKpis('gta-vi',st,xKpis(shown),shown));
     // Compact, campaign-wide (All Time) budget and IG summary, on the Overview only.
     const b=s?.budget;
-    const budget=tab==='overview'&&b?U.supportPanel('Budget','wallet',U.inlineMetrics([
+    const budget=tab==='overview'&&b?U.supportPanel('All-Time Budget','wallet',U.inlineMetrics([
       ['Budget',U.value(b.budget,'money')],
       ['Paid',U.value(s.paidSpend,'money')],
       ['Allocated',U.value(s.allocatedSpend,'money')],
@@ -837,7 +837,7 @@
     return {title:'Guru RTs',chip:'guru-promotion',refreshLabel:'Refresh',updated:ov?.checkedAt,
       body:periodControls('guru-promotion',st)+(rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Posts','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Posts','doc']]))+
       chart+table+overviewNotice()+
-      (adSpend!==null?U.supportPanel('Direct X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.value(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
+      (adSpend!==null?U.supportPanel('All-Time X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.value(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
   }
   // Two promoted posts by the same account are told apart by their post date.
   const postDay=id=>{try{return C.dayShort(C.londonDay(Number((BigInt(String(id))>>22n)+1288834974657n)));}catch{return '';}};
@@ -924,7 +924,7 @@
     const page='added:'+slug,id='added-placements',records=raw.map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)})),f=xState(page,id);
     const nc=M.notConnected('No linked data source.'),k=linked?{clicks:C.num(linked.trackedClicks)===null?M.na('No recorded clicks.'):M.value(linked.trackedClicks),views:C.num(linked.xViews)===null?M.na('No verified X reading.'):M.value(linked.xViews),spend:C.num(linked.paidSpendKnown)===null?M.na('No recorded spend.'):M.value(linked.paidSpendKnown),cpc:xKpis(records).cpc}:{clicks:nc,views:nc,spend:nc,cpc:nc};
     const dash=D.dashboard(),codes=new Set(records.map(x=>String(x.raw.code||''))),series=dash?.activityReady?C.dailyEventSeries(dash.activity,{include:r=>codes.has(String(r.code))}):[];
-    const chart=U.chartPanel({id:'added-chart',allowEmptyWeek:true,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',unit:'Clicks'}]},chartState(page,'added-chart'));
+    const chart=U.chartPanel({id:'added-chart',allowEmptyWeek:true,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod(page))?.from,unit:'Clicks'}]},chartState(page,'added-chart'));
     const eff=C.placementEfficiency(records.map(x=>x.raw));
     const customHist=(dash?.history||[]).filter(h=>codes.has(String(h.code||''))).map(h=>({id:h.postId||h.code,at:h.at,views:h.views}));
     return periodControls(page)+(linked?kpiStrip(scopedKpis(page,{},k,records.filter(xMatch(f)),{history:customHist})):kpiStrip(k))+chart+xTable(page,id,{title:'Listings',records,f,groups:false,empty:linked?'No placements recorded.':'No data source connected.',expand:x=>xDetail(x,eff)});
