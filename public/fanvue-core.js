@@ -299,7 +299,7 @@
     if(scoped&&!dated&&unknown)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
     if(!scoped&&!known&&unknown)return M.na('No recorded costs for eligible placements.',{displayDash:true});
     const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
-    return unknown?M.partial(total,reason+' Some costs or dates are unknown.'):M.value(total,{reason});
+    return unknown?M.partial(total,reason+' Some costs or dates are unknown.',{assumedSpend:assumed}):M.value(total,{reason,assumedSpend:assumed});
   }
   function allocatedGtaSpend(c){
     const paid=spendOf(c);

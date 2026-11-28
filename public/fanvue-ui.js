@@ -140,12 +140,12 @@
     const tip=[!unavailable&&exact!==shown?'Exact: '+exact:'',!unavailable&&m.state==='partial'?'Partial: '+(m.reason||''):!unavailable&&m.state==='stale'?'Last verified: '+(m.reason||''):(!unavailable&&m.reason)||'',
       !unavailable&&it.note?it.note:''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
-    return '<div class="fv-metric">'+
-      '<div class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></div>'+
-      '<div class="fv-metric-value'+(unavailable&&m?.state!=='loading'?' is-state':'')+'"'+precise+'>'+(unavailable&&m?.state!=='loading'?missingMetric(m):value(m,it.format||'count'))+
-        (precise?'<span class="fv-sr"> (exact '+esc(exact)+')</span>':'')+'</div>'+
-
-    '</div>';
+    const interactive=!!it.chartId&&!unavailable,tag=interactive?'button':'div',inner=interactive?'span':'div';
+    return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
+      '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
+      '<'+inner+' class="fv-metric-value'+(unavailable&&m?.state!=='loading'?' is-state':'')+'"'+precise+'>'+(unavailable&&m?.state!=='loading'?missingMetric(m):value(m,it.format||'count'))+
+        (precise?'<span class="fv-sr"> (exact '+esc(exact)+')</span>':'')+'</'+inner+'>'+
+    '</'+tag+'>';
   }
   /* Only figures that exist are shown; slots without data are left out. */
   function strip(items,{cls='',ariaLabel='Key metrics'}={}){

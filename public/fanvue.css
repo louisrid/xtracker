@@ -3169,3 +3169,15 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 @media(max-width:767px){
  #fvShell[data-campaign-theme] #fvPage .fv-metric-value.is-state .fv-metric-missing{font-size:var(--fv-fs-s)}
 }
+
+/* Five traffic KPIs: matching cards on desktop and a compact full-width post
+   count after the existing two-by-two metrics on mobile. RT and Discord stay four. */
+#fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+#fvShell #fvPage .fv-metric[data-posts-chart]{font-family:var(--fv-font);cursor:pointer;min-width:0}
+#fvShell #fvPage>.fv-kpi-context{margin:0;min-width:0;font-size:var(--fv-fs-s);font-weight:var(--fv-w);line-height:1.4;color:#FFF}
+@media(max-width:767px){
+ #fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]{height:256px;min-height:256px;max-height:256px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:92px 92px 52px}
+ #fvShell[data-campaign-theme] #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]>.fv-metric:last-child{grid-column:1/-1;height:52px;min-height:52px;max-height:52px;flex-direction:row;align-items:center;justify-content:space-between;padding-block:8px}
+ #fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]>.fv-metric:last-child .fv-metric-value{width:auto;justify-content:flex-end;flex:none}
+ #fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]>.fv-metric:last-child .fv-metric-label{width:auto}
+}

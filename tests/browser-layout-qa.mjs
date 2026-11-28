@@ -185,6 +185,7 @@ try{
     }
   }
   await open('gta-vi','GTA VI');
+  const trafficRoute=route=>!['discord','guru-promotion','x-articles/rts'].includes(route);
   // Period controls on every KPI page use real period state without altering the listing scope.
   for(const [route,title] of routes){
     await open(route,title);
@@ -194,7 +195,7 @@ try{
       await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
-      assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),4);
+      assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }
@@ -252,7 +253,7 @@ try{
   assert.equal(await page.locator('#fvTitleChip svg').count(),0,'no X title logo');
   const postChoice=page.locator('select[data-chart-measure="xa-chart"]');
   await postChoice.selectOption('gained');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='gained');
-  await postChoice.selectOption('posts');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='posts'&&document.querySelector('#xa-chart-posts'));
+  await page.locator('#fvPage>.fv-strip [data-posts-chart="xa-chart"]').click();await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='posts'&&document.querySelector('#xa-chart-posts'));
   assert.ok(await page.locator('#xa-chart-posts').isVisible(),'period post breakdown visible');
   assert.equal(await page.locator('#xa-chart-posts').evaluate(e=>e.getBoundingClientRect().right<=innerWidth+1),true,'post breakdown fits viewport');
   await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
@@ -390,10 +391,11 @@ try{
     assert.ok(["rgb(53, 23, 37)","rgb(38, 27, 61)","rgb(51, 35, 15)","rgb(34, 37, 42)","rgb(25, 43, 67)","rgb(33, 26, 61)","rgb(32, 40, 52)","rgb(18, 49, 58)","rgb(21, 52, 46)","rgb(24, 51, 34)"].includes(finish.background),route+' campaign-tinted KPI card '+JSON.stringify(finish));
     assert.equal(finish.radius,14);assert.ok(['flex-start','start','flow-start'].includes(finish.aligned),'left aligned card '+JSON.stringify(finish));assert.equal(finish.justify,'space-between');assert.ok(finish.weight>=850);
    }else{assert.ok(["rgb(53, 23, 37)","rgb(38, 27, 61)","rgb(51, 35, 15)","rgb(34, 37, 42)","rgb(25, 43, 67)","rgb(33, 26, 61)","rgb(32, 40, 52)","rgb(18, 49, 58)","rgb(21, 52, 46)","rgb(24, 51, 34)"].includes(finish.background),route+' campaign-tinted card');assert.equal(finish.gradient,'none');assert.equal(finish.radius,12);assert.ok(finish.weight>=850);const surfaces=await page.evaluate(()=>[...document.querySelectorAll('#fvPage>.fv-chart-panel,#fvPage>.fv-chart-panel>.fv-chart,#fvPage>.fv-table-panel,#fvPage>.fv-table-panel>.fv-table-tools,#fvPage .fv-table th,#fvPage .fv-table tbody tr.fv-row td')].every(e=>['rgb(0, 0, 0)','rgba(0, 0, 0, 0)'].includes(getComputedStyle(e).backgroundColor)));assert.equal(surfaces,true,route+' black surfaces');assert.ok(['flex-start','start','flow-start'].includes(finish.aligned),route+' left aligned card');assert.equal(finish.justify,'space-between');}
-   assert.equal(g.heads,true,route+' headings must stay inside panels');assert.equal(g.cards,4,route+' four cards');assert.equal(g.slots,7,route+' seven dates');assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false,route+' document overflow');
+   assert.equal(g.heads,true,route+' headings must stay inside panels');assert.equal(g.cards,trafficRoute(route)?5:4,route+' headline cards');assert.equal(g.slots,7,route+' seven dates');assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false,route+' document overflow');
    const signature=await kpiStyle();if(!kpiReference)kpiReference=signature;else assert.deepEqual(signature,kpiReference,route+' shared KPI styling');
     if(!reference)reference=g;
-   for(const k of ['title','header','strip','card','chart','plot','list','toolbar'])close(k==='toolbar'&&viewport.width<768?g[k].slice(0,3):g[k],k==='toolbar'&&viewport.width<768?reference[k].slice(0,3):reference[k],viewport.width+' '+route+' '+k);
+   for(const k of ['title','header'])close(g[k],reference[k],viewport.width+' '+route+' '+k);
+   for(const k of ['strip','chart','plot','list'])close([g[k][0],g[k][2]],[reference[k][0],reference[k][2]],viewport.width+' '+route+' '+k+' horizontal alignment');
    if(route!=='discord'&&viewport.width>=768){if(!cols)cols=g.cols;close(g.cols,cols,route+' column widths');}
    await auditPhone(route);
    await page.screenshot({path:dir+'/'+viewport.width+'-'+route.replaceAll('/','-')+'.png',fullPage:true});
@@ -464,16 +466,16 @@ try{
    await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-view="'+period+'"]')?.getAttribute('aria-current')==='page'&&m&&m.weekFrom===(period==='all-time'?undefined:period==='this-week'?week:C.addDays(week,-7));},period);
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^-?\$\d/.test(s)&&! /^-?\$[\d,]+\.\d{2}$/.test(s))),[],'Dashboard '+period+' currency precision');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});const g=await geometry();assert.equal(g.heads,true,'Dashboard headings are contained');assert.equal(g.cards,4);assert.equal(g.slots,7);assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false);
+   await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});const g=await geometry();assert.equal(g.heads,true,'Dashboard headings are contained');assert.equal(g.cards,5);assert.equal(g.slots,7);assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false);
    for(const k of ['title','header'])close(g[k],reference[k],viewport.width+' dashboard '+period+' '+k);
    assert.deepEqual(await kpiStyle(),kpiReference,'Dashboard and campaign headline card styling match');
     // Dashboard retains the common page alignment, but restores its compact card and chart sizes.
    for(const k of ['strip','chart'])close([g[k][0],g[k][2]],[reference[k][0],reference[k][2]],viewport.width+' Dashboard '+k+' width');
    if(viewport.width<768){assert.equal(g.card[3],92);assert.equal(g.chart[3],216);}else{assert.equal(g.card[3],104);assert.equal(g.chart[3],310);}
    await auditPhone('Dashboard '+period);
-   if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close(g[k],homeReference[k],viewport.width+' dashboard period '+period+' '+k);
+   if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close([g[k][0],g[k][2],g[k][3]],[homeReference[k][0],homeReference[k][2],homeReference[k][3]],viewport.width+' dashboard period '+period+' '+k);
    assert.equal(await page.locator('#home-comparison').count(),0);
-   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC']);
+   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
    assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);
    const expectedDiscordLabel=period==='last-week'?'Last Week':period==='all-time'?'All Time':'This Week';

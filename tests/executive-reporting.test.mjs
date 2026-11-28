@@ -169,23 +169,23 @@ test('seven UK dates retain gaps and suppress future values; historical weeks st
  assert.doesNotMatch(plot.innerHTML,/fv-bar-value/);
  assert.match(plot.innerHTML,/dy="15"/);
 });
-test('campaign and Discord views reserve four cards, a chart and listings even without data',()=>{
+test('campaign views reserve five traffic cards or four RT and Discord cards even without data',()=>{
  const A=app({campaigns:[]});let columns;
  for(const [key,view] of [['gta-vi','overview'],['gta-vi','lucia'],['gta-vi','mandy'],['viral-qrts','overview'],['x-articles','overview'],['x-articles','articles'],['x-articles','rts'],['of-terms','overview'],['guru-promotion','overview'],['discord','overview']]){
   const html=A.pages[key]({view}).body;
-  assert.equal((html.match(/class="fv-metric"/g)||[]).length,4,key+'/'+view);
+  assert.equal((html.match(/class="fv-metric"/g)||[]).length,key==='discord'||key==='guru-promotion'||view==='rts'?4:5,key+'/'+view);
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),l=html.indexOf('fv-table-panel');assert.ok(k>=0&&k<g&&g<l,key+'/'+view);
   if(key!=='discord'){const col=html.match(/<colgroup>.*?<\/colgroup>/)?.[0];assert.ok(col);if(!columns)columns=col;assert.equal(col,columns,key+'/'+view);}
  }
  assert.doesNotMatch(A.pages['all-accounts']({}).body,/fv-account-tag|fv-value-badge|is-best-value/);
 });
 
-test('dashboard has four headline KPIs including CPC, a chart and Discord but no redundant campaign table',()=>{
+test('dashboard has five headline KPIs including CPC and Posts, a chart and Discord but no redundant campaign table',()=>{
  for(const view of ['this-week','last-week','all-time']){
   const html=app(null).pages.home({view}).body;
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),d=html.indexOf('fv-home-discord');
   assert.ok(k>=0&&k<g&&g<d);
-  assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,4);
+  assert.equal((html.slice(k,g).match(/class="fv-metric"/g)||[]).length,5);
   assert.match(html.slice(k,g),/>CPC</);assert.doesNotMatch(html.slice(k,g),/Live Posts/);
   assert.equal((html.slice(d).match(/class="fv-metric"/g)||[]).length,4);
   assert.match(html.slice(d),/aria-label="Discord metrics"/);
@@ -427,4 +427,14 @@ test('post breakdown reconciles measured view gains from older posts and counts 
  const r=app({campaigns:[]}).postReport(records,h,{from:'2026-11-23',to:'2026-11-28'});
  assert.equal(r.published,1);assert.equal(r.rows.length,2);assert.equal(r.measured,2);assert.equal(r.total,1600);assert.equal(r.rows.find(x=>x.id===old).account,'Old');assert.equal(r.series.find(x=>x.week==='2026-11-24').value,1);
  assert.equal(r.total,C.periodViewMetric(h,'2026-11-23','2026-11-28',{born:key=>Number((BigInt(key)>>22n)+1288834974657n)}).value);
+});
+test('headline post count shares weekly view scope and exposes assigned costs',()=>{
+ const id=d=>String((BigInt(Date.parse(d+'T12:00:00Z'))-1288834974657n)<<22n);
+ const today=C.londonDay(Date.now()),w=C.weekStart(today),old=C.addDays(w,-14),pid=id(old);
+ const row={code:'ARTICLE-OLD',publisher:'Old',paid:true,posted:true,cost:100,postUrl:url(pid),trackingUrl:'https://example.com/old'};
+ const a=app({campaigns:[campaign('x-articles',[row],{history:[{id:pid,at:C.addDays(w,-1)+'T22:00:00Z',views:1000},{id:pid,at:today+'T12:00:00Z',views:1010}]})]});
+ const page=a.pages['x-articles']({view:'overview',period:'this-week'}).body;
+ assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.match(page,/No new posts; views came from existing posts/);
+ assert.equal(a.periodTotals(w,today).posts.value,0);
+ assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
 });
