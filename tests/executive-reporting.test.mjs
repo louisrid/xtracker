@@ -37,12 +37,12 @@ test('CPC and clicks per dollar use matched paid traffic and exclude planned and
   assert.equal(C.efficiency([{rows}]).cpc.value,4);
   assert.equal(1/C.efficiency([{rows}]).cpc.value,.25);
 });
-test('weekly spend follows confirmed dates or the first assumed reporting week',()=>{
+test('non-GTA weekly spend excludes first-import dates while preserving known costs',()=>{
   const ov={campaigns:[campaign('x-articles',[{code:'A1',paid:true,posted:true,cost:100,paidAt:'2026-11-24T12:00:00Z',postUrl:url(1)},{code:'A2',paid:true,posted:true,cost:250,postUrl:url(2)}])]};
   const r=app(ov).periodTotals('2026-11-23','2026-11-29');
-  assert.equal(r.spend.value,350);assert.equal(r.spend.state,'value');
+  assert.equal(r.spend.value,100);assert.equal(r.spend.state,'partial');assert.equal(r.spend.unallocatedSpend,250);
   const missing=app({campaigns:[campaign('x-articles',[{code:'A3',paid:true,cost:50}])]}).periodTotals('2026-11-23','2026-11-29');
-  assert.equal(missing.spend.value,50);
+  assert.equal(missing.spend.value,0);assert.equal(missing.spend.unallocatedSpend,50);
 });
 test('views never fabricate zero gain on a day with no reading or assign multi-day gains to a single day',()=>{
   const d=C.dailySeries([{id:'old',at:'2026-11-23T12:00:00Z',views:100},{id:'old',at:'2026-11-26T12:00:00Z',views:400}],{now:Date.parse('2026-11-26T15:00:00Z')});
@@ -237,7 +237,7 @@ test('old saved campaign data receives confirmed payment dates without losing al
  assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.value,75);
  assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.state,'value');
  const missing=app({campaigns:[campaign('x-articles',[{code:'null-date',paid:true,cost:100,paidAt:null}])]}).periodTotals('2026-11-23','2026-11-29').spend;
- assert.equal(missing.value,100);assert.match(missing.reason,/assumed reporting week/);
+ assert.equal(missing.value,0);assert.equal(missing.unallocatedSpend,100);
  assert.match(app(raw).pages.home({view:'this-week'}).body,/\$655/);
 });
 
@@ -381,8 +381,8 @@ test('assumed weeks persist across refreshes and rollover, with confirmed dates 
  assert.equal(second.campaigns[0].rows[0].reportingAssumedDay,'2026-11-28');
  assert.equal(second.campaigns[0].rows[2].reportingAssumedDay,'2026-12-01');
  assert.equal(C.financeSpend(entries,{from:'2026-11-16',to:'2026-11-22'}).value,50);
- assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,130);
- assert.equal(C.financeSpend(entries,{from:'2026-11-30',to:'2026-12-06'}).value,20);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,0);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-30',to:'2026-12-06'}).value,0);
  assert.equal(C.financeSpend(entries).value,200);
  await persistReportingDates(store,ov([c]),{now:Date.parse('2026-12-02T10:00:00Z')});
  const restored=await persistReportingDates(store,ov([a,c]),{now:Date.parse('2026-12-03T10:00:00Z')});
@@ -408,8 +408,8 @@ test('historical placements replace blanket current-week assumptions using their
  assert.equal(b.reportingAssumedDay,'2026-11-12');assert.equal(c.reportingAssumedDay,'2026-11-26');assert.equal(d.reportingAssumedDay,'2026-11-28');
  assert.match(migrated.data.campaigns[1].rows[0].reportingDateBasis,/RT estimate/);
  const entries=migrated.data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r)));
- assert.equal(C.financeSpend(entries,{from:'2026-11-16',to:'2026-11-22'}).value,340);
- assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,95);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-16',to:'2026-11-22'}).value,300);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,70);
  assert.equal(C.financeSpend(entries).value,585);
  const next=assignReportingDates(ov,migrated.ledger,'2026-12-02');
  assert.equal(next.data.campaigns[0].rows[0].reportingAssumedDay,'2026-11-18');
@@ -472,4 +472,30 @@ test('unmatched paid CPC displays $0.00 without changing the recorded spend or r
  const zeroClicks=C.matchedPeriodCost([{periodClicks:0,cost:C.M.value(50)}],C.M.value(0)).cpc;
  assert.match(U.value(zeroClicks,'money'),/>\$0\.00</);
  assert.doesNotMatch(U.value(C.M.na('No verified period clicks.'),'money'),/>\$0\.00</);
+});
+
+
+test('OF Terms owner-confirmed historical payment stays in all time but never becomes current-week spend',()=>{
+ const row={code:'OF5',publisher:'EyeingAI',paid:true,posted:false,cost:200,reportingAssumedDay:'2026-11-28',reportingDateBasis:'First observed reporting week'};
+ const ov={campaigns:[campaign('of-terms',[row],{paidSpendKnown:200})],reportingDatePolicyVersion:2};
+ const corrected=applyPaymentDates(ov).campaigns[0].rows[0];
+ assert.equal(corrected.reportingPaidBefore,'2026-11-23');assert.equal(corrected.paidAt,undefined);
+ const entries=[C.financeEntry(corrected)];assert.equal(C.financeSpend(entries).value,200);
+ const week=C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'});assert.equal(week.value,0);assert.equal(week.state,'value');
+ assert.equal(app(ov).periodTotals('2026-11-23','2026-11-29').spend.value,0);
+ const posted={...corrected,posted:true,postedAt:'2026-12-01'};
+ const after=assignReportingDates({campaigns:[campaign('of-terms',[posted])]}, {},'2026-12-02').data.campaigns[0].rows[0];
+ assert.equal(C.financeSpend([C.financeEntry(after)],{from:'2026-11-30',to:'2026-12-06'}).value,0);
+});
+test('observed non-GTA paid transitions count only within a verified reporting week, GTA allocation unchanged',()=>{
+ const row={code:'new',publisher:'New',paid:false,cost:150};
+ const ov=r=>({campaigns:[campaign('x-articles',[r])]});
+ const first=assignReportingDates(ov(row),{},'2026-11-23');
+ const next=assignReportingDates(ov({...row,paid:true}),first.ledger,'2026-11-25');
+ const entry=C.financeEntry(next.data.campaigns[0].rows[0]);assert.equal(entry.assumedDay,'2026-11-25');
+ assert.equal(C.financeSpend([entry],{from:'2026-11-23',to:'2026-11-29'}).value,150);
+ const late=assignReportingDates(ov({...row,paid:true}),first.ledger,'2026-11-30');
+ assert.equal(C.financeSpend([C.financeEntry(late.data.campaigns[0].rows[0])],{from:'2026-11-30',to:'2026-12-06'}).value,0);
+ const gta={code:'GTA',campaign:'GTAQ',publisher:'GTA',paid:true,cost:150,reportingAssumedDay:'2026-11-28',reportingDateBasis:'First observed reporting week'};
+ assert.equal(C.financeSpend([C.financeEntry(gta)],{from:'2026-11-23',to:'2026-11-29'}).value,150);
 });

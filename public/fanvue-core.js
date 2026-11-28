@@ -278,10 +278,16 @@
     const amount=valid?(recorded===null?cost:Math.max(0,Math.min(cost,recorded))):null;
     const key=row.campaign==='GTAM'&&row.trackingUrl?'GTAM|'+row.trackingUrl:
       row.sourceTab&&row.sourceRow?'sheet|'+row.sourceTab+'|'+row.sourceRow:row.code?'code|'+row.code:row.id?'id|'+row.id:null;
-    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay:validDay(row.reportingAssumedDay)?row.reportingAssumedDay:'',assumedBasis:row.reportingDateBasis||'First observed reporting week'};
+    const assumedBasis=row.reportingDateBasis||'First observed reporting week';
+    const knownBefore=!gta&&validDay(row.reportingPaidBefore)?row.reportingPaidBefore:'';
+    // Do not treat the date an old row was imported (or an unrelated original
+    // RT's publication date) as a non-GTA payment. GTA allocation rules stay intact.
+    const evidence=gta||!['First observed reporting week','Original post publication week (RT estimate)'].includes(assumedBasis);
+    const assumedDay=evidence&&validDay(row.reportingAssumedDay)&&(!knownBefore||row.reportingAssumedDay<knownBefore)?row.reportingAssumedDay:'';
+    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay,assumedBasis,knownBefore};
   }
   function financeSpend(entries,{from,to}={}){
-    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0;const assumedByBasis=new Map();
+    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0,unallocated=0;const assumedByBasis=new Map();
     for(const e of entries.filter(Boolean)){
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
       if(e.cost===null){unknown++;continue;}
@@ -291,14 +297,15 @@
       if(e.day){dated++;if(e.day>=from&&e.day<=to)total+=confirmed;}
       if(!e.day||remainder>0){
         if(e.assumedDay){dated++;if(e.assumedDay>=from&&e.assumedDay<=to){total+=remainder;assumed+=remainder;assumedByBasis.set(e.assumedBasis,(assumedByBasis.get(e.assumedBasis)||0)+remainder);}}
-        else unknown++;
+        else if(e.knownBefore&&from>=e.knownBefore){dated++;}
+        else {unknown++;if(!e.gta&&remainder>0)unallocated+=remainder;}
       }
     }
     total=Math.round(total*100)/100;
-    if(scoped&&!dated&&unknown)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
+    if(scoped&&!dated&&unknown&&!unallocated)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
     if(!scoped&&!known&&unknown)return M.na('No recorded costs for eligible placements.',{displayDash:true});
     const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
-    return unknown?M.partial(total,reason+' Some costs or dates are unknown.',{assumedSpend:assumed}):M.value(total,{reason,assumedSpend:assumed});
+    return unknown?M.partial(total,reason+(unallocated>0?' '+money(unallocated)+' of undated recorded costs remain in All Time only; they are not assigned to any week without evidence.':' Some costs or dates are unknown.'),{assumedSpend:assumed,unallocatedSpend:unallocated}):M.value(total,{reason,assumedSpend:assumed});
   }
   function allocatedGtaSpend(c){
     const paid=spendOf(c);

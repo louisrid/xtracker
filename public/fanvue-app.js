@@ -616,7 +616,8 @@
     return C.periodViewMetric(history,period.from,period.to,{born:postBorn});
   }
   function paidDay(row){
-    return (row?.paidAt?(window.FanvuePaymentDates?.paymentDay(row.paidAt)||C.londonDay(row.paidAt)):'')||row?.reportingAssumedDay||'';
+    const e=C.financeEntry(row);
+    return e?.day||e?.assumedDay||'';
   }
   // A pre-launch zero is valid only if the connected group has known published
   // posts, every published post is demonstrably later than the reporting window,

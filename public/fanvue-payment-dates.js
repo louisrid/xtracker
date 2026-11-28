@@ -66,13 +66,21 @@ function confirmedPlan(row){
  if(!approvedQrtPlan.has(key)||typeof row.cost!=='number'||row.cost<0)return row;
  return {...row,plannedAt:'2026-11-24',datedPlannedAmount:row.cost,planDateSource:'Owner-confirmed separate QRT allocation'};
 }
-const reconcileRow=row=>confirmedPlan(confirmedPayment(row));
+// Owner confirmed on 28 Nov that no existing OF Terms payment was made
+// in the reporting week starting 23 Nov. This is an upper bound, NOT a date.
+// In particular OF5 has no own publication or explicit payment date.
+function reconcileRow(row,campaign){
+ const r=confirmedPlan(confirmedPayment(row));
+ if(campaign==='of-terms'&&r.paid===true&&!paymentDay(r.paidAt)&&r.code==='OF5'&&String(r.publisher||'').trim().toLowerCase()==='eyeingai'&&Number(r.cost)===200)
+   return {...r,reportingPaidBefore:'2026-11-23',reportingPaidBeforeSource:'Owner-confirmed no OF Terms spend in week starting 23 Nov 2026'};
+ return r;
+}
 function applyPaymentDates(overview){
  if(!overview||!Array.isArray(overview.campaigns))return overview;
- return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(reconcileRow)}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(reconcileRow)}:{})}))};
+ return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c.id))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c.id))}:{})}))};
 }
-// Existing undated records are assigned once at the policy migration date.
-// New records use their first observed UK day. Never change the source paidAt.
+// Retain first-observed dates as provenance only for non-GTA financial records.
+// GTA's owner-approved allocation rules remain unchanged. Never change source paidAt.
 const POLICY_DAY='2026-11-28';
 const ukDay=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return POLICY_DAY;const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
 const normal=v=>String(v??'').trim().toLowerCase();
@@ -119,12 +127,19 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
  const ledger={...existing},today=paymentDay(day)||POLICY_DAY;
  const campaigns=data.campaigns.map(c=>{
   const mapRows=rows=>{
-   const occurrences=new Map();
+   const occurrences=new Map(),identities=new Map();
+   for(const row of rows){const id=reportingIdentity(row,c.id);identities.set(id,(identities.get(id)||0)+1);}
    return rows.map(row=>{
     const gta=['gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c.id)||['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(row.campaign);
     const paid=row.paid===true&&row.planned!==true,cost=row.cost===null||row.cost===undefined||row.cost===''?null:Number(row.cost);
-    if(!paid&&!(gta&&Number.isFinite(cost)&&cost>0))return row;
-    const base=reportingIdentity(row,c.id),occ=(occurrences.get(base)||0)+1;occurrences.set(base,occ);
+    const base=reportingIdentity(row,c.id),observationKey='unpaid-observation|'+base;
+    // A paid checkbox changing from false to true inside the same week is
+    // real evidence of that week's payment, unlike a legacy import date.
+    if(!paid&&!(gta&&Number.isFinite(cost)&&cost>0)){
+      if(!gta&&row.paid===false&&Number.isFinite(cost)&&cost>0&&identities.get(base)===1)ledger[observationKey]={day:today,basis:'Observed unpaid',rank:0};
+      return row;
+    }
+    const occ=(occurrences.get(base)||0)+1;occurrences.set(base,occ);
     const key=base+'|'+occ;
     const allocation=gta&&(paymentDay(row.plannedAt)||paymentDay(row.bookedAt));
     const confirmed=allocation||(paid?paymentDay(row.paidAt):'');
@@ -135,7 +150,14 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
     // Retain the assigned date across refreshes and rollover unless stronger evidence appears.
     if(!confirmed||remainder){
       const prior=savedAssignment(ledger[key])||savedAssignment(row.reportingAssumedDay?{day:row.reportingAssumedDay,basis:row.reportingDateBasis,rank:row.reportingDateRank}:null);
-      const evidence=reportingEvidence(row,c,today);
+      let evidence=reportingEvidence(row,c,today);
+      const before=paymentDay(row.reportingPaidBefore);
+      if(before&&evidence?.day>=before)evidence=null;
+      const unpaid=savedAssignment(ledger[observationKey]);
+      const week=d=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7);return t.toISOString().slice(0,10);};
+      if(!gta&&!before&&unpaid&&unpaid.day<=today&&week(unpaid.day)===week(today)&&identities.get(base)===1&&(!prior||prior.rank<4))
+        evidence={day:today,basis:'Observed unpaid-to-paid transition within reporting week',rank:4};
+      if(!gta)delete ledger[observationKey];
       const chosen=evidence&&(!prior||evidence.rank>prior.rank)?evidence:prior||{day:today,basis:'First observed reporting week',rank:0};
       ledger[key]=chosen;
       return {...row,reportingAssumedDay:chosen.day,reportingDateBasis:chosen.basis,reportingDateRank:chosen.rank,reportingDateSource:'Assumed reporting week: '+chosen.basis+'; not a confirmed payment date'};
