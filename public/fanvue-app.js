@@ -199,7 +199,7 @@
       {key:'type',label:'Type',type:'text',html:x=>esc(x.type),sort:x=>x.type},
       {key:'clicks',label:'Clicks',keep:true,get:x=>x.clicks},
       {key:'views',label:'Views',keep:true,get:x=>x.views},
-      {key:'spend',label:'Spend',format:'money',get:recordSpend},
+      {key:'spend',label:'Spend',format:'moneyShort',get:recordSpend},
       {key:'cpc',label:'CPC',format:'money',keep:true,get:x=>C.reportedCpc(recordSpend(x),x.clicks)},
       {key:'post',label:'Post',type:'link',html:x=>x.link?U.extLink(x.link,'Open post',{iconOnly:true}):dash('No live post link.')}
     ];
@@ -210,7 +210,7 @@
       {key:'type',label:'Type',type:'text',html:()=> 'RT',sort:()=> 'RT'},
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
       {key:'views',label:'Post Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
-      {key:'spend',label:'Spend',format:'money',get:spend},
+      {key:'spend',label:'Spend',format:'moneyShort',get:spend},
       {key:'cost',label:'Cost/RT',format:'money',get:r=>C.reportedCostPerRt(spend(r),M.value(rtCount(r)))},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
     ];
@@ -261,7 +261,7 @@
     const assumed=C.num(spend?.assumedSpend)||0,notes=[];
     if(weekly&&C.hasValue(posts)&&posts.value===0&&C.hasValue(k.views)&&k.views.value>0)notes.push('Views came from existing posts.');
     if(weekly&&C.hasValue(performanceCost)&&attribution?.matched>0){
-      notes.push('Weekly spend is allocated by recorded clicks, not payment dates.');
+      notes.push('Weekly spend is allocated by recorded clicks and rounded to whole dollars.');
       if(attribution.matched!==k.clicks?.value)notes.push('CPC covers '+C.full(attribution.matched)+' of '+C.full(k.clicks?.value)+' clicks.');
     }
     if(weekly&&C.hasValue(spend))notes.push('Recorded spend: '+C.money(spend.value)+(assumed>0?' ('+C.money(assumed)+' estimated timing)':'')+'.');
@@ -669,7 +669,7 @@
         {key:'name',label:nameLabel,type:'name',html:r=>'<span class="fv-name">'+U.marker(r.icon||icon,'',{plain:true})+(r.view?'<a class="fv-sub-link" href="#'+esc(page+'/'+r.view)+'">'+esc(r.name)+'</a>':'<span>'+esc(r.name)+'</span>')+'</span>',sort:r=>r.name.toLowerCase()},
         {key:'placements',label:'Placements',type:'count',get:r=>r.placements},
         {key:'live',label:'Live Posts',type:'count',get:r=>r.live},
-        {key:'spend',label:'Spend',format:'money',get:r=>r.k.spend},
+        {key:'spend',label:'Spend',format:'moneyShort',get:r=>r.k.spend},
         {key:'views',label:'Views',get:r=>r.k.views},
         {key:'clicks',label:'Clicks',get:r=>r.k.clicks},
         {key:'cpc',label:'CPC',format:'money',get:r=>r.k.cpc}
@@ -1047,7 +1047,7 @@
       expand:accountHistory,
       columns:[
         {key:'name',label:'Account',type:'name',html:a=>{const raw=a.records.find(r=>r.raw?.profileUrl||r.link||r.raw?.handle||String(r.account||'').startsWith('@')),candidate=String(raw?.raw?.profileUrl||raw?.link||''),match=candidate.match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,15})(?:[/?#]|$)/i),explicit=String(raw?.raw?.handle||a.name||'').match(/^@([A-Za-z0-9_]{1,15})$/),handle=match?.[1]||explicit?.[1],url=handle?'https://x.com/'+handle:'';const label='<span class="fv-name">'+U.accountMark(a.name)+'<span class="fv-account-plain" title="'+esc(a.name)+'">'+esc(a.name)+'</span></span>';return url?'<a class="fv-account-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label;},sort:a=>a.name.toLowerCase()},
-        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'money',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
+        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
       ]},ts);
     const note=directory.error||directory.stale?'<p class="fv-filter-note">Publisher directory is temporarily unavailable. Placement history remains available.</p>':'';
     return {title:'Accounts',chipHtml:'<span class="fv-campaign-chip" style="background:#475569" aria-hidden="true">'+U.icon('users',15)+'</span>',refreshLabel:'Refresh All',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:table+overviewNotice()+note};

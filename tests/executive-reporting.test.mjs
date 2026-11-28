@@ -446,3 +446,15 @@ test('weekly performance costs allocate only matching measured traffic, not the 
  const missing=C.attributedTrafficCost([{lifetimeClicks:2,periodClicks:5,cost:C.M.value(100)}],C.M.value(5));assert.equal(missing.cost.value,null);assert.equal(missing.cpc.value,null);
  assert.equal(C.attributedTrafficCost([],C.M.value(0)).cost.value,0);assert.equal(C.attributedTrafficCost([],C.M.value(0)).cpc.value,null);
 });
+
+
+test('spend display rounds to whole dollars without changing exact CPC, ledger or attribution',()=>{
+ assert.equal(C.moneyShort(64.79),'$65.00');assert.equal(C.moneyShort(128.13),'$128.00');assert.equal(C.moneyShort(null),'');
+ assert.equal(C.money(64.79),'$64.79');assert.equal(C.money(4.5),'$4.50');
+ const g=C.attributedTrafficCost([{lifetimeClicks:13,periodClicks:3,cost:C.M.value(100)}],C.M.value(3));
+ assert.equal(g.cost.value,23.08);assert.equal(C.moneyShort(g.cost.value),'$23.00');assert.equal(C.money(g.cpc.value),'$7.69');
+ const context=vm.createContext({window:{FanvueCore:C},URL,Intl,Date,Math,Number,String,Array,Object,Map,Set,JSON});
+ vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);const U=context.window.FanvueUI;
+ const html=U.strip([{label:'Spend',icon:'wallet',metric:C.M.value(64.79),format:'moneyShort'},{label:'CPC',icon:'cursor',metric:C.M.value(4.5),format:'money'}]);
+ assert.match(html,/>\$65\.00</);assert.match(html,/Exact: \$64\.79/);assert.match(html,/>\$4\.50</);
+});

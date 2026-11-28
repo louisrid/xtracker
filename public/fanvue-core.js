@@ -32,14 +32,14 @@
     if(a>=1e4)return d1(n/1e3)+'K';
     return nf.format(Math.round(n));
   }
-  // All currency amounts and fractional performance rates use exactly two
-  // decimal places. Counts remain integers; never round spend to whole dollars.
+  // Exact currency and performance ratios retain two decimal places.
+  // Headline/summary spend displays whole dollars; the ledger retains exact amounts.
   const decimal2=new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
   function money(v){
     const n=num(v);if(n===null)return '';
     return (n<0?'-':'')+'$'+decimal2.format(Math.abs(n));
   }
-  const moneyShort=money;
+  const moneyShort=v=>num(v)===null?'':money(Math.sign(num(v))*Math.round(Math.abs(num(v))));
   const rate=v=>{const n=num(v);return n===null?'':decimal2.format(n);};
   const signed=v=>{const n=num(v);if(n===null)return '';return (n>0?'+':n<0?'−':'')+full(Math.abs(n));};
 
