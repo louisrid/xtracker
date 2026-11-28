@@ -85,6 +85,34 @@ function reportingIdentity(row,source){
  if(publisher&&(post||row.sourceTab))return normal(row.sourceTab||source)+'|publisher|'+publisher+'|post|'+post+'|link|'+normal(row.trackingUrl);
  return group+'|id|'+normal(row.id||row.sourceRow||row.trackingUrl||publisher);
 }
+// A post timestamp provides a reporting-week proxy, not a confirmed payment.
+// The original post of a paid RT is a weaker proxy: the RT may have been bought later.
+function publishedXDay(url,today){
+ try{
+  const u=new URL(url);if(!['x.com','www.x.com','twitter.com','www.twitter.com','mobile.twitter.com'].includes(u.hostname.toLowerCase()))return '';
+  const m=u.pathname.match(/\/status\/(\d{15,20})(?:\/|$)/);if(!m)return '';
+  const at=Number((BigInt(m[1])>>22n)+1288834974657n);
+  if(!Number.isFinite(at)||at<1288834974657)return '';
+  const day=ukDay(at);return day<=today?day:'';
+ }catch{return '';}
+}
+function reportingEvidence(row,c,today){
+ const valid=v=>{const d=paymentDay(v);return d&&d<=today?d:'';};
+ const booking=valid(row.bookedAt)||valid(row.plannedAt);
+ if(booking)return {day:booking,basis:'Recorded booking or allocation date',rank:3};
+ if(row.posted!==true)return null;
+ const posted=valid(row.postedAt);
+ if(posted)return {day:posted,basis:'Recorded placement publication date',rank:3};
+ const rt=c.id==='article-rts'||c.id==='guru-rts'||String(row.type||'').toLowerCase()==='rt';
+ const links=rt?[row.sourcePostUrl||row.postUrl]:[row.postUrl,...(Array.isArray(row.postUrls)?row.postUrls:[])];
+ const days=links.map(u=>publishedXDay(u,today)).filter(Boolean).sort();
+ if(days.length)return {day:days[0],basis:rt?'Original post publication week (RT estimate)':'X placement publication week',rank:rt?1:2};
+ return null;
+}
+function savedAssignment(value){
+ const day=paymentDay(typeof value==='string'?value:value?.day);
+ return day?{day,basis:typeof value==='object'&&value.basis||'First observed reporting week',rank:typeof value==='object'?Number(value.rank)||0:0}:null;
+}
 function assignReportingDates(overview,existing={},day=POLICY_DAY){
  const data=applyPaymentDates(overview);
  if(!data||!Array.isArray(data.campaigns))return {data,ledger:existing};
@@ -103,19 +131,22 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
     const recorded=allocation?row.datedPlannedAmount:row.datedPaidAmount;
     const knownAmount=recorded===null||recorded===undefined||recorded===''?cost:Number(recorded);
     const remainder=Number.isFinite(cost)&&Number.isFinite(knownAmount)&&knownAmount<cost;
-    // Keep old assignments for the undated amount, even after a source refresh,
-    // or when a temporarily missing placement returns.
+    // Upgrade old blanket assumptions when historical placement evidence exists.
+    // Retain the assigned date across refreshes and rollover unless stronger evidence appears.
     if(!confirmed||remainder){
-      const assumed=paymentDay(ledger[key])||paymentDay(row.reportingAssumedDay)||today;
-      ledger[key]=assumed;
-      return {...row,reportingAssumedDay:assumed,reportingDateSource:'Assumed reporting week; not a confirmed payment date'};
+      const prior=savedAssignment(ledger[key])||savedAssignment(row.reportingAssumedDay?{day:row.reportingAssumedDay,basis:row.reportingDateBasis,rank:row.reportingDateRank}:null);
+      const evidence=reportingEvidence(row,c,today);
+      const chosen=evidence&&(!prior||evidence.rank>prior.rank)?evidence:prior||{day:today,basis:'First observed reporting week',rank:0};
+      ledger[key]=chosen;
+      return {...row,reportingAssumedDay:chosen.day,reportingDateBasis:chosen.basis,reportingDateRank:chosen.rank,reportingDateSource:'Assumed reporting week: '+chosen.basis+'; not a confirmed payment date'};
     }
-    return row;
+    const {reportingAssumedDay,reportingDateSource,reportingDateBasis,reportingDateRank,...confirmedRow}=row;
+    return confirmedRow;
    });
   };
   return {...c,...(Array.isArray(c.rows)&&c.id!=='guru-rts'?{rows:mapRows(c.rows)}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:mapRows(c.paidReposts)}:{})};
  });
- return {data:{...data,campaigns,reportingDatePolicyVersion:1},ledger};
+ return {data:{...data,campaigns,reportingDatePolicyVersion:2},ledger};
 }
 root.FanvuePaymentDates=Object.freeze({paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan,applyPaymentDates,assignReportingDates,ukDay,POLICY_DAY});
 })(globalThis);

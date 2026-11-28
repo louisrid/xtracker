@@ -11,8 +11,8 @@ export async function persistReportingDates(store,overview,{legacy=null,now=Date
   const existing=prior?.data?.assignments||{};
   const seeded=legacy?assignReportingDates(legacy,existing,POLICY_DAY).ledger:existing;
   const result=assignReportingDates(overview,seeded,ukDay(now));
-  if(prior&&JSON.stringify(result.ledger)===JSON.stringify(existing))return result.data;
-  const saved=await store.setJSON(key,{version:1,assignments:result.ledger},prior?{onlyIfMatch:prior.etag}:{onlyIfNew:true});
+  if(prior?.data?.version===2&&JSON.stringify(result.ledger)===JSON.stringify(existing))return result.data;
+  const saved=await store.setJSON(key,{version:2,assignments:result.ledger},prior?{onlyIfMatch:prior.etag}:{onlyIfNew:true});
   if(saved.modified)return result.data;
  }
  throw Error('Reporting date ledger changed during refresh');

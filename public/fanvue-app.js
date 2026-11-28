@@ -15,7 +15,7 @@
   const D={
     app:()=>window.XTrackerApp||null,
     rep:()=>window.XTrackerCampaignReporting||null,
-    overview(){const data=this.rep()?.getData?.()||null,P=window.FanvuePaymentDates;if(!P||!data)return data;return data.reportingDatePolicyVersion===1?P.applyPaymentDates(data):P.assignReportingDates(data,{},P.POLICY_DAY).data;},
+    overview(){const data=this.rep()?.getData?.()||null,P=window.FanvuePaymentDates;if(!P||!data)return data;return data.reportingDatePolicyVersion===2?P.applyPaymentDates(data):P.assignReportingDates(data,{},P.POLICY_DAY).data;},
     overviewStatus(){return this.rep()?.status?.()||{};},
     discord(){return this.rep()?.discord?.()||{};},
     dashboard(){return this.app()?.dashboard?.()||null;},

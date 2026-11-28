@@ -391,3 +391,31 @@ test('assumed weeks persist across refreshes and rollover, with confirmed dates 
  assert.equal(C.financeEntry(corrected.campaigns[0].rows[0]).day,'2026-11-10');
  assert.equal(C.financeSpend(corrected.campaigns[0].rows.map(r=>C.financeEntry(r)),{from:'2026-11-23',to:'2026-11-29'}).value,0);
 });
+
+test('historical placements replace blanket current-week assumptions using their own date evidence',()=>{
+ const xurl=day=>url(String((BigInt(Date.parse(day+'T12:00:00Z'))-1288834974657n)<<22n));
+ const old={code:'old',paid:true,posted:true,cost:300,postUrl:xurl('2026-11-18')};
+ const booked={code:'booked',paid:true,cost:150,posted:false,bookedAt:'2026-11-12'};
+ const current={code:'current',paid:true,posted:true,cost:70,postUrl:xurl('2026-11-26')};
+ const unknown={code:'unknown',paid:true,cost:25};
+ const rt={id:'ARTICLERT-12',publisher:'Publisher',paid:true,posted:true,cost:40,sourcePostUrl:xurl('2026-11-19')};
+ const ov={campaigns:[campaign('x-articles',[old,booked,current,unknown]),campaign('article-rts',[rt])]};
+ const legacy=assignReportingDates(ov,{},'2026-11-28');
+ const raw={...ov,campaigns:ov.campaigns.map(c=>({...c,rows:c.rows.map(r=>({...r,reportingAssumedDay:'2026-11-28'}))}))};
+ const migrated=assignReportingDates(raw,{},'2026-11-28');
+ const [a,b,c,d]=migrated.data.campaigns[0].rows;
+ assert.equal(a.reportingAssumedDay,'2026-11-18');assert.equal(a.paidAt,undefined);
+ assert.equal(b.reportingAssumedDay,'2026-11-12');assert.equal(c.reportingAssumedDay,'2026-11-26');assert.equal(d.reportingAssumedDay,'2026-11-28');
+ assert.match(migrated.data.campaigns[1].rows[0].reportingDateBasis,/RT estimate/);
+ const entries=migrated.data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r)));
+ assert.equal(C.financeSpend(entries,{from:'2026-11-16',to:'2026-11-22'}).value,340);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,95);
+ assert.equal(C.financeSpend(entries).value,585);
+ const next=assignReportingDates(ov,migrated.ledger,'2026-12-02');
+ assert.equal(next.data.campaigns[0].rows[0].reportingAssumedDay,'2026-11-18');
+ assert.equal(next.data.campaigns[0].rows[3].reportingAssumedDay,'2026-11-28');
+ assert.equal(next.data.reportingDatePolicyVersion,2);
+ const corrected=assignReportingDates({campaigns:[campaign('x-articles',[{...old,paidAt:'2026-11-20'}])]},next.ledger,'2026-12-02');
+ assert.equal(corrected.data.campaigns[0].rows[0].reportingAssumedDay,undefined);
+ assert.equal(C.financeEntry(corrected.data.campaigns[0].rows[0]).day,'2026-11-20');
+});
