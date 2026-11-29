@@ -284,15 +284,23 @@
     // RT's publication date) as a non-GTA payment. GTA allocation rules stay intact.
     const evidence=gta||!['First observed reporting week','Original post publication week (RT estimate)'].includes(assumedBasis);
     const assumedDay=evidence&&validDay(row.reportingAssumedDay)&&(!knownBefore||row.reportingAssumedDay<knownBefore)?row.reportingAssumedDay:'';
-    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay,assumedBasis,knownBefore};
+    const reportingWeek=validDay(row.reportingWeekStart)?row.reportingWeekStart:'';
+    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay,assumedBasis,knownBefore,reportingWeek};
   }
   function financeSpend(entries,{from,to}={}){
-    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0,unallocated=0;const assumedByBasis=new Map();
+    const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0,unallocated=0,classified=0;const assumedByBasis=new Map();
     for(const e of entries.filter(Boolean)){
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
       if(e.cost===null){unknown++;continue;}
       known++;
       if(!scoped){total+=e.cost;continue;}
+      // Count the full eligible cost once in the confirmed reporting week.
+      // Do not change the underlying payment date or all-time amount.
+      if(e.reportingWeek){
+        dated++;
+        if(e.reportingWeek>=from&&e.reportingWeek<=to){total+=e.cost;classified+=e.cost;}
+        continue;
+      }
       const confirmed=e.day?e.amount??e.cost:0,remainder=Math.max(0,e.cost-confirmed);
       if(e.day){dated++;if(e.day>=from&&e.day<=to)total+=confirmed;}
       if(!e.day||remainder>0){
@@ -304,7 +312,7 @@
     total=Math.round(total*100)/100;
     if(scoped&&!dated&&unknown&&!unallocated)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
     if(!scoped&&!known&&unknown)return M.na('No recorded costs for eligible placements.',{displayDash:true});
-    const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
+    const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(classified>0?' '+money(classified)+' follows the owner-confirmed source sheet reporting weeks.':'')+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
     return unknown?M.partial(total,reason+(unallocated>0?' '+money(unallocated)+' of undated recorded costs remain in All Time only; they are not assigned to any week without evidence.':' Some costs or dates are unknown.'),{assumedSpend:assumed,unallocatedSpend:unallocated}):M.value(total,{reason,assumedSpend:assumed});
   }
   function allocatedGtaSpend(c){

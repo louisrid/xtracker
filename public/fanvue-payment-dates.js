@@ -69,8 +69,25 @@ function confirmedPlan(row){
 // Owner confirmed on 28 Nov that no existing OF Terms payment was made
 // in the reporting week starting 23 Nov. This is an upper bound, NOT a date.
 // In particular OF5 has no own publication or explicit payment date.
+// Owner-confirmed reporting weeks, 29 November 2026. These are fixed
+// calendar-week classifications, not fabricated individual payment dates.
+const ownerWeeks=[
+ {gid:1700251126,tabs:['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)'],week:'2026-11-23'},
+ {gid:697482283,tabs:['X Accounts 16 (GTA VI QRTs)'],week:'2026-11-23'},
+ {gid:1636113127,tabs:['X Accounts 15 (GTA VI QRTs)'],week:'2026-11-23'},
+ {gid:1074485134,tabs:['X Accounts 14 (GTA VI V2)'],week:'2026-11-16'},
+ {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-16'},
+ {gid:510249882,tabs:['X Accounts 13 (OF Terms)'],week:'2026-11-16'}
+];
+function ownerReportingWeek(row){
+ const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
+ const match=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
+ return match?.week||'';
+}
 function reconcileRow(row,campaign){
- const r=confirmedPlan(confirmedPayment(row));
+ const r=confirmedPlan(confirmedPayment(row)),week=ownerReportingWeek(r);
+ if(week)return {...r,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week (29 Nov 2026)'};
+
  if(campaign==='of-terms'&&r.paid===true&&!paymentDay(r.paidAt)&&r.code==='OF5'&&String(r.publisher||'').trim().toLowerCase()==='eyeingai'&&Number(r.cost)===200)
    return {...r,reportingPaidBefore:'2026-11-23',reportingPaidBeforeSource:'Owner-confirmed no OF Terms spend in week starting 23 Nov 2026'};
  return r;
@@ -141,6 +158,13 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
     }
     const occ=(occurrences.get(base)||0)+1;occurrences.set(base,occ);
     const key=base+'|'+occ;
+    if(ownerReportingWeek(row)){
+      // Owner week classification supersedes estimates, including old cached
+      // assumptions. Exact payment and allocation dates remain untouched.
+      delete ledger[observationKey];
+      const {reportingAssumedDay,reportingDateSource,reportingDateBasis,reportingDateRank,...classified}=row;
+      return classified;
+    }
     const allocation=gta&&(paymentDay(row.plannedAt)||paymentDay(row.bookedAt));
     const confirmed=allocation||(paid?paymentDay(row.paidAt):'');
     const recorded=allocation?row.datedPlannedAmount:row.datedPaidAmount;
@@ -170,5 +194,5 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
  });
  return {data:{...data,campaigns,reportingDatePolicyVersion:2},ledger};
 }
-root.FanvuePaymentDates=Object.freeze({paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan,applyPaymentDates,assignReportingDates,ukDay,POLICY_DAY});
+root.FanvuePaymentDates=Object.freeze({paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan,applyPaymentDates,assignReportingDates,ownerReportingWeek,ukDay,POLICY_DAY});
 })(globalThis);
