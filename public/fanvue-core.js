@@ -213,31 +213,45 @@
     const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,period&&!snapshot?'Likes, RTs and replies gained divided by views gained from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.':'Total likes, RTs and replies divided by '+full(r.totals.views)+' total original-post views'+snapshotScope+' (not weekly view increases), using matching snapshots. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
     return {likes,engagementRate};
   }
-  function periodViewMetric(rows,from,to,{born=()=>null}={}){
+  function periodViewMetric(rows,from,to,{born=()=>null,details=false}={}){
     const by=new Map();
     for(const r of rows||[]){
-      const id=String(r.id||''),at=Date.parse(r.at||''),day=londonDay(at),v=num(r.views);
-      if(!id||!day||!Number.isFinite(at)||v===null||v<0||day>to)continue;
+      const id=String(r.id||'');if(!id)continue;
+      const bornAt=born(id),published=bornAt?londonDay(bornAt):'';
+      if(published&&published>to)continue;
+      const at=Date.parse(r.at||''),day=londonDay(at),v=num(r.views);
+      // Explicit missing-reading sentinels retain known publication identities.
+      if(r.at==null&&r.views==null){if(!by.has(id))by.set(id,new Map());continue;}
+      if(!day||!Number.isFinite(at)||v===null||v<0||day>to)continue;
       if(!by.has(id))by.set(id,new Map());
       const days=by.get(id),prior=days.get(day);
       if(!prior||at>prior.at)days.set(day,{at,day,v});
     }
-    let total=0,measured=0,missing=0;
+    let total=0,measured=0,missing=0,missingBaseline=0,missingEnd=0,unmeasured=0;
+    const contributions=[];
     for(const [id,days] of by){
       const sorted=[...days.values()].sort((a,b)=>a.at-b.at);
       const inRange=sorted.filter(r=>r.day>=from&&r.day<=to);
-      if(!inRange.length){missing++;continue;}
+      if(!inRange.length){missing++;unmeasured++;missingEnd++;continue;}
       const first=inRange[0],last=inRange.at(-1),prior=sorted.filter(r=>r.day<from).at(-1);
       const bornAt=born(id),published=bornAt?londonDay(bornAt):'';
-      let base=null;
-      // A prior-day closing reading is the existing daily reporting convention.
-      if(prior&&prior.day===addDays(from,-1))base=prior.v;
-      else if(published&&published>=from&&published<=first.day)base=0;
-      else if(inRange.length>1){base=first.v;missing++;}
-      if(base===null){missing++;continue;}
-      total+=Math.max(0,last.v-base);measured++;
+      let base=null,basis='',startDay='';
+      if(prior&&prior.day===addDays(from,-1)){base=prior.v;basis='prior-day';startDay=prior.day;}
+      else if(published&&published>=from&&published<=first.day){base=0;basis='new-post';startDay=published;}
+      else if(inRange.length>1){base=first.v;basis='first-in-period';startDay=first.day;}
+      const missingStart=base===null||basis==='first-in-period';
+      const missingFinish=last.day!==to;
+      if(missingStart)missingBaseline++;
+      if(missingFinish)missingEnd++;
+      if(missingStart||missingFinish)missing++;
+      if(base===null){unmeasured++;continue;}
+      const gain=Math.max(0,last.v-base);
+      total+=gain;measured++;
+      if(details)contributions.push({id,published,baseline:base,startDay,lastViews:last.v,lastDay:last.day,basis,gain});
     }
-    return measured?M.partial(total,'Verified view gains within the UK reporting window, including measured increases between readings within the period. Includes organic exposure; no lifetime backfill or fabricated daily attribution.',{measured,missing}):M.na('No verified view gains for this period.');
+    const extra={measured,missing,missingBaseline,missingEnd,unmeasured,posts:by.size,...(details?{contributions}:{})};
+    const coverage=measured+' of '+by.size+' known posts have measurable view gains; '+missing+' lack a full reporting-window baseline or end reading.';
+    return measured?M.partial(total,'Verified view gains within the UK reporting window. '+coverage+' Includes organic exposure, not lifetime views or paid-only impressions. Daily charts omit gains across missing days rather than inventing daily attribution.',extra):M.na('No verified view gains for this period. '+coverage,extra);
   }
 
   /* Discord membership: point-in-time snapshots, never summed. End members is the
@@ -283,6 +297,91 @@
 
   /* ---------- campaign-overview helpers ---------- */
   const postId=url=>String(url||'').match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[A-Za-z0-9_]{1,15}\/status\/(\d+)(?:[/?#]|$)/i)?.[1]||null;
+
+  // A booking can identify several distinct posts. A placement-level total
+  // cannot be assigned to each post; preserve every known ID even if its
+  // current reading is absent or only present in the historical feed.
+  function postViewEntries(row){
+    const entries=new Map();
+    for(const url of [row?.postUrl,...(Array.isArray(row?.postUrls)?row.postUrls:[])]){
+      const id=postId(url);if(id)entries.set(String(id),null);
+    }
+    for(const [id,value] of Object.entries(row?.postViews||{})){
+      if(!/^\d+$/.test(id))continue;
+      const n=num(value);entries.set(id,n!==null&&n>=0?n:null);
+    }
+    if(entries.size===1){
+      const [id,v]=entries.entries().next().value,n=num(row.views??row.xViews);
+      if(v===null&&n!==null&&n>=0)entries.set(id,n);
+    }
+    return [...entries];
+  }
+  // One history per X post, not per booking or source. Code-only legacy
+  // readings can be resolved only when that code identifies exactly one post.
+  function collectViewHistory(rows,snapshots){
+    const ids=new Set(),codes=new Map(),latest=[];
+    for(const r of rows||[]){
+      if(r?.posted!==true)continue;
+      const entries=postViewEntries(r);
+      if(r.code){
+        const code=String(r.code),id=entries.length===1?entries[0][0]:null;
+        if(codes.has(code)&&codes.get(code)!==id)codes.set(code,null);
+        else if(!codes.has(code))codes.set(code,id);
+      }
+      const at=r.metricAt||r.xUpdated||r.metricLastVerifiedAt||r.at;
+      for(const [id,v] of entries){ids.add(id);if(at&&v!==null)latest.push({id,at,views:v});}
+    }
+    const out=new Map(),measured=new Set();
+    for(const h of [...(snapshots||[]),...latest]){
+      const id=String(h.postId||h.id||codes.get(String(h.code||''))||'');
+      const at=Date.parse(h.at||''),views=num(h.views);
+      if(!ids.has(id)||!Number.isFinite(at)||views===null||views<0)continue;
+      const key=id+'|'+at;
+      if(!out.has(key))out.set(key,{id,at:h.at,views});
+      measured.add(id);
+    }
+    // These rows make absent readings visible to coverage calculations,
+    // but never contribute numerical views or fabricated graph points.
+    for(const id of ids)if(!measured.has(id))out.set(id+'|missing',{id,at:null,views:null});
+    return [...out.values()];
+  }
+  function rtViewRow(r){
+    if(r?.paid!==true||r.posted!==true)return null;
+    return {posted:true,postUrl:r.sourcePostUrl||r.postUrl,
+      views:r.sourceViews===true?r.sourceOriginalViews:null,
+      metricAt:r.metricAt||r.xUpdated||r.metricLastVerifiedAt||r.at};
+  }
+  function xPublicationTime(id){
+    try{return /^\d{15,20}$/.test(String(id))?Number((BigInt(id)>>22n)+1288834974657n):null;}catch{return null;}
+  }
+  // Compact read-only diagnostic using the very same post and period
+  // calculations as the dashboard. No payment identifiers or tracking
+  // credentials are included. Mandy is not added separately to Dashboard.
+  function campaignViewAudit(overview,{through=londonDay(Date.now())}={}){
+    const cs=overview?.campaigns||[],byId=new Map(cs.map(c=>[c.id,c]));
+    const ids=['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'];
+    const groups={dashboard:ids,'gta-vi':ids.slice(0,3),'gta-qrts':['gta-qrts'],'gta-originals':['gta-originals'],'viral-qrts':['gta-mandy'],'x-articles':['x-articles','article-rts'],'of-terms':['of-terms'],'guru-rts':['guru-rts']};
+    const snapshots=ids.flatMap(id=>byId.get(id)?.history||[]).concat((byId.get('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id}))));
+    const ws=weekStart(through),periods=[{from:addDays(ws,-7),to:addDays(ws,-1)},{from:ws,to:through}];
+    const results={};
+    for(const [key,scope] of Object.entries(groups)){
+      const rows=scope.flatMap(id=>{
+        const rs=byId.get(id)?.rows||[];
+        return id==='article-rts'?rs.map(rtViewRow).filter(Boolean):rs;
+      });
+      const labels=new Map();
+      for(const r of rows)if(r.posted===true)for(const [id] of postViewEntries(r))labels.set(id,r.publisher||r.handle||'');
+      const history=collectViewHistory(rows,snapshots);
+      results[key]=periods.map(p=>{
+        const metric=periodViewMetric(history,p.from,p.to,{born:xPublicationTime,details:true});
+        const {contributions=[],...coverage}=metric;
+        const daily=dailySeries(history,{born:xPublicationTime,now:utcNoon(through),days:21}).gained.filter(d=>d.week>=p.from&&d.week<=p.to);
+        return {...p,...coverage,dailyMeasuredViews:daily.reduce((n,d)=>n+(d.value??0),0),top:contributions.sort((a,b)=>b.gain-a.gain).slice(0,5).map(r=>({...r,account:labels.get(r.id)||''}))};
+      });
+    }
+    return {ok:overview?.ok===true,checkedAt:overview?.checkedAt||null,sourceHealth:overview?.sourceHealth||{},stale:!!overview?.stale,periods,results};
+  }
+
   const notConnected=c=>!c||c.source==='NOT_CONNECTED';
   const unavailable=c=>!c||c.unavailable===true||c.source==='UNAVAILABLE';
   const OUTCOME_REASON='Not connected: Orion creator outcomes (signups, KYC, earning creators) are not connected yet.';
@@ -398,7 +497,7 @@
     if(!list.length||list.every(c=>notConnected(c)||unavailable(c)))return M.na(sourceReason(list[0],scope));
     const seen=new Map();let withUrl=0,measured=0;
     // A row can carry several posts (r.postViews by post ID); each post is counted once.
-    const entries=r=>r.postViews?Object.entries(r.postViews).map(([id,v])=>[id,num(v)]):[[postId(r.postUrl),num(r.views??r.xViews)]];
+    const entries=postViewEntries;
     for(const c of list)for(const r of exposureRows(c))for(const [id,v] of (r.posted===true?entries(r):[])){
       if(!id)continue;
       const prior=seen.get(id);
@@ -653,6 +752,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,collectViewHistory,rtViewRow,xPublicationTime,campaignViewAudit,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);
