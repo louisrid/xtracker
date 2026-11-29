@@ -55,5 +55,5 @@ test('Other campaign sources remain lifetime; history graphs are separate',()=>{
  // Period-specific Discord course clicks are distinct from paid campaign clicks.
  assert.match(shell,/metric\(period==='all-time'\?'Total Course Clicks':'Weekly Course Clicks','graduation'/);
  // Owner (25 Nov): graphs show per-period figures only; cumulative totals stay as numbers.
- assert.doesNotMatch(shell,/unit:'Cumulative Views'/);assert.match(shell,/noun==='Views'\?'Views Gained'/);
+ assert.doesNotMatch(shell,/unit:'Cumulative Views'/);assert.match(shell,/series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun/);assert.doesNotMatch(shell,/Views Gained/);
 });
