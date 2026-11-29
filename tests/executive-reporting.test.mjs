@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
-import {countPlannedAsPaid} from '../netlify/functions/gta-report.mjs';
+import {countPlannedAsPaid,refreshGtaMetrics} from '../netlify/functions/gta-report.mjs';
 import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
 import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
 import {parseDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
@@ -792,4 +792,24 @@ test('daily charts reconcile verified weekly views without inventing dates, incl
  const h=[{id:'old',at:'2026-11-29T12:00:00Z',views:50}];
  const prev=C.periodViewMetric(h,'2026-11-16','2026-11-22',{born:()=>Date.parse('2026-10-26T12:00:00Z')});
  assert.equal(prev.value,null);assert.equal(prev.posts,1);assert.equal(prev.unmeasured,1);
+});
+
+
+test('GTA refresh advances views when an RT is removed, preserves suspicious zero views and records deleted posts separately',async()=>{
+ const ids=['2123856593695527254','2123852469696635164','2115927144836776030'];
+ const at='2026-11-26T14:01:20.441Z';
+ let state={metrics:{[ids[0]]:{views:5860,likes:94,reposts:1,replies:10,at},[ids[1]]:{views:9557,likes:87,reposts:1,replies:0,at}},history:[]};
+ const storage={get:async()=>state,setJSON:async(k,v)=>{state=v;}};
+ const readSource=async()=>({rows:ids.map(id=>({posted:true,postUrl:url(id)}))});
+ const readReport=async()=>({sourceStale:false,shortIo:{errors:0},originals:{shortIo:{errors:0}}});
+ const fetcher=async link=>{
+  const id=link.split('/').at(-1);
+  if(id===ids[2])return {ok:false,status:404,headers:{get:()=>null}};
+  return {ok:true,json:async()=>({tweet:{id,views:id===ids[0]?5905:0,likes:id===ids[0]?90:0,replies:id===ids[0]?10:0,retweets:0}})};
+ };
+ const r=await refreshGtaMetrics({manual:true,storage,readSource,readReport,fetcher});
+ assert.equal(r.updated,1);assert.equal(r.total,3);
+ assert.equal(state.metrics[ids[0]].views,5905);assert.equal(state.metrics[ids[0]].reposts,0);assert.equal(state.metrics[ids[0]].error,'');
+ assert.equal(state.metrics[ids[1]].views,9557);assert.equal(state.metrics[ids[1]].errorCategory,'suspect_regression');
+ assert.equal(state.metrics[ids[2]].errorCategory,'not_found');assert.equal(state.history.length,1);
 });
