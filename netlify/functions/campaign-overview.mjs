@@ -349,10 +349,10 @@ function dashboardCampaigns(data){
   if(!data?.ok||!Array.isArray(data.placements))return [{...normalCampaign('x-articles','X Articles','article',[],{source:'UNAVAILABLE',error:'Article tracker unavailable'}),unavailable:true}];
   const rows=data.placements.map(p=>({...p,views:num(p.xViews),likes:num(p.xLikes),
     reposts:num(p.xShares),replies:num(p.xComments),clicks:num(p.clicks)}));
-  const codes=new Set(rows.map(p=>String(p.code||'')).filter(Boolean));
+  const codes=new Set(rows.map(p=>String(p.code||'')).filter(Boolean)),ids=new Set(rows.flatMap(p=>Finance.postViewEntries(p).map(([id])=>id)));
   const cutoff=Date.now()-21*24*60*60*1000;
   const history=(Array.isArray(data.metricHistory)?data.metricHistory:[])
-    .filter(h=>codes.has(String(h.code||''))&&Date.parse(h.at||'')>=cutoff&&num(h.views)!==null);
+    .filter(h=>{const id=String(h.postId||h.id||'');return (/^\d+$/.test(id)?ids.has(id):codes.has(String(h.code||'')))&&Date.parse(h.at||'')>=cutoff&&num(h.views)!==null;});
   const clickHistory=(Array.isArray(data.clickActivity)?data.clickActivity:[])
     .filter(h=>codes.has(String(h.code||''))&&Date.parse(String(h.date||'')+'T12:00:00Z')>=cutoff&&num(h.clicks)!==null);
   const general=normalCampaign('x-articles','X Articles','article',rows,{source:'ARTICLE_TRACKER',at:data.sheetVerifiedAt},{
@@ -455,7 +455,7 @@ export default async function handler(request){
   const audit=params.get('view-audit')==='1',requestedThrough=params.get('through');
   const today=Finance.londonDay(Date.now());
   const through=requestedThrough&&/^\d{4}-\d{2}-\d{2}$/.test(requestedThrough)&&Finance.londonDay(requestedThrough+'T12:00:00Z')===requestedThrough&&requestedThrough<=today?requestedThrough:today;
-  const respond=(data,init)=>Response.json(audit&&data?.ok?Finance.campaignViewAudit(data,{through}):data,init);
+  const respond=(data,init)=>Response.json(audit&&data?.ok?Finance.campaignViewAudit(data,{through,detail:params.get('detail')==='1'}):data,init);
   const store=overviewStore();
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}

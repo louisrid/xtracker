@@ -83,16 +83,31 @@ export function applyMetrics(placements,state,now=Date.now()){
       metricNote:failed&&lastVerifiedAt?'X stats temporarily unavailable. Showing last recorded figures.':''};
   });
 }
+const historyDayFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
+export function metricLondonDay(value){
+  const at=new Date(value);if(!Number.isFinite(at.getTime()))return '';
+  const p=Object.fromEntries(historyDayFormat.formatToParts(at).map(x=>[x.type,x.value]));
+  return p.year+'-'+p.month+'-'+p.day;
+}
+export function latestMetricPostDays(rows){
+  const days=new Map();
+  for(const m of rows||[]){
+    const at=Date.parse(m.at||''),day=metricLondonDay(at);
+    if(!day||m.views==null||!Number.isFinite(Number(m.views))||Number(m.views)<0)continue;
+    const identity=m.postId?'post:'+m.postId:m.code?'legacy:'+m.code:'';
+    if(!identity)continue;
+    const key=identity+'|'+day,prev=days.get(key);
+    if(!prev||Date.parse(prev.at)<at)days.set(key,{...m,date:day,platform:'X',availability:'available'});
+  }
+  return [...days.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+}
 export async function readMetricHistory(storage=bucket()){
   const entries=[],cutoff=new Date(Date.now()-91*86400000).toISOString();
   for await(const page of storage.list({prefix:'runs/',paginate:true}))entries.push(...page.blobs.filter(b=>b.key.slice(5)>=cutoff));
-  const days=new Map();
+  const readings=[];
   for(let i=0;i<entries.length;i+=20){
     const runs=await Promise.all(entries.slice(i,i+20).map(b=>storage.get(b.key,{type:'json'})));
-    for(const run of runs)for(const m of run?.metrics||[]){
-      const key=m.code+'|'+m.at.slice(0,10),prev=days.get(key);
-      if(!prev||prev.at<m.at)days.set(key,{...m,date:m.at.slice(0,10),platform:'X',availability:'available'});
-    }
+    for(const run of runs)for(const m of run?.metrics||[])readings.push(m);
   }
-  return [...days.values()].sort((a,b)=>a.at.localeCompare(b.at));
+  return latestMetricPostDays(readings);
 }

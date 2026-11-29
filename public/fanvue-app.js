@@ -105,11 +105,15 @@
   const payStatus=r=>{const s=payState(r);return s==='Paid'?U.status('Paid','good'):s?U.status(s):'';};
   // A post X reports as not found (HTTP 404) was deleted or hidden by its publisher after going live.
   const isDeleted=r=>r?.posted===true&&(/not_found/i.test(String(r.metricErrorCategory||''))||/HTTP 404/.test(String(r.metricError||'')));
-  const viewsOfRow=r=>{const v=C.num(r.views??r.xViews);if(v!==null)return M.value(v,isDeleted(r)?{reason:'Last verified views before the post was deleted on X.'}:{});
-    if(isDeleted(r))return M.na('Deleted on X before a reading was taken.');
+  const viewsOfRow=r=>{
     if(r.posted!==true)return M.na('Not live yet.');
-    if(!C.postId(r.postUrl))return M.na('No X post link recorded.');
-    return M.na(r.metricError||'No verified X reading yet.');};
+    const entries=C.postViewEntries(r),measured=entries.filter(([,v])=>v!==null);
+    if(!entries.length)return M.na('No X post link recorded.');
+    if(!measured.length)return M.na(isDeleted(r)?'Deleted on X before a reading was taken.':r.metricError||'No verified X reading yet.');
+    const total=measured.reduce((n,[,v])=>n+v,0);
+    const reason='Lifetime public post views, not the selected week’s gains. '+(isDeleted(r)?'Last reading before the post became unavailable.':'Latest available readings for '+measured.length+' of '+entries.length+' distinct posts.');
+    return measured.length<entries.length?M.partial(total,reason,{explain:true}):M.value(total,{reason,explain:true});
+  };
   const accountLabel=r=>r.publisher||r.name||r.handle||(r.trackingUrl?'Pending · '+r.trackingUrl.replace(/^https:\/\//,''):'Pending publisher');
   const accountName=(r)=>{const name=accountLabel(r);return '<span class="fv-name" title="'+esc(name)+'">'+U.accountMark(name)+'<span>'+esc(name)+'</span></span>';};
   const trackingText=url=>url?'<span class="fv-mono">'+esc(url)+'</span>':'';
@@ -259,7 +263,7 @@
     // CPC must use exactly the spend and clicks shown in this same strip.
     const performanceCpc=C.reportedCpc(spend,k.clicks);
     const guru=page==='guru-promotion';
-    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
+    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
   }
   const trafficLoading=(page,st,chartId)=>{const m=feedDown()?M.na(FEED_DOWN):M.loading();return kpiStrip({clicks:m,views:m,spend:m,posts:m},{page,period:selectedPeriod(page,st),chartId});};
@@ -765,9 +769,9 @@
     }
     if(includeGuru||records.some(x=>x.parent==='Guru RTs'))exposure.push(...(D.campaign('guru-rts')?.rows||[]));
     // All sources are joined by the exact X status ID, not placement count.
-    const rows=[...(gr?.history||[]),...(gr?.originals?.history||[]),...(gr?.mandy?.history||[]),...(dash?.history||[]),...(of?.history||[]),
-      ...['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'].flatMap(k=>D.campaign(k)?.history||[]),
-      ...(D.campaign('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id})))];
+    // One coherent reporting snapshot; only legacy feeds fall back to separate caches.
+    const ov=D.overview(),canonical=C.campaignViewHistory(ov);
+    const rows=ov?.viewHistoryVersion>=2?canonical:[...canonical,...(gr?.history||[]),...(gr?.originals?.history||[]),...(gr?.mandy?.history||[]),...(dash?.history||[]),...(dash?.metricHistory||[]),...(of?.history||[])];
     return C.collectViewHistory(exposure,rows);
   }
   const postIdsOf=records=>new Set(records.flatMap(x=>x.raw.postUrls?.length?x.raw.postUrls:[x.raw.postUrl]).map(u=>C.postId(u)).filter(Boolean).map(String));
@@ -1053,7 +1057,7 @@
     const shown=records.filter(xMatch(f)),dash=D.dashboard(),codes=new Set(shown.map(x=>String(x.raw.code||''))),series=datedClicks(page,shown);
     const chart=viewsChart('added-chart',page,xHistory(shown),{records:shown,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod(page))?.from,unit:'Clicks'}]});
     const eff=C.placementEfficiency(records.map(x=>x.raw));
-    const customHist=(dash?.history||[]).filter(h=>codes.has(String(h.code||''))).map(h=>({id:h.postId||h.code,at:h.at,views:h.views}));
+    const customHist=xHistory(shown);
     return periodControls(page)+(linked?kpiStrip(scopedKpis(page,{},xActive(f)?xKpis(shown):k,shown,{history:customHist}),{page,chartId:'added-chart'}):kpiStrip({...k,posts:nc},{page}))+chart+xTable(page,id,{title:'Listings',records,f,groups:false,empty:linked?'No placements recorded.':'No data source connected.',expand:x=>xDetail(x,eff)});
   }
   const RENDER={home:homePage,'all-accounts':accountsPage,discord:discordPage,'x-articles':xArticlesPage,'gta-vi':gtaPage,'viral-qrts':viralPage,'of-terms':ofPage,'guru-promotion':guruPage};

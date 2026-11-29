@@ -6,6 +6,8 @@ import ExcelJS from 'exceljs';
 import {countPlannedAsPaid,refreshGtaMetrics} from '../netlify/functions/gta-report.mjs';
 import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
 import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
+import {latestMetricPostDays} from '../netlify/lib/metrics.mjs';
+import {mergeGtaViewHistory} from '../netlify/lib/gta-x-metrics.mjs';
 import {parseDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
 await import('../public/fanvue-core.js');
 const C=globalThis.FanvueCore;
@@ -812,4 +814,39 @@ test('GTA refresh advances views when an RT is removed, preserves suspicious zer
  assert.equal(state.metrics[ids[0]].views,5905);assert.equal(state.metrics[ids[0]].reposts,0);assert.equal(state.metrics[ids[0]].error,'');
  assert.equal(state.metrics[ids[1]].views,9557);assert.equal(state.metrics[ids[1]].errorCategory,'suspect_regression');
  assert.equal(state.metrics[ids[2]].errorCategory,'not_found');assert.equal(state.history.length,1);
+});
+
+
+test('individual view observations never inherit a newer sibling post timestamp; conflicting duplicate samples are excluded',()=>{
+ const a='2122351628162641990',b='2122666821631508763';
+ const row={posted:true,postUrl:url(a),postUrls:[url(a),url(b)],postViews:{[a]:100,[b]:600},metricAt:'2026-11-29T15:00:00Z',postMetricAt:{[a]:'2026-11-22T15:00:00Z',[b]:'2026-11-29T15:00:00Z'}};
+ const h=C.collectViewHistory([row],[]);
+ assert.equal(h.find(x=>x.id===a).at,row.postMetricAt[a]);
+ assert.equal(h.find(x=>x.id===b).at,row.postMetricAt[b]);
+ const older={...row};delete older.postMetricAt;
+ assert.ok(C.collectViewHistory([older],[]).every(x=>x.at===null&&x.views===null));
+ const conflicting=C.collectViewHistory([{posted:true,postUrl:url(a)}],[{id:a,at:'2026-11-22T15:00:00Z',views:100},{id:a,at:'2026-11-22T15:00:00Z',views:101}]);
+ assert.deepEqual(conflicting,[{id:a,at:null,views:null}]);
+ const single={posted:true,postUrl:url(a),code:'stable'};
+ const coded=C.collectViewHistory([single],[{id:'stable',code:'stable',at:'2026-11-22T15:00:00Z',views:50},{postId:b,code:'stable',at:'2026-11-23T15:00:00Z',views:999}]);
+ assert.equal(coded.length,1);assert.equal(coded[0].views,50);
+});
+
+test('daily observations preserve UK midnight, exact post identity and newest readings',()=>{
+ const a='2122351628162641990',b='2122666821631508763';
+ const rows=[{postId:a,code:'A',at:'2026-07-01T22:40:00Z',views:10},{postId:a,code:'A',at:'2026-07-01T22:50:00Z',views:20},{postId:b,code:'A',at:'2026-07-01T22:50:00Z',views:50},{postId:a,code:'A',at:'2026-07-01T23:10:00Z',views:30}];
+ const days=latestMetricPostDays(rows);assert.equal(days.length,3);assert.equal(days.filter(x=>x.postId===a).map(x=>x.views).join(','),'20,30');assert.equal(days.at(-1).date,'2026-07-02');
+ const buckets=mergeGtaViewHistory(rows.slice(0,2).map(x=>({...x,id:x.postId})),rows.slice(2).map(x=>({...x,id:x.postId})));
+ assert.equal(buckets.length,3);assert.equal(buckets.filter(x=>x.id===a).map(x=>x.views).join(','),'20,30');
+});
+
+test('detailed audit uses same per-post observations as UI, with exact baseline and final times',()=>{
+ const id='2122351628162641990',r={posted:true,postUrl:url(id),publisher:'Example',views:200,metricAt:'2026-11-29T14:00:00Z'};
+ const ov={ok:true,viewHistoryVersion:2,campaigns:[campaign('gta-qrts',[r],{history:[{id,at:'2026-11-22T22:30:00Z',views:100}]})]};
+ const audit=C.campaignViewAudit(ov,{through:'2026-11-29',detail:true});
+ const m=audit.results.dashboard[1];
+ assert.equal(m.value,100);assert.equal(m.postsMeasured[0].baselineAt,'2026-11-22T22:30:00.000Z');assert.equal(m.postsMeasured[0].lastAt,'2026-11-29T14:00:00.000Z');
+ assert.equal(m.postsMeasured.reduce((sum,p)=>sum+p.gain,0),m.value);
+ const a=app(ov,{gta:{history:[{id,at:'2026-11-29T15:00:00Z',views:999999}]}});
+ assert.equal(a.periodTotals('2026-11-23','2026-11-29').views.value,100);
 });

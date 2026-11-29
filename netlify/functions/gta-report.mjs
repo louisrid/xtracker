@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto';
 import {summarisePlacements} from '../lib/placement-reporting.mjs';
 import {getStore} from '@netlify/blobs';
 import {campaignLinkClicks,trackingLink} from '../lib/gta-shortio.mjs';
-import {readGtaXMetric,gtaMetricStatus} from '../lib/gta-x-metrics.mjs';
+import {readGtaXMetric,gtaMetricStatus,mergeGtaViewHistory} from '../lib/gta-x-metrics.mjs';
 import {hasSuspiciousZeroViews} from '../lib/metrics.mjs';
 import {seed,seedVerifiedAt} from '../lib/gta-seed.mjs';
 import {summariseQuotedOriginals} from '../lib/quoted-originals.mjs';
@@ -230,9 +230,10 @@ const sumKnown=vals=>vals.every(v=>v===null||v===undefined)?null:vals.reduce((n,
 const mergeMetrics=(rows,metrics)=>rows.map(p=>{
   if(p.postUrls?.length>1){
     // Several posts on one payment: each post is read on its own; totals only cover measured posts.
-    const ms=p.postUrls.map(u=>{const id=xPost(u)?.id;return [id,id&&metrics?.[id]?.at?metrics[id]:null];});
+    const ids=[...new Set([p.postUrl,...p.postUrls].map(u=>xPost(u)?.id).filter(Boolean))];
+    const ms=ids.map(id=>[id,metrics?.[id]?.at?metrics[id]:null]);
     const ok=ms.filter(([,m])=>m);
-    return {...p,postViews:Object.fromEntries(ms.map(([id,m])=>[id,m?m.views:null])),postsMeasured:ok.length,
+    return {...p,postViews:Object.fromEntries(ms.map(([id,m])=>[id,m?m.views:null])),postMetricAt:Object.fromEntries(ms.map(([id,m])=>[id,m?.at||null])),postsMeasured:ok.length,
       views:sumKnown(ok.map(([,m])=>m.views)),likes:sumKnown(ok.map(([,m])=>m.likes)),reposts:sumKnown(ok.map(([,m])=>m.reposts)),replies:sumKnown(ok.map(([,m])=>m.replies)),
       metricAt:ok.map(([,m])=>m.at).sort().at(-1)||null,metricError:ms.map(([,m],i)=>m?'':metrics?.[ms[i][0]]?.error||'').filter(Boolean)[0]||'',metricErrorCategory:'',metricLastAttemptAt:null};
   }
@@ -310,11 +311,11 @@ export async function refreshGtaMetrics({manual=false,fetcher=fetch,storage=metr
       else{metrics[item.id]={...(metrics[item.id]||{}),error:item.error,errorCategory:item.category,lastAttemptAt:new Date().toISOString()};errors.push({postId:item.id,error:item.error,category:item.category});}
     }
   }
-  const at=new Date().toISOString();const history=Array.isArray(last.history)?last.history.slice():[];
-  // Keep one sample per post per 2-hour bucket, not one per request. No fabricated history.
+  const at=new Date().toISOString(),observed=[];
   for(const {post} of distinct){const m=metrics[post.id];if(!m?.at||m.error)continue;
-    const bucket=Math.floor(Date.parse(m.at)/7_200_000);if(!history.some(x=>x.id===post.id&&x.bucket===bucket))history.push({id:post.id,bucket,at:m.at,views:m.views,likes:m.likes,reposts:m.reposts,replies:m.replies});
+    observed.push({id:post.id,at:m.at,views:m.views,likes:m.likes,reposts:m.reposts,replies:m.replies});
   }
+  const history=mergeGtaViewHistory(last.history,observed);
   const next={metrics,history,lastSuccessfulAt:updated?at:last.lastSuccessfulAt||null,lastAttemptAt:at,
     lastManualAt:manual?now:Number(last.lastManualAt||0),updated,total:distinct.length,errors};
   await st.setJSON('latest',next);

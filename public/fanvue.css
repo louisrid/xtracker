@@ -3187,3 +3187,10 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
  #fvReleaseVersion{--fv-fs-version:11px;--fv-w-version:400;position:absolute;top:12px;right:18px;z-index:71;color:#fff;font-family:Inter,Arial,sans-serif;font-size:var(--fv-fs-version);font-weight:var(--fv-w-version);line-height:14px;letter-spacing:0;white-space:nowrap;pointer-events:none}
 #fvShell[data-booting] #fvReleaseVersion{visibility:hidden}
 @media(max-width:767px){#fvReleaseVersion{position:fixed;top:23px;right:68px}}
+
+/* Owner: small secondary refresh text, consistently separated from controls. */
+#fvShell #fvRefreshStatus:not(:empty){top:calc(100% + 8px);font-family:var(--fv-font);font-size:11px;font-weight:400;line-height:15px;color:#FFF;letter-spacing:0}
+#fvShell #fvRefreshProgress{top:calc(100% + 7px);gap:3px}
+#fvShell .fv-refresh-progress-copy,#fvShell #fvHeader .fv-updated,#fvShell #fvPage .fv-filter-note,#fvShell #fvPage>.fv-kpi-context{font-size:11px;font-weight:400;line-height:1.45}
+#fvShell #mainContent #fvHeader:has(#fvRefreshStatus:not(:empty)),#fvShell #mainContent #fvHeader:has(#fvRefreshProgress:not([hidden])){margin-bottom:36px}
+#fvShell #fvPage .fv-notice-reason{font-weight:500;line-height:1.45}

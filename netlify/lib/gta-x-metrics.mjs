@@ -41,6 +41,18 @@ export async function readGtaXMetric(post,{fetcher=fetch,sleep=ms=>new Promise(r
     }
   }
 }
+// Preserve the latest real observation per post and bucket, including UK
+// midnight during British Summer Time. No synthetic readings are introduced.
+export function mergeGtaViewHistory(previous,observed){
+  const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}),buckets=new Map(),other=[];
+  for(const h of [...(previous||[]),...(observed||[])]){
+    const at=Date.parse(h.at||'');
+    if(!h.id||!Number.isFinite(at)){other.push(h);continue;}
+    const bucket=Math.floor(at/7200000),key=String(h.id)+'|'+bucket+'|'+fmt.format(new Date(at)),old=buckets.get(key);
+    if(!old||Date.parse(old.at)<at)buckets.set(key,{...h,bucket});
+  }
+  return [...other,...buckets.values()].sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0));
+}
 export function gtaMetricStatus(rows,state){
   const ids=[...new Set(rows.filter(p=>p.posted&&p.postUrl).flatMap(p=>p.postUrls?.length?p.postUrls:[p.postUrl]).map(u=>u.match(/\/status\/(\d+)/)?.[1]).filter(Boolean))];
   const errors=ids.filter(id=>state.metrics?.[id]?.error).map(id=>({postId:id,error:state.metrics[id].error,category:state.metrics[id].errorCategory||'unknown',lastAttemptAt:state.metrics[id].lastAttemptAt||state.lastAttemptAt||null}));
