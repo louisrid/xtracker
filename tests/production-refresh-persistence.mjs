@@ -2,10 +2,30 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const base='https://elegant-swan-98c20a.netlify.app',endpoint=base+'/.netlify/functions/tracker-refresh';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const expectedRelease=process.env.EXPECTED_RELEASE||'v1.10';
+const releaseMarker='id="fvReleaseVersion">'+expectedRelease+'</span>';
+const auditEndpoint=base+'/.netlify/functions/campaign-overview?view-audit=1&through=2026-11-29';
+async function audit(label){
+ const res=await fetch(auditEndpoint,{cache:'no-store',signal:AbortSignal.timeout(90000)});
+ assert.ok(res.ok,label+' audit HTTP '+res.status);const d=await res.json();
+ assert.ok(d.ok&&!d.stale&&d.results?.dashboard,label+' live audit available');
+ assert.ok(Object.values(d.sourceHealth).every(s=>s.ok),label+' all six source feeds healthy');
+ for(const [key,periods] of Object.entries(d.results))for(const period of periods){
+  assert.equal(period.value,period.reconciledChartViews,label+' '+key+' chart/KPI reconciliation');
+  if(period.value!==null)assert.equal(period.dailyMeasuredViews+period.undatedOrAdjustment,period.value,label+' '+key+' exact daily reconciliation');
+ }
+ for(let i=0;i<2;i++){
+  const v=k=>d.results[k][i].value??0;
+  assert.equal(v('gta-vi'),v('gta-qrts')+v('gta-originals')+v('viral-qrts'),label+' GTA VI includes Mandy exactly once');
+  assert.equal(v('dashboard'),v('gta-vi')+v('x-articles')+v('of-terms')+v('guru-rts'),label+' disjoint campaign view totals');
+ }
+ console.log('LIVE VIEW AUDIT '+label+' '+JSON.stringify({checkedAt:d.checkedAt,results:Object.fromEntries(Object.entries(d.results).map(([k,ps])=>[k,ps.map(p=>({value:p.value,measured:p.measured,missing:p.missing,dailyMeasuredViews:p.dailyMeasuredViews,undatedOrAdjustment:p.undatedOrAdjustment}))]))}));
+ return d;
+}
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.8</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes(releaseMarker)){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -93,7 +113,7 @@ async function checkReporting(label){
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
  console.log('LIVE v1.8 finance, posts, Guru RTs and engagement '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[8-9]|^v[2-9]/);
+ assert.equal(info.version,expectedRelease);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
@@ -163,6 +183,7 @@ try{
  for(let i=0;busy(old)&&i<120;i++){await pause(2500);old=await status();}
  assert.ok(!busy(old),'no overlapping production refresh before test');
  await open('home');
+ const beforeAudit=await audit('before refresh');
  const before=await checkReporting('before refresh');
  await page.waitForFunction(()=>!document.querySelector('#fvRefresh').disabled,{},{timeout:90000});
  const responsePromise=page.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='POST');
@@ -184,15 +205,18 @@ try{
  const afterReload=await status();assert.equal(afterReload.id,job.id);
  assert.equal(posts,1,'browser reload does not resubmit');
  await ctx.close();ctx=null;
- const deadline=Date.now()+240000;let final;
+ const deadline=Date.now()+850000;let final;
  do{final=await status();assert.equal(final.id,job.id);if(!busy(final))break;await pause(2500);}while(Date.now()<deadline);
  assert.ok(!busy(final),'server completes even with every browser tab closed');
  assert.equal(final.completed,final.total,'all source operations settled');
  assert.equal(final.total,6);
- assert.ok(['complete','failed'].includes(final.state));
+ assert.equal(final.state,'complete','Refresh All must succeed, not merely settle: '+JSON.stringify(final.issues));
+ assert.deepEqual(final.issues,[],'no failed sources');
  console.log('LIVE terminal job '+JSON.stringify({id:final.id,state:final.state,completed:final.completed,total:final.total,issues:final.issues,done:final.done}));
  await open('home');
  await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled&&document.querySelector('#fvRefreshCount').textContent==='',{},{timeout:120000});
+ const afterAudit=await audit('after refresh');
+ assert.ok(Date.parse(afterAudit.checkedAt)>=Date.parse(beforeAudit.checkedAt),'overview timestamp must not regress');
  const after=await checkReporting('after refresh and fresh browser context');
  assert.ok(Date.parse(after.checkedAt)>=Date.parse(before.checkedAt),'fresh cache timestamp does not regress');
  assert.equal(posts,1,'completion rehydration is read-only');
