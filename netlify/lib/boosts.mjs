@@ -1,5 +1,5 @@
 import {getDatabase} from '@netlify/database';
-import {postIdentity,parseXResponse} from './metrics.mjs';
+import {postIdentity,parseXResponse,hasSuspiciousZeroViews} from './metrics.mjs';
 let database;
 const databaseClient=()=>database??=getDatabase();
 export class BoostInputError extends Error {constructor(message){super(message);this.name='BoostInputError';}}
@@ -54,7 +54,7 @@ export async function refreshBoosts({fetcher=fetch,manual=false}={}){
       if(!response.ok)throw new BoostInputError('X provider HTTP '+response.status);
       const raw=await response.json(),m=parseXResponse(raw,t.id);
       const [prior]=await db.sql`SELECT * FROM x_boost_samples WHERE tweet_id=${t.id} ORDER BY at DESC LIMIT 1`;
-      if(prior&&[['views','views'],['likes','likes'],['comments','replies'],['shares','reposts']].some(([a,b])=>m[a]===0&&Number(prior[b])>0))throw new BoostInputError('Provider returned zero for a verified metric');
+      if(hasSuspiciousZeroViews(m,prior))throw new BoostInputError('Provider returned zero for previously verified views');
       const slot=m.at;
       await db.sql`INSERT INTO x_boost_samples (tweet_id,at,views,likes,reposts,replies) VALUES (${t.id},${slot},${m.views},${m.likes},${m.shares},${m.comments}) ON CONFLICT DO NOTHING`;
       await db.sql`UPDATE x_boost_tweets SET tweet_text=COALESCE(${typeof raw.tweet.text==='string'&&raw.tweet.text.trim()?raw.tweet.text:null},tweet_text),error=NULL WHERE id=${t.id}`;updated++;
