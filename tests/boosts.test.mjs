@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {postIdentity} from '../netlify/lib/metrics.mjs';
+import {postIdentity,hasSuspiciousZeroViews} from '../netlify/lib/metrics.mjs';
 import {boostIdentity,boostCalculations} from '../netlify/lib/boosts.mjs';
 const migration=readFileSync(new URL('../netlify/database/migrations/20261113131924_create_x_boosts/migration.sql',import.meta.url),'utf8');
 test('only the four authorised originals are seeded, each with one genuine sample',()=>{
@@ -32,7 +32,7 @@ test('boost refresh shares the existing cadence with an atomic lease and bounded
 
 import vm from 'node:vm';
 const boostSource=readFileSync(new URL('../netlify/lib/boosts.mjs',import.meta.url),'utf8').replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
-function boostHarness(sql){return vm.runInNewContext(boostSource+'\n({refreshBoosts,readBoosts,mutateBoost})',{getDatabase:()=>({sql}),postIdentity,parseXResponse:(raw,id)=>({postId:id,views:raw.tweet.views,likes:raw.tweet.likes,comments:raw.tweet.replies,shares:raw.tweet.retweets,at:new Date().toISOString()}),AbortSignal,Date,URL});}
+function boostHarness(sql){return vm.runInNewContext(boostSource+'\n({refreshBoosts,readBoosts,mutateBoost})',{getDatabase:()=>({sql}),postIdentity,hasSuspiciousZeroViews,parseXResponse:(raw,id)=>({postId:id,views:raw.tweet.views,likes:raw.tweet.likes,comments:raw.tweet.replies,shares:raw.tweet.retweets,at:new Date().toISOString()}),AbortSignal,Date,URL});}
 test('provider failure preserves the saved metrics and never inserts a zero snapshot',async()=>{
  const calls=[];
  const {refreshBoosts}=boostHarness(async(strings,...values)=>{const query=strings.join('?');calls.push({query,values});if(query.startsWith('SELECT * FROM x_boost_tweets'))return [{id:'123',handle:'original'}];if(query.startsWith('UPDATE x_boost_tweets SET last_attempt_at'))return [{id:'123'}];return [];});
@@ -212,4 +212,17 @@ test('provider failure remains red, preserves saved metrics and respects the act
  assert.equal(ui.requests(),1);assert.equal(ui.status.className,'x-refresh-status is-error');
  assert.equal(ui.context.boostsState.tweets[0].views,42);assert.equal(ui.button.disabled,false);
  ui.advance(120000);assert.equal(ui.button.disabled,false);
+});
+
+
+test('Guru refresh saves a genuine zero RT count without freezing verified views',async()=>{
+ const calls=[];const {refreshBoosts}=boostHarness(async(strings,...values)=>{
+  const query=strings.join('?');calls.push({query,values});
+  if(query.startsWith('SELECT * FROM x_boost_tweets')||query.startsWith('UPDATE x_boost_tweets SET last_attempt_at'))return [{id:'123',handle:'original'}];
+  if(query.startsWith('SELECT * FROM x_boost_samples'))return [{views:1000,likes:20,reposts:1,replies:2}];
+  return [];
+ });
+ const result=await refreshBoosts({fetcher:async()=>({ok:true,json:async()=>({tweet:{id:'123',views:1100,likes:19,replies:2,retweets:0}})})});
+ assert.equal(result.updated,1);
+ assert.deepEqual(Array.from(calls.find(c=>c.query.startsWith('INSERT INTO x_boost_samples')).values.slice(2)),[1100,19,0,2]);
 });
