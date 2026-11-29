@@ -3192,5 +3192,5 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 #fvShell #fvRefreshStatus:not(:empty){top:calc(100% + 8px);font-family:var(--fv-font);font-size:var(--fv-fs-s);font-weight:400;line-height:15px;color:#FFF;letter-spacing:0}
 #fvShell #fvRefreshProgress{top:calc(100% + 7px);gap:3px}
 #fvShell .fv-refresh-progress-copy,#fvShell #fvHeader .fv-updated,#fvShell #fvPage .fv-filter-note,#fvShell #fvPage>.fv-kpi-context{font-size:var(--fv-fs-s);font-weight:400;line-height:1.45}
-#fvShell #mainContent #fvHeader:has(#fvRefreshStatus:not(:empty)),#fvShell #mainContent #fvHeader:has(#fvRefreshProgress:not([hidden])){margin-bottom:36px}
+#fvShell #mainContent #fvHeader{margin-bottom:36px}
 #fvShell #fvPage .fv-notice-reason{font-weight:500;line-height:1.45}
