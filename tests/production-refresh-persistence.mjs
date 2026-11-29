@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.6</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.7</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -50,8 +50,9 @@ async function checkReporting(label){
    return ids;
   };
   const ownArticles=rows(['x-articles']),guruOriginals=cs.find(c=>c.id==='guru-rts')?.rows||[];
-  const expectedPosts={gta:ranges.map(p=>postCount(gta,p,true).size),mandy:ranges.map(p=>postCount(mandy,p,true).size),of:ranges.map(p=>postCount(of,p).size),articles:ranges.map(p=>postCount(ownArticles,p).size),guru:ranges.map(p=>postCount(guruOriginals,p,false,true).size),
-   dashboard:ranges.map(p=>new Set([...postCount(gta,p,true),...postCount(of,p),...postCount(ownArticles,p)]).size)};
+  const expectedRtCount=p=>guru.filter(r=>r.paid===true&&r.planned!==true&&r.reportingWeekStart>=p.from&&r.reportingWeekStart<=p.to).reduce((n,r)=>n+(Number(r.purchasedPosts)||1),0);
+  const expectedPosts={gta:ranges.map(p=>postCount(gta,p,true).size),mandy:ranges.map(p=>postCount(mandy,p,true).size),of:ranges.map(p=>postCount(of,p).size),articles:ranges.map(p=>postCount(ownArticles,p).size),guru:ranges.map(expectedRtCount),
+   dashboard:ranges.map(p=>new Set([...postCount(gta,p,true),...postCount(of,p),...postCount(ownArticles,p)]).size+expectedRtCount(p))};
   // Independently reconcile Guru's displayed original-post engagement against
   // the actual source snapshot counters, not against zero weekly deltas.
   const latestOriginals=(to)=>{
@@ -91,8 +92,8 @@ async function checkReporting(label){
    missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
- console.log('LIVE v1.6 finance, posts and Guru engagement '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[6-9]|^v[2-9]/);
+ console.log('LIVE v1.7 finance, posts, Guru RTs and engagement '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[7-9]|^v[2-9]/);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
@@ -108,9 +109,9 @@ async function checkReporting(label){
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-num')?.textContent])));
     assert.equal(Number(cards.Spend?.replace(/[$,]/g,'')),info.expected[key][i],label+' '+route+' '+period+' display spend');
     assert.ok('Views' in cards&&!('Views Gained' in cards),label+' standard Views label');
-    assert.equal(Number(cards['New Posts']?.replace(/,/g,'')),info.expectedPosts[key][i],label+' '+route+' '+period+' New Posts matches source records');
+    assert.equal(Number(cards[key==='guru'?'RTs':'New Posts']?.replace(/,/g,'')),info.expectedPosts[key][i],label+' '+route+' '+period+' New Posts matches source records');
     if(key==='guru'){
-      assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','New Posts']);
+      assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','RTs']);
       const expected=info.expectedEngagement[i];assert.ok(expected.likes>0&&expected.engagementRate>0,'Guru source provides real nonzero original-post engagement');
       assert.equal(Number(cards.Likes?.replace(/,/g,'')),expected.likes,label+' Guru Likes matches original-post counters');
       assert.equal(cards['Engagement Rate'],expected.engagementRate.toFixed(2)+'%',label+' Guru Engagement Rate matches original-post counters');
@@ -119,6 +120,32 @@ async function checkReporting(label){
    }
   }
  }
+ // Sweep each live reporting view in all three periods. Reconcile the
+ // headline ratio using displayed values, and log every displayed KPI.
+ const views=['gta-vi','gta-vi/lucia','gta-vi/mandy','viral-qrts','x-articles','x-articles/articles','x-articles/rts','of-terms','guru-promotion','discord'];
+ for(const route of views){
+  await page.evaluate(route=>{location.hash=route},route);
+  await page.waitForFunction(()=>document.querySelectorAll('#fvPage>.fv-kpi-periods [data-period]').length===3);
+  for(const period of ['last-week','all-time','this-week']){
+   await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
+   await page.waitForFunction(p=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===p,period);
+   const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-num')?.textContent])));
+   const parse=s=>Number(String(s||'').replace(/[$,%]/g,''));
+   const special=route==='discord'||route==='x-articles/rts';
+   assert.equal(Object.keys(cards).length,special?4:5,route+' KPI count');
+   assert.ok(!('Views Gained' in cards),route+' standard Views label');
+   if(!special&&route!=='guru-promotion'){
+    assert.deepEqual(Object.keys(cards),['Clicks','Views','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+    const [cost,clicks,cpc]=[cards.Spend,cards.Clicks,cards.CPC].map(parse);
+    assert.ok(Math.abs(cpc-(clicks>0?cost/clicks:0))<=.005001,route+' '+period+' displayed CPC');
+   }
+   if(route==='guru-promotion')assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','RTs']);
+   console.log('LIVE KPI '+label+' '+route+' '+period+' '+JSON.stringify(cards));
+  }
+ }
+ await page.evaluate(()=>{location.hash='all-accounts'});
+ await page.waitForFunction(()=>document.querySelector('#acc-table .fv-account-plain'));
+ console.log('LIVE Accounts '+label+' '+await page.locator('#acc-table .fv-row').count()+' rows');
  await page.evaluate(()=>{location.hash='home'});
  await page.waitForSelector('#fvPage.fv-dashboard-layout');
  return info;

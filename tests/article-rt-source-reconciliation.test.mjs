@@ -93,6 +93,7 @@ test('Unmonitored original X views are verified from provider and refreshed with
   const rows=[{sourcePostUrl:originalB,paid:true,posted:false,cost:20}];
   const first=await readArticleOriginalMetrics(rows,{store,fetcher,now:Date.parse('2026-11-24T10:00:00Z')});
   assert.equal(first.metrics['2114682794160824473'].views,32599);
+  assert.equal(first.history[0].likes,167);assert.equal(first.history[0].reposts,72);assert.equal(first.history[0].replies,160);
   assert.equal(calls,1);
   const second=await readArticleOriginalMetrics(rows,{store,fetcher,now:Date.parse('2026-11-24T10:20:00Z')});
   assert.equal(second.metrics['2114682794160824473'].views,32599);

@@ -91,7 +91,7 @@
     article:{label:'Article',reason:'X Article promotion: publishers post the article.'},
     post:{label:'Post',reason:'The publisher’s own X post.'},
     qrt:{label:'QRT',reason:'Quote post: the publisher quotes another post with their own comment.'},
-    rt:{label:'RT',reason:'Paid repost (RT) of an original post.'},
+    rt:{label:'RT',reason:'Paid RT of an original post.'},
     story:{label:'Story',reason:'Instagram story.'},
     mixed:{label:'Mixed',reason:'More than one format. Open the campaign for the breakdown.'}
   };

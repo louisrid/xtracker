@@ -626,7 +626,7 @@ test('undated unpublished legacy October GTA payment stays all-time only',()=>{
 });
 
 
-test('Guru headline KPIs share the five-card order and count original publications rather than RT bookings',()=>{
+test('Guru headline KPIs count paid RT placements rather than original publications',()=>{
  const day=C.londonDay(Date.now()),ws=C.weekStart(day),prior=C.addDays(ws,-2);
  const makeId=d=>String((BigInt(Date.parse(d+'T00:00:00Z')-1288834974657)<<22n)+1n);
  const old=makeId(prior),fresh=makeId(ws);
@@ -639,8 +639,8 @@ test('Guru headline KPIs share the five-card order and count original publicatio
  for(const period of ['this-week','last-week','all-time']){
   const html=a.pages['guru-promotion']({period}).body;
   const strip=html.split('aria-label="Key metrics"')[1].split('</section>')[0];
-  assert.deepEqual(labels(html),['Likes','Views','Spend','Engagement Rate',period==='all-time'?'Posts':'New Posts']);
-  assert.doesNotMatch(strip,/>RTs</);
+  assert.deepEqual(labels(html),['Likes','Views','Spend','Engagement Rate','RTs']);
+  assert.match(strip,/>RTs</);
   assert.match(strip,/data-posts-chart="guru-chart"/);
   assert.ok(strip.includes(period==='last-week'?'$0.00':'$75.00'));
  }
@@ -700,7 +700,7 @@ test('assigned source-tab weeks move actual published posts as well as spend, wi
  const ov={campaigns:[campaign('gta-qrts',[...q15,planned]),campaign('gta-mandy',mandy),campaign('gta-originals',q14),campaign('gta-instagram',[]),campaign('of-terms',of),campaign('x-articles',[]),campaign('article-rts',[]),campaign('guru-rts',[],{paidReposts:[{id:'rt',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:8,paid:true,posted:true,cost:50,sourcePostUrl:url(makeId('2026-11-02',99))}]})]};
  const a=app(ov);
  const week={from:'2026-11-23',to:'2026-11-29'},last={from:'2026-11-16',to:'2026-11-22'};
- assert.equal(a.periodTotals(week.from,week.to).posts.value,51);
+ assert.equal(a.periodTotals(week.from,week.to).posts.value,52);
  assert.equal(a.periodTotals(last.from,last.to).posts.value,24);
  const records=[...q15,...mandy,...q14,planned].map(raw=>({raw,platform:'X',type:'QRT',account:raw.publisher}));
  const now=a.postReport(records,[],week),old=a.postReport(records,[],last);
@@ -738,4 +738,20 @@ test('Guru shows actual original-post likes and engagement rate at the selected 
  assert.match(lastStrip,/>4\.70%</);
  const future=C.originalEngagementMetrics([{id,at:C.addDays(day,1)+'T12:00:00Z',views:1,likes:1,reposts:1,replies:1}],period,{snapshot:true});
  assert.equal(future.likes.value,null);
+});
+
+
+test('Guru paid RT quantity is counted in fifth card, Dashboard, charts and Accounts, not original publications or unchecked unpaid rows',()=>{
+ const sourceTab='X Accounts 11 (Article RTs)',period={from:'2026-11-23',to:'2026-11-29'},last={from:'2026-11-16',to:'2026-11-22'};
+ const rt=(n,paid,posted,qty=1)=>({id:'ARTICLERT-'+n,sourceTab,sourceRow:n,publisher:'Same account',paid,posted,cost:25,purchasedPosts:qty,sourcePostUrl:url('2114682794160824473')});
+ const rows=[rt(8,true,false),rt(9,true,true,2),rt(10,false,false,4)];
+ const a=app({campaigns:[campaign('guru-rts',[],{paidReposts:rows,paidSpendKnown:50,paidCount:2})]});
+ assert.equal(a.periodTotals(period.from,period.to).posts.value,3);
+ assert.equal(a.periodTotals(last.from,last.to).posts.value,0);
+ const data=applyPaymentDates({campaigns:[campaign('guru-rts',[],{paidReposts:rows})]});
+ const records=data.campaigns[0].paidReposts.map(raw=>({raw,type:'RT',platform:'X',parent:'Guru RTs',account:raw.publisher,live:raw.posted,clicks:C.M.na('No tracked clicks')}));
+ const report=a.postReport([...records,records[0]],[],period,{guruRtOnly:true});
+ assert.equal(report.published,3);assert.equal(report.rows.length,2);assert.equal(report.series.reduce((n,p)=>n+p.value,0),3);
+ assert.equal(a.postReport(records,[],last,{guruRtOnly:true}).published,0);
+ assert.equal(a.accountRows(records)[0].posts,3);
 });

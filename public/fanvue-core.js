@@ -210,7 +210,7 @@
     const snapshotScope=snapshot&&period?' as of '+dayLong(period.to):'';
     const likes=descriptor(l.totals.likes,l,period&&!snapshot?'Measured likes gained on original posts within the selected period.':'Latest verified total likes on the original posts'+snapshotScope+', counted once per post. Not additional likes gained this week.');
     const interactions=r.totals.likes+r.totals.reposts+r.totals.replies;
-    const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,period&&!snapshot?'Likes, reposts and replies gained divided by views gained from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.':'Total likes, reposts and replies divided by '+full(r.totals.views)+' total original-post views'+snapshotScope+' (not weekly view increases), using matching snapshots. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
+    const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,period&&!snapshot?'Likes, RTs and replies gained divided by views gained from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.':'Total likes, RTs and replies divided by '+full(r.totals.views)+' total original-post views'+snapshotScope+' (not weekly view increases), using matching snapshots. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
     return {likes,engagementRate};
   }
   function periodViewMetric(rows,from,to,{born=()=>null}={}){
@@ -533,7 +533,7 @@
     for(const id of CAMPAIGNS.find(c=>c.key===key)?.ids||[])out.objects[id]=find(id);
     const o=out.objects;
     if(key==='x-articles'){
-      out.spend=addSpend([spendOf(o['x-articles']),spendOf(o['article-rts'],{noSpendReason:'No paid reposts are recorded.'})],'Articles and paid reposts');
+      out.spend=addSpend([spendOf(o['x-articles']),spendOf(o['article-rts'],{noSpendReason:'No paid RTs are recorded.'})],'Articles and paid RTs');
       if(hasValue(out.spend))out.spend.parts={articles:spendOf(o['x-articles']),reposts:spendOf(o['article-rts'])};
       out.views=viewsOf([o['x-articles'],o['article-rts']]);
       if(hasValue(out.views))out.views.reason=(out.views.reason?out.views.reason+' ':'')+'Unique original article views, including originals amplified by published paid RTs. Includes organic exposure; not incremental paid impressions.';

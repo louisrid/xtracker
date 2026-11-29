@@ -115,7 +115,7 @@ export async function readArticleOriginalMetrics(rows=[],{
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const metrics={...(saved?.metrics||{})},nowISO=new Date(now).toISOString(),errors=[];
   const history=new Map((saved?.history||[]).filter(h=>Date.parse(h.at)>=now-91*86400000).map(h=>[h.postId+'|'+Finance.londonDay(h.at),h]));
-  const remember=m=>{if(!m?.postId||!m.at||num(m.views)===null)return;const key=m.postId+'|'+Finance.londonDay(m.at),prior=history.get(key);if(!prior||Date.parse(m.at)>Date.parse(prior.at))history.set(key,{id:m.postId,postId:m.postId,at:m.at,views:m.views});};
+  const remember=m=>{if(!m?.postId||!m.at||num(m.views)===null)return;const key=m.postId+'|'+Finance.londonDay(m.at),prior=history.get(key);if(!prior||Date.parse(m.at)>Date.parse(prior.at))history.set(key,{id:m.postId,postId:m.postId,at:m.at,views:m.views,likes:num(m.likes),reposts:num(m.shares??m.reposts),replies:num(m.comments??m.replies)});};
   for(const m of Object.values(metrics))remember(m);
   // Persist provider readings already obtained by the other campaign refreshes.
   // The same original need not be requested again merely because it has paid RTs.
