@@ -173,7 +173,7 @@ test('campaign views reserve five traffic cards or four RT and Discord cards eve
  const A=app({campaigns:[]});let columns;
  for(const [key,view] of [['gta-vi','overview'],['gta-vi','lucia'],['gta-vi','mandy'],['viral-qrts','overview'],['x-articles','overview'],['x-articles','articles'],['x-articles','rts'],['of-terms','overview'],['guru-promotion','overview'],['discord','overview']]){
   const html=A.pages[key]({view}).body;
-  assert.equal((html.match(/class="fv-metric"/g)||[]).length,key==='discord'||key==='guru-promotion'||view==='rts'?4:5,key+'/'+view);
+  assert.equal((html.match(/class="fv-metric"/g)||[]).length,key==='discord'||view==='rts'?4:5,key+'/'+view);
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),l=html.indexOf('fv-table-panel');assert.ok(k>=0&&k<g&&g<l,key+'/'+view);
   if(key!=='discord'){const col=html.match(/<colgroup>.*?<\/colgroup>/)?.[0];assert.ok(col);if(!columns)columns=col;assert.equal(col,columns,key+'/'+view);}
  }
@@ -623,4 +623,29 @@ test('undated unpublished legacy October GTA payment stays all-time only',()=>{
  const a=assignReportingDates(ov,{},'2026-11-29').data.campaigns[0].rows[0];
  assert.equal(C.financeSpend([C.financeEntry(a)]).value,134);
  assert.equal(C.financeSpend([C.financeEntry(a)],{from:'2026-11-23',to:'2026-11-29'}).value,0);
+});
+
+
+test('Guru headline KPIs share the five-card order and count original publications rather than RT bookings',()=>{
+ const day=C.londonDay(Date.now()),ws=C.weekStart(day),prior=C.addDays(ws,-2);
+ const makeId=d=>String((BigInt(Date.parse(d+'T00:00:00Z')-1288834974657)<<22n)+1n);
+ const old=makeId(prior),fresh=makeId(ws);
+ const originals=[{id:old,postUrl:url(old),publisher:'Old original',posted:true,views:200,metricAt:day+'T00:00:00Z'},{id:fresh,postUrl:url(fresh),publisher:'New original',posted:true,views:50,metricAt:day+'T00:00:00Z'}];
+ const rt=(id,n)=>({id:'rt-'+n,publisher:'Promoter '+n,sourcePostUrl:url(id),paid:true,posted:true,cost:25,paidAt:day});
+ const bookings=[rt(old,1),rt(old,2),rt(fresh,3)];
+ const g=campaign('guru-rts',originals,{paidReposts:bookings,paidSpendKnown:75,paidCount:3,history:[{id:old,at:prior+'T00:00:00Z',views:100},{id:old,at:day+'T00:00:00Z',views:200},{id:fresh,at:day+'T00:00:00Z',views:50}]});
+ const a=app({campaigns:[g]});
+ const labels=html=>[...html.split('aria-label="Key metrics"')[1].split('</section>')[0].matchAll(/class="fv-metric-label"[^>]*>.*?<span>([^<]+)<\/span>/g)].map(x=>x[1]);
+ for(const period of ['this-week','last-week','all-time']){
+  const html=a.pages['guru-promotion']({period}).body;
+  const strip=html.split('aria-label="Key metrics"')[1].split('</section>')[0];
+  assert.deepEqual(labels(html),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+  assert.doesNotMatch(strip,/>RTs</);
+  assert.match(strip,/data-posts-chart="guru-chart"/);
+  assert.ok(strip.includes(period==='last-week'?'$0.00':'$75.00'));
+ }
+ const report=a.postReport(bookings.map(raw=>({raw,platform:'X',type:'RT'})),g.history,{from:ws,to:day},{includeGuru:true,originalOnly:true});
+ assert.equal(report.published,1);
+ assert.equal(report.rows.length,2);
+ assert.equal(a.postReport([],g.history,{from:'2006-03-21',to:day},{includeGuru:true,originalOnly:true,allTime:true}).published,2);
 });

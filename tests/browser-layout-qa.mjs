@@ -191,7 +191,7 @@ try{
     }
   }
   await open('gta-vi','GTA VI');
-  const trafficRoute=route=>!['discord','guru-promotion','x-articles/rts'].includes(route);
+  const trafficRoute=route=>!['discord','x-articles/rts'].includes(route);
   const reconcileHeadlineCpc=async(label)=>{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
     for(const key of ['Spend','Clicks','CPC'])assert.ok(cards[key]!==undefined,label+' '+key+' exists');
@@ -211,6 +211,7 @@ try{
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       if(trafficRoute(route))await reconcileHeadlineCpc(route+' '+period);
+      if(route==='guru-promotion')assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }

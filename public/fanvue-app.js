@@ -919,13 +919,20 @@
     const rows=(g?.rows||[]).map(r=>{const list=groups.get(String(r.id))||[];groups.delete(String(r.id));return {key:String(r.id),r,list,name:guruName(r,g.rows),spend:xKpis(list).spend};});
     for(const [key,list] of groups)rows.push({key,r:{},list,name:'Unmatched original post',spend:xKpis(list).spend});
     const guruHistory=xHistory(records,{includeGuru:true});
-    const rtK=s?scopedRtKpis('guru-promotion',st,records,guruHistory,{...s.views,reason:'Views of the original promoted posts, including organic exposure. These are not exclusively paid impressions.'},(g?.rows||[]).length):null;
+    // Guru tracks distinct ORIGINAL publications. Buying or recording a retweet
+    // does not publish another original, and old posts can gain views this week.
+    const period=periodRange(selectedPeriod('guru-promotion',st));
+    const originalReport=postReport(records,guruHistory,period||lifetimeRange(),{includeGuru:true,originalOnly:true,allTime:!period});
+    const k=s?{spend:period?periodTotals(period.from,period.to,records,[]).spend:s.spend,
+      views:period?scopedViews(guruHistory,period):s.views,
+      clicks:s.clicks,
+      posts:M.value(originalReport.published,{reason:'Distinct original promoted posts published '+(period?'in the selected week':'across all time')+'. Retweets are not new posts.'})}:null;
     const table=U.tablePanel({id:'guru-summary',title:'Listings',icon:'megaphone',age:r=>originalAge(r.key),rows,search:true,searchText:r=>r.name,rowKey:r=>r.key,rowLabel:r=>r.name,minWidth:898,cls:'is-list is-placement-list',hideEmpty:false,
       columns:rtSummaryColumns({name:r=>r.name,views:r=>C.num(r.r.views)===null?M.na('No verified original view reading.'):M.value(r.r.views),spend:r=>r.spend,rtCount:r=>r.list.filter(x=>x.paid).reduce((n,x)=>n+(C.num(x.raw.purchasedPosts)||1),0),url:r=>r.r.postUrl||r.list[0]?.raw.sourcePostUrl}),expand:r=>rtCosts(r.list)},tableState('guru-promotion','guru-summary'));
     const adSpend=C.num(g?.boostSpendKnown);
     const chart=campaignChart(viewsChart('guru-chart','guru-promotion',guruHistory,{noun:'Views',records,includeGuru:true}),'Daily Views');
     return {title:'Guru RTs',chip:'guru-promotion',refreshLabel:'Refresh',updated:ov?.checkedAt,
-      body:periodControls('guru-promotion',st)+(rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Posts','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Posts','doc']]))+
+      body:periodControls('guru-promotion',st)+(k?kpiStrip(k,{page:'guru-promotion',period:selectedPeriod('guru-promotion',st),chartId:'guru-chart'}):trafficLoading('guru-promotion',st,'guru-chart'))+
       chart+table+overviewNotice()+
       (adSpend!==null?U.supportPanel('All-Time X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.numericValue(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
   }

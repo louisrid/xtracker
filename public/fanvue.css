@@ -3184,6 +3184,6 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 
 
 /* Owner (29 Nov): discreet white release version, away from all controls. */
-#fvReleaseVersion{position:absolute;top:12px;right:18px;z-index:71;color:#fff;font-family:Inter,Arial,sans-serif;font-size:11px;font-weight:400;line-height:14px;letter-spacing:0;white-space:nowrap;pointer-events:none}
+ #fvReleaseVersion{--fv-fs-version:11px;--fv-w-version:400;position:absolute;top:12px;right:18px;z-index:71;color:#fff;font-family:Inter,Arial,sans-serif;font-size:var(--fv-fs-version);font-weight:var(--fv-w-version);line-height:14px;letter-spacing:0;white-space:nowrap;pointer-events:none}
 #fvShell[data-booting] #fvReleaseVersion{visibility:hidden}
 @media(max-width:767px){#fvReleaseVersion{position:fixed;top:23px;right:68px}}
