@@ -84,17 +84,25 @@ function ownerReportingWeek(row){
  const match=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
  return match?.week||'';
 }
+const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
 function reconcileRow(row,campaign){
  const r=confirmedPlan(confirmedPayment(row)),week=ownerReportingWeek(r);
  if(week)return {...r,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week (29 Nov 2026)'};
+ // Fixed owner-confirmed zero spend weeks, not a deletion of historical costs.
+ if((campaign.id==='x-articles'&&campaign.source==='ARTICLE_TRACKER')||
+    (campaign.id==='article-rts'&&r.sourceTab==='X Accounts 11 (Article RTs)'))
+   return {...r,reportingNoSpendWeeks:ownerArticleNoSpendWeeks};
+ // Undated unpublished payments in the original October batch stay historical.
+ if((Number(r.sourceGid)===274433746||r.sourceTab==='X Accounts 12 (GTA)')&&r.paid===true&&!paymentDay(r.paidAt)&&r.posted!==true)
+   return {...r,reportingUndatedHistorical:true};
 
- if(campaign==='of-terms'&&r.paid===true&&!paymentDay(r.paidAt)&&r.code==='OF5'&&String(r.publisher||'').trim().toLowerCase()==='eyeingai'&&Number(r.cost)===200)
+ if(campaign.id==='of-terms'&&r.paid===true&&!paymentDay(r.paidAt)&&r.code==='OF5'&&String(r.publisher||'').trim().toLowerCase()==='eyeingai'&&Number(r.cost)===200)
    return {...r,reportingPaidBefore:'2026-11-23',reportingPaidBeforeSource:'Owner-confirmed no OF Terms spend in week starting 23 Nov 2026'};
  return r;
 }
 function applyPaymentDates(overview){
  if(!overview||!Array.isArray(overview.campaigns))return overview;
- return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c.id))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c.id))}:{})}))};
+ return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c))}:{})}))};
 }
 // Retain first-observed dates as provenance only for non-GTA financial records.
 // GTA's owner-approved allocation rules remain unchanged. Never change source paidAt.

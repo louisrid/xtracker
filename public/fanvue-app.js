@@ -577,7 +577,8 @@
   }
   function paidDay(row){
     const e=C.financeEntry(row);
-    return e?.day||e?.assumedDay||'';
+    const day=e?.reportingWeek||e?.day||e?.assumedDay||'';
+    return day&&(e?.noSpendWeeks||[]).includes(C.weekStart(day))?'':day;
   }
   // A pre-launch zero is valid only if the connected group has known published
   // posts, every published post is demonstrably later than the reporting window,
@@ -604,7 +605,8 @@
     const period=periodRange(selectedPeriod(page,st)),total=xKpis(records);
     if(!period)return {rts:M.value(records.filter(actualPaid).reduce((n,x)=>n+(C.num(x.raw.purchasedPosts)||1),0)),views:allViews,spend:total.spend,posts:M.value(allPosts)};
     const paid=records.filter(x=>{const d=paidDay(x.raw);return actualPaid(x)&&d&&d>=period.from&&d<=period.to;});
-    const missing=records.some(x=>actualPaid(x)&&!paidDay(x.raw)),ids=new Set(paid.map(x=>C.postId(x.raw.sourcePostUrl||x.raw.postUrl)).filter(Boolean));
+    const excluded=x=>{const e=financeEntry(x);return (e?.noSpendWeeks||[]).includes(C.weekStart(period.from))&&C.weekStart(period.from)===C.weekStart(period.to);};
+    const missing=records.some(x=>actualPaid(x)&&!paidDay(x.raw)&&!excluded(x)),ids=new Set(paid.map(x=>C.postId(x.raw.sourcePostUrl||x.raw.postUrl)).filter(Boolean));
     const metricCount=(n)=>missing?(paid.length?M.partial(n,'Only RT bookings with verified payment dates are included.'):M.na('Payment dates are not recorded for these RTs.')):M.value(n);
     return {rts:metricCount(paid.reduce((n,x)=>n+(C.num(x.raw.purchasedPosts)||1),0)),views:scopedViews(history,period),spend:periodTotals(period.from,period.to,records,[]).spend,posts:metricCount(ids.size)};
   }

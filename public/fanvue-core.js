@@ -283,14 +283,21 @@
     // Do not treat the date an old row was imported (or an unrelated original
     // RT's publication date) as a non-GTA payment. GTA allocation rules stay intact.
     const evidence=gta||!['First observed reporting week','Original post publication week (RT estimate)'].includes(assumedBasis);
-    const assumedDay=evidence&&validDay(row.reportingAssumedDay)&&(!knownBefore||row.reportingAssumedDay<knownBefore)?row.reportingAssumedDay:'';
+    const assumedDay=evidence&&validDay(row.reportingAssumedDay)&&(!knownBefore||row.reportingAssumedDay<knownBefore)&&!row.reportingUndatedHistorical?row.reportingAssumedDay:'';
     const reportingWeek=validDay(row.reportingWeekStart)?row.reportingWeekStart:'';
-    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay,assumedBasis,knownBefore,reportingWeek};
+    const noSpendWeeks=(Array.isArray(row.reportingNoSpendWeeks)?row.reportingNoSpendWeeks:[]).filter(validDay);
+    return {key,cost:valid?cost:null,paid,gta,day,amount,assumedDay,assumedBasis,knownBefore,reportingWeek,noSpendWeeks,undatedHistorical:row.reportingUndatedHistorical===true};
   }
   function financeSpend(entries,{from,to}={}){
     const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0,unallocated=0,classified=0;const assumedByBasis=new Map();
     for(const e of entries.filter(Boolean)){
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
+      const excluded=d=>!!d&&(e.noSpendWeeks||[]).includes(weekStart(d));
+      if(scoped&&(e.noSpendWeeks||[]).length){
+        let covered=true;
+        for(let d=from;d<=to;d=addDays(d,1)){if(!excluded(d)){covered=false;break;}}
+        if(covered){known++;dated++;continue;}
+      }
       if(e.cost===null){unknown++;continue;}
       known++;
       if(!scoped){total+=e.cost;continue;}
@@ -302,11 +309,11 @@
         continue;
       }
       const confirmed=e.day?e.amount??e.cost:0,remainder=Math.max(0,e.cost-confirmed);
-      if(e.day){dated++;if(e.day>=from&&e.day<=to)total+=confirmed;}
+      if(e.day){dated++;if(e.day>=from&&e.day<=to&&!excluded(e.day))total+=confirmed;}
       if(!e.day||remainder>0){
-        if(e.assumedDay){dated++;if(e.assumedDay>=from&&e.assumedDay<=to){total+=remainder;assumed+=remainder;assumedByBasis.set(e.assumedBasis,(assumedByBasis.get(e.assumedBasis)||0)+remainder);}}
+        if(e.assumedDay){dated++;if(e.assumedDay>=from&&e.assumedDay<=to&&!excluded(e.assumedDay)){total+=remainder;assumed+=remainder;assumedByBasis.set(e.assumedBasis,(assumedByBasis.get(e.assumedBasis)||0)+remainder);}}
         else if(e.knownBefore&&from>=e.knownBefore){dated++;}
-        else {unknown++;if(!e.gta&&remainder>0)unallocated+=remainder;}
+        else {unknown++;if((!e.gta||e.undatedHistorical)&&remainder>0)unallocated+=remainder;}
       }
     }
     total=Math.round(total*100)/100;

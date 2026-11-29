@@ -584,5 +584,43 @@ test('owner-confirmed six source tabs control spend in every reporting scope wit
  }
  const other=applyPaymentDates({campaigns:[campaign('article-rts',[{sourceTab:'X Accounts 11 (Article RTs)',paid:true,cost:30,paidAt:'2026-11-20'}])]}).campaigns[0].rows[0];
  assert.equal(other.reportingWeekStart,undefined);
- assert.equal(C.financeSpend([C.financeEntry(other)],scopes[1]).value,30);
+ assert.equal(C.financeSpend([C.financeEntry(other)],scopes[1]).value,0);assert.equal(C.financeSpend([C.financeEntry(other)]).value,30);
+});
+
+
+test('confirmed zero article spend applies to the two weeks without losing history or affecting Guru',()=>{
+ const current={code:'legacy-article',paid:true,cost:250,paidAt:'2026-11-25'};
+ const earlier={code:'earlier-article',paid:true,cost:100,paidAt:'2026-11-10'};
+ const future={code:'new-article',paid:true,cost:70,paidAt:'2026-12-02'};
+ const rt={id:'sheet-rt',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:8,paid:true,cost:40,reportingAssumedDay:'2026-11-19',reportingDateBasis:'Recorded booking or allocation date'};
+ const guru={...rt,id:'guru-rt',sourceRow:9,paidAt:'2026-11-19',cost:90};
+ const ov={reportingDatePolicyVersion:2,campaigns:[campaign('x-articles',[current,earlier,future],{source:'ARTICLE_TRACKER'}),campaign('article-rts',[rt]),campaign('guru-rts',[],{paidReposts:[guru]}),campaign('gta-qrts',[]),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('of-terms',[])]};
+ const scopes=[{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-23',to:'2026-11-29'},{from:'2026-11-30',to:'2026-12-06'}];
+ for(const data of [applyPaymentDates(ov),assignReportingDates(ov,{},'2026-11-29').data,assignReportingDates(ov,{},'2026-12-05').data]){
+  const entries=data.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)).flatMap(c=>c.rows.map(r=>C.financeEntry(r)));
+  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[0,0,70]);
+  assert.equal(C.financeSpend(entries).value,460);
+  assert.equal(C.financeSpend(entries,{from:'2026-11-09',to:'2026-11-29'}).value,100);
+  assert.equal(C.financeSpend(data.campaigns.find(c=>c.id==='guru-rts').paidReposts.map(r=>C.financeEntry(r)),scopes[0]).value,90);
+  const a=app(data);
+  assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[90,0,70]);
+  assert.equal(data.campaigns[0].rows[0].paidAt,'2026-11-25');
+ }
+});
+test('GTA VI and Viral QRTs both include unpaid Mandy allocations without dashboard double count',()=>{
+ const day=C.londonDay(Date.now()),ws=C.weekStart(day);
+ const mandy={code:'mandy-planned',campaign:'GTAM',publisher:'Mandy',trackingUrl:'https://example.com/mandyplan',cost:1350,paid:false,planned:true,plannedAt:day};
+ const lucia={code:'lucia-planned',campaign:'GTAQ',publisher:'Lucia',cost:3640,paid:false,planned:true,plannedAt:day};
+ const ig={code:'ig-planned',campaign:'GTAIG',publisher:'IG',cost:1140,paid:false,planned:true,plannedAt:C.addDays(ws,-7)};
+ const ov={campaigns:[campaign('gta-qrts',[lucia]),campaign('gta-originals',[]),campaign('gta-mandy',[mandy]),campaign('gta-instagram',[ig]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
+ const a=app(ov);assert.equal(a.periodTotals(ws,day).spend.value,4990);
+ for(const [page,amount] of [['gta-vi',4990],['viral-qrts',1350]]){const html=a.pages[page]({period:'this-week'}).body;const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),page);}
+ assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,6130);
+});
+test('undated unpublished legacy October GTA payment stays all-time only',()=>{
+ const row={code:'GTA1-undated',campaign:'GTA1',sourceGid:274433746,sourceTab:'X Accounts 12 (GTA)',sourceRow:12,paid:true,posted:false,cost:134,reportingAssumedDay:'2026-11-28'};
+ const ov={campaigns:[campaign('gta-originals',[row])]};
+ const a=assignReportingDates(ov,{},'2026-11-29').data.campaigns[0].rows[0];
+ assert.equal(C.financeSpend([C.financeEntry(a)]).value,134);
+ assert.equal(C.financeSpend([C.financeEntry(a)],{from:'2026-11-23',to:'2026-11-29'}).value,0);
 });
