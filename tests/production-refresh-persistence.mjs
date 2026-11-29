@@ -15,11 +15,62 @@ async function open(hash){
  page=await ctx.newPage();await page.goto(base+'/#'+hash,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.FanvueApp&&document.querySelector('#fvRefresh')&&!document.querySelector('#fvRefresh').hidden);
 }
+// Reconcile the live v1.3 finance policy before and after Refresh All.
+async function checkReporting(label){
+ await page.waitForFunction(()=>window.FanvueCore&&window.FanvuePaymentDates&&window.XTrackerCampaignReporting?.getData?.()?.campaigns?.some(c=>c.id==='gta-mandy'&&c.rows?.length),{},{timeout:90000});
+ const info=await page.evaluate(()=>{
+  const C=window.FanvueCore,P=window.FanvuePaymentDates,A=window.FanvueApp.reporting;
+  const ov=P.applyPaymentDates(window.XTrackerCampaignReporting.getData()),cs=ov.campaigns;
+  const ranges=[{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-23',to:'2026-11-29'}];
+  const tabWeek=new Map([[1700251126,1],[697482283,1],[1636113127,1],[1074485134,0],[1589347864,0],[510249882,0]]);
+  const names=new Map([['X Accounts 17 (Mandy QRTs)',1],['X Accounts 16 (GTA VI QRTs)',1],['X Accounts 15 (GTA VI QRTs)',1],['X Accounts 14 (GTA VI V2)',0],['IG Accounts 3 (GTA VI)',0],['X Accounts 13 (OF Terms)',0]]);
+  const rows=(ids)=>cs.filter(c=>ids.includes(c.id)).flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]);
+  const gta=rows(['gta-qrts','gta-originals','gta-mandy','gta-instagram']),mandy=rows(['gta-mandy']),of=rows(['of-terms']),guru=rows(['guru-rts']),article=rows(['x-articles','article-rts']);
+  const sum=(rs,gta=false)=>rs.reduce((n,r)=>n+(Number.isFinite(Number(r.cost))&&(gta||r.paid===true&&r.planned!==true)?Number(r.cost):0),0);
+  const week=r=>tabWeek.get(Number(r.sourceGid))??names.get(r.sourceTab);
+  const expectedGta=ranges.map((_,i)=>sum(gta.filter(r=>week(r)===i),true));
+  const expectedMandy=ranges.map((_,i)=>sum(mandy.filter(r=>week(r)===i),true));
+  const expectedOf=ranges.map((_,i)=>sum(of.filter(r=>week(r)===i)));
+  const expectedGuru=[0,sum(guru.filter(r=>r.paid===true&&(!P.paymentDay(r.paidAt)||P.paymentDay(r.paidAt)<='2026-11-29')))];
+  const totals=(rs,gta=false)=>ranges.map(p=>C.financeSpend(rs.map(r=>C.financeEntry(r,gta)),p).value);
+  return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,
+   expected:{gta:expectedGta,mandy:expectedMandy,of:expectedOf,guru:expectedGuru,articles:[0,0]},
+   actual:{gta:totals(gta,true),mandy:totals(mandy,true),of:totals(of),guru:totals(guru),articles:totals(article)},
+   dashboard:ranges.map(p=>A.periodTotals(p.from,p.to).spend.value),
+   planned:gta.filter(r=>r.planned===true||r.paid!==true).reduce((n,r)=>n+(Number(r.cost)||0),0),
+   missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
+   tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
+ });
+ console.log('LIVE v1.3 finance '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[3-9]|^v[2-9]/);
+ assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
+ assert.deepEqual(info.missing,[],'all reporting sources available');
+ for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
+ assert.deepEqual(info.dashboard,info.actual.gta.map((n,i)=>n+info.actual.of[i]+info.actual.guru[i]+info.actual.articles[i]),label+' dashboard does not double-count Mandy');
+ const dates=await page.evaluate(()=>{const C=window.FanvueCore,day=C.londonDay(Date.now());return C.weekStart(day)});
+ if(dates==='2026-11-23'){
+  for(const [route,key] of [['gta-vi','gta'],['viral-qrts','mandy'],['of-terms','of'],['x-articles','articles'],['guru-promotion','guru']]){
+   await page.evaluate(route=>{location.hash=route},route);
+   await page.waitForFunction(()=>document.querySelectorAll('#fvPage>.fv-kpi-periods [data-period]').length===3);
+   for(const [period,i] of [['last-week',0],['this-week',1]]){
+    await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
+    const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-num')?.textContent])));
+    assert.equal(Number(cards.Spend?.replace(/[$,]/g,'')),info.expected[key][i],label+' '+route+' '+period+' display spend');
+    assert.ok('Views' in cards&&!('Views Gained' in cards),label+' standard Views label');
+    if(key==='guru'){assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','New Posts']);assert.match(cards['Engagement Rate'],/^\d+(?:,\d{3})*\.\d{2}%$/);}
+   }
+  }
+ }
+ await page.evaluate(()=>{location.hash='home'});
+ await page.waitForSelector('#fvPage.fv-dashboard-layout');
+ return info;
+}
 try{
  let old=await status();
  for(let i=0;busy(old)&&i<120;i++){await pause(2500);old=await status();}
  assert.ok(!busy(old),'no overlapping production refresh before test');
  await open('home');
+ const before=await checkReporting('before refresh');
  await page.waitForFunction(()=>!document.querySelector('#fvRefresh').disabled,{},{timeout:90000});
  const responsePromise=page.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='POST');
  await page.locator('#fvRefresh').click();
@@ -49,6 +100,8 @@ try{
  console.log('LIVE terminal job '+JSON.stringify({id:final.id,state:final.state,completed:final.completed,total:final.total,issues:final.issues,done:final.done}));
  await open('home');
  await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled&&document.querySelector('#fvRefreshCount').textContent==='',{},{timeout:120000});
+ const after=await checkReporting('after refresh and fresh browser context');
+ assert.ok(Date.parse(after.checkedAt)>=Date.parse(before.checkedAt),'fresh cache timestamp does not regress');
  assert.equal(posts,1,'completion rehydration is read-only');
  console.log('PASS live refresh continued through navigation, full tab closure, reopening, browser reload and detached completion');
 }finally{if(ctx)await ctx.close();await browser.close();}
