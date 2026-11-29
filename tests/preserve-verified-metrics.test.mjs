@@ -93,3 +93,21 @@ test('incomplete or zeroed provider data preserves verified figures',async()=>{
  assert.equal(state.updated,0);assert.equal(state.errors.length,1);
  assert.equal(applyMetrics([p],state)[0].xViews,6975);
 });
+
+
+test('a real engagement reversal does not freeze a matching post or restore a removed RT',async()=>{
+ const existing={code,postId,views:6975,likes:50,comments:8,shares:1,at,error:''};
+ const store=fakeStore(existing);
+ const state=await refreshMetrics([{...p,xComments:8,xShares:1}],{storage:store,fetcher:async()=>({ok:true,json:async()=>({tweet:{id:postId,views:7010,likes:48,replies:8,retweets:0}})})});
+ assert.equal(state.updated,1);assert.equal(state.errors.length,0);
+ const out=applyMetrics([{...p,xComments:8,xShares:1}],state)[0];
+ assert.equal(out.xViews,7010);assert.equal(out.xLikes,48);assert.equal(out.xShares,0);assert.equal(out.metricError,'');
+});
+test('a genuine new zero-engagement reading with positive views wins over older counters',async()=>{
+ const existing={code,postId,views:6975,likes:1,comments:1,shares:1,at,error:''};
+ const store=fakeStore(existing);
+ const state=await refreshMetrics([{...p,xLikes:1,xComments:1,xShares:1}],{storage:store,fetcher:async()=>({ok:true,json:async()=>({tweet:{id:postId,views:7010,likes:0,replies:0,retweets:0}})})});
+ assert.equal(state.updated,1);assert.equal(state.errors.length,0);
+ const out=applyMetrics([{...p,xLikes:1,xComments:1,xShares:1}],state)[0];
+ assert.equal(out.xViews,7010);assert.equal(out.xLikes,0);assert.equal(out.xShares,0);assert.equal(out.xComments,0);
+});
