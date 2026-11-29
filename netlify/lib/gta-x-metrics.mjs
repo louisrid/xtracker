@@ -49,7 +49,7 @@ export function mergeGtaViewHistory(previous,observed){
     const at=Date.parse(h.at||'');
     if(!h.id||!Number.isFinite(at)){other.push(h);continue;}
     const bucket=Math.floor(at/7200000),key=String(h.id)+'|'+bucket+'|'+fmt.format(new Date(at)),old=buckets.get(key);
-    if(!old||Date.parse(old.at)<at)buckets.set(key,{...h,bucket});
+    if(!old||Date.parse(old.at)<at)buckets.set(key,h.bucket===undefined?{...h,bucket}:h);
   }
   return [...other,...buckets.values()].sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0));
 }
