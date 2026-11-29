@@ -351,8 +351,8 @@
     const week=C.weekStart(C.londonDay(Date.now())),start=period?.from||week,end=C.addDays(start,6);
     const chartNote={text:start===week?'This Week':'Last Week',detail:C.dayShort(start)+' – '+C.dayShort(end)+(period?'':' · Weekly graph; KPI totals are all time')};
     const records=[...xaRecords(),...gtaRecords(),...ofRecords(),...guruRecords()],viewHistory=xHistory(records,{includeGuru:true});
-    const viewDays=C.dailySeries(viewHistory,{born:postBorn,days:21}).gained;
     const p=period||periodRange('this-week'),report=postReport(records,viewHistory,p,{includeGuru:true}),state=chartState('home','home-chart');
+    const viewDays=C.reconcileDailyViews(C.dailySeries(viewHistory,{born:postBorn,days:21}).gained,C.periodViewMetric(viewHistory,p.from,p.to,{born:postBorn}),p).series;
     const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,headerNote:chartNote,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:period?.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Posts',title:'Daily Posts',series:report.series,period:'Day',weekFrom:p.from,unit:'Posts Published'}]},state);
     return chart+(state.measure==='posts'?postsPanel('home','home-chart',period?report:postReport(records,viewHistory,lifetimeRange(),{includeGuru:true,allTime:true}),period?p:lifetimeRange(),{allTime:!period}):'');
   }
@@ -740,7 +740,8 @@
   }
   function viewsChart(id,page,history,{idOf=r=>r.id,at=r=>r.at,value=r=>r.views,extra=[],noun='Views',records=[],includeGuru=false}={}){
     const d=C.dailySeries(history,{id:idOf,at,value,born:postBorn}),tip=p=>({...p,extra:p.count+' posts with a reading'+(p.fresh?' · '+p.fresh+' new '+(p.fresh===1?'post':'posts')+' counted from publication':'')});
-    const gained=d.gained.some(p=>p.value!==null)?d.gained.map(tip):[],period=periodRange(selectedPeriod(page))||periodRange('this-week'),weekFrom=period.from;
+    const period=periodRange(selectedPeriod(page))||periodRange('this-week'),weekFrom=period.from;
+    const gained=C.reconcileDailyViews(d.gained.map(tip),C.periodViewMetric(history,period.from,period.to,{born:postBorn}),period).series;
     const guruRtOnly=page==='guru-promotion',originalOnly=!guruRtOnly&&records.length>0&&records.every(x=>x.type==='RT');const report=postReport(records,history,period,{includeGuru,originalOnly,guruRtOnly}),state=chartState(page,id);
     const chart=U.chartPanel({id,allowEmptyWeek:true,measures:[
       ...extra,
