@@ -249,7 +249,7 @@ test('all tab 11 RTs are Guru Promotion spend, even without original metrics; ea
   assert.equal(sum.spend.value,75);
   const shell=readFileSync('public/fanvue-app.js','utf8');
   assert.doesNotMatch(shell,/Records and editing/);
-  assert.match(shell,/\(D\.campaign\('guru-rts'\)\?\.paidReposts\|\|\[\]\)\.map\(r=>xRecord\(r,\{campaign:'Guru RTs',parent:'Guru RTs',type:'rt'/); // renamed by the owner (26 Nov)
+  assert.match(shell,/\(D\.campaign\('guru-rts'\)\?\.paidReposts\|\|\[\]\)\.map\(r=>xRecord\(\{\.\.\.r,posted:null,postedAt:'',metricError:'',metricErrorCategory:''\},\{campaign:'Guru RTs',parent:'Guru RTs',type:'rt'/); // renamed by the owner (26 Nov)
 });
 
 test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly once',()=>{
