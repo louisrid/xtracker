@@ -3181,3 +3181,9 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
  #fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]>.fv-metric:last-child .fv-metric-value{width:auto;justify-content:flex-end;flex:none}
  #fvShell #fvPage.fv-campaign-layout>.fv-strip[data-n="5"]>.fv-metric:last-child .fv-metric-label{width:auto}
 }
+
+
+/* Owner (29 Nov): discreet white release version, away from all controls. */
+#fvReleaseVersion{position:absolute;top:12px;right:18px;z-index:71;color:#fff;font-family:Inter,Arial,sans-serif;font-size:11px;font-weight:400;line-height:14px;letter-spacing:0;white-space:nowrap;pointer-events:none}
+#fvShell[data-booting] #fvReleaseVersion{visibility:hidden}
+@media(max-width:767px){#fvReleaseVersion{position:fixed;top:23px;right:68px}}

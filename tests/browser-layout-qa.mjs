@@ -84,6 +84,11 @@ try{
   await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded&&!document.querySelector('#fvShell').hasAttribute('data-booting')&&document.querySelector('#fvTitle')?.textContent==='GTA VI');
   await page.unroute(appScript);
   assert.equal(await page.locator('#fvBoot').isVisible(),false);
+  const version=page.locator('#fvReleaseVersion');
+  assert.equal(await version.count(),1,'one shared version label');
+  assert.match(await version.textContent(),/^v\d+\.\d+$/);
+  assert.ok(await version.evaluate(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.color==='rgb(255, 255, 255)'&&s.fontWeight==='400'&&parseFloat(s.fontSize)<=12&&r.top>=0&&r.right<=innerWidth&&r.left>innerWidth/2;}),'small thin white version in top-right');
+  if(viewport.width<768)assert.ok(await version.evaluate(e=>{const a=e.getBoundingClientRect(),b=document.querySelector('#fvMenu').getBoundingClientRect(),c=document.querySelector('.fv-mobile-top .fv-wordmark').getBoundingClientRect();return a.right<=b.left&&a.left>=c.right;}),'version fits between wordmark and menu');
   assert.equal(await page.locator('#fvShell').evaluate(e=>getComputedStyle(e).animationDuration),'0.38s','smooth initial fade');
   assert.equal(await page.locator('#fvRefresh').isVisible(),true);
   assert.equal(await page.locator('#fvRefresh').evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('#fvShell').evaluate(e=>{const probe=document.createElement('i');probe.style.color=getComputedStyle(e).getPropertyValue('--fv-theme-fill').trim();e.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}),'correct route theme from first visible frame');
