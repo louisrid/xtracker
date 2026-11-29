@@ -757,3 +757,21 @@ test('Guru paid RT quantity is counted in fifth card, Dashboard, charts and Acco
  assert.equal(a.postReport(records,[],last,{guruRtOnly:true}).published,0);
  assert.equal(a.accountRows(records)[0].posts,3);
 });
+
+
+test('view history includes every linked post, rejects ambiguous code-only counters and never replicates a booking total',()=>{
+ const a='2122351628162641990',b='2122666821631508763',c='2123830969291710624';
+ const rows=[{posted:true,postUrl:url(a),postUrls:[url(a),url(b)],postViews:{},views:9999,code:'multi',metricAt:'2026-11-29T12:00:00Z'},
+ {posted:true,postUrl:url(c),postViews:{},views:50,metricAt:'2026-11-29T12:00:00Z',code:'one'}];
+ assert.deepEqual(C.postViewEntries(rows[0]),[[a,null],[b,null]]);
+ assert.deepEqual(C.postViewEntries(rows[1]),[[c,50]]);
+ const h=C.collectViewHistory(rows,[{code:'multi',at:'2026-11-23T12:00:00Z',views:9999},{id:a,at:'2026-11-23T12:00:00Z',views:100},{id:a,at:'2026-11-29T12:00:00Z',views:400}]);
+ assert.equal(h.filter(r=>r.id===a).length,2);
+ assert.deepEqual(h.find(r=>r.id===b),{id:b,at:null,views:null});
+ const m=C.periodViewMetric(h,'2026-11-23','2026-11-29',{born:C.xPublicationTime,details:true});
+ assert.equal(m.value,300);assert.equal(m.posts,3);assert.equal(m.measured,1);assert.equal(m.unmeasured,2);assert.equal(m.missing,3);
+ assert.equal(C.viewsOf([campaign('gta-qrts',rows)]).value,50);
+ const audit=C.campaignViewAudit({ok:true,campaigns:[campaign('gta-qrts',rows,{history:h})]},{through:'2026-11-29'});
+ assert.equal(audit.results.dashboard[1].value,300);
+ assert.equal(audit.results['gta-vi'][1].value,300);
+});
