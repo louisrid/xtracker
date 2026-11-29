@@ -450,7 +450,11 @@ function withReportedSpend(overview){
 }
 export default async function handler(request){
   if(!['GET','HEAD'].includes(request.method))return Response.json({ok:false,error:'METHOD_NOT_ALLOWED'},{status:405});
-  const force=new URL(request.url).searchParams.has('refresh');
+  const params=new URL(request.url).searchParams,force=params.has('refresh');
+  const audit=params.get('view-audit')==='1',requestedThrough=params.get('through');
+  const today=Finance.londonDay(Date.now());
+  const through=requestedThrough&&/^\d{4}-\d{2}-\d{2}$/.test(requestedThrough)&&Finance.londonDay(requestedThrough+'T12:00:00Z')===requestedThrough&&requestedThrough<=today?requestedThrough:today;
+  const respond=(data,init)=>Response.json(audit&&data?.ok?Finance.campaignViewAudit(data,{through}):data,init);
   const store=overviewStore();
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
@@ -458,7 +462,7 @@ export default async function handler(request){
   if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
-    return Response.json({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
+    return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
       headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
     });
   }
@@ -479,12 +483,12 @@ export default async function handler(request){
     // Retain coherent verified groups across independent source failures.
     const dated=await persistReportingDates(store,result,{legacy});
     try{await store.setJSON('latest',{at:new Date().toISOString(),data:dated});}catch{}
-    return Response.json({...dated,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+    return respond({...dated,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
   }catch{
     if(saved?.data?.ok){
       const warning='Overview refresh failed; showing the last verified campaign snapshot.';
       const dated=await persistReportingDates(store,saved.data,{legacy});
-      return Response.json({...withReportedSpend(dated),cached:true,stale:true,errors:[...(saved.data.errors||[]),warning]},{
+      return respond({...withReportedSpend(dated),cached:true,stale:true,errors:[...(saved.data.errors||[]),warning]},{
         headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
       });
     }
