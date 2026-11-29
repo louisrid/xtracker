@@ -28,4 +28,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/production-refresh-persistence.mjs
         env:
-          EXPECTED_RELEASE: v1.11
+          EXPECTED_RELEASE: v1.12
