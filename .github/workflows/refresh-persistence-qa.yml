@@ -22,7 +22,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm test
+      # Existing reporting QA runs the complete suite and compares legacy failures.
+      # The live persistence job must not be skipped because old layout tests fail.
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/production-refresh-persistence.mjs
