@@ -11,6 +11,7 @@ import {summarisePlacements} from '../lib/placement-reporting.mjs';
 import {getStore} from '@netlify/blobs';
 import {campaignLinkClicks,trackingLink} from '../lib/gta-shortio.mjs';
 import {readGtaXMetric,gtaMetricStatus} from '../lib/gta-x-metrics.mjs';
+import {hasSuspiciousZeroViews} from '../lib/metrics.mjs';
 import {seed,seedVerifiedAt} from '../lib/gta-seed.mjs';
 import {summariseQuotedOriginals} from '../lib/quoted-originals.mjs';
 
@@ -295,7 +296,7 @@ export async function refreshGtaMetrics({manual=false,fetcher=fetch,storage=metr
     const batch=await Promise.all(distinct.slice(i,i+6).map(async ({post})=>{
       try{
         const metric=await readGtaXMetric(post,{fetcher}),prior=metrics[post.id];
-        if(['views','likes','reposts','replies'].some(k=>prior?.[k]>0&&metric[k]===0))throw Object.assign(new Error('X provider returned zero for a previously verified metric'),{category:'suspect_regression'});
+        if(hasSuspiciousZeroViews(metric,prior))throw Object.assign(new Error('X provider returned zero for previously verified views'),{category:'suspect_regression'});
         return {id:post.id,metric};
       }catch(e){return {id:post.id,error:String(e.message||e),category:e.category||'api_failure'};}
     }));
@@ -303,7 +304,7 @@ export async function refreshGtaMetrics({manual=false,fetcher=fetch,storage=metr
       if(item.metric){
         // Preserve a verified QRT-to-original relationship if the X provider temporarily omits quote data.
         const oldQuote=metrics[item.id]?.quotedPost;
-        if(oldQuote&&(!item.metric.quotedPost||item.metric.quotedPost.id!==oldQuote.id||['views','likes','reposts','replies'].some(k=>oldQuote[k]>0&&item.metric.quotedPost[k]===0)))item.metric.quotedPost=oldQuote;
+        if(oldQuote&&(!item.metric.quotedPost||item.metric.quotedPost.id!==oldQuote.id||hasSuspiciousZeroViews(item.metric.quotedPost,oldQuote)))item.metric.quotedPost=oldQuote;
         metrics[item.id]=item.metric;updated++;
       }
       else{metrics[item.id]={...(metrics[item.id]||{}),error:item.error,errorCategory:item.category,lastAttemptAt:new Date().toISOString()};errors.push({postId:item.id,error:item.error,category:item.category});}
