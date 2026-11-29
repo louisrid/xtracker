@@ -280,10 +280,10 @@ function ofCampaign(data){
 }
 function boostsCampaign(data,articleRows=[]){
   const grouped=groupArticleRtSpend(articleRows);
-  if(!data?.ok||!Array.isArray(data.tweets))return {...normalCampaign('guru-rts','Guru RTs / X Boosts','boost',[],{source:'UNAVAILABLE',error:'X RT boosts feed unavailable'}),
-    unavailable:true,articleRtGroups:grouped.originals,articleRtUnlinked:grouped.unlinked,articleRtSummary:grouped.summary};
+  const metricsReady=!!data?.ok&&Array.isArray(data.tweets);
+  const tweets=metricsReady?data.tweets:[];
   const groups=new Map(grouped.originals.map(g=>[g.postId,g]));
-  const promoted=data.tweets.map(t=>{
+  const promoted=tweets.map(t=>{
     const postUrl='https://x.com/'+t.handle+'/status/'+t.id,rt=groups.get(String(t.id));
     const useRt=rt&&num(rt.views)!==null&&(num(t.views)===null||(Date.parse(rt.metricAt||'')||0)>(Date.parse(t.at||'')||0));
     const best=useRt?rt:t;
@@ -301,11 +301,11 @@ function boostsCampaign(data,articleRows=[]){
       linkedRtPaidSpend:g.paidSpendKnown,linkedRtPaidCount:g.paidCount,source:'PAID_RT_ORIGINAL'};
   });
   const rows=[...promoted,...extra];
-  // Guru Promotion spend is the paid RTs of its accounts' posts (from the Article RTs tab).
+  // Guru Promotion spend is the whole X Accounts 11 sheet, including unlinked paid RTs.
   // X platform boost spend is a different cost type and stays separate.
   const base=normalCampaign('guru-rts','Guru RTs / X Boosts','boost',rows,{source:'X_RTS',at:rows.map(t=>t.metricAt).filter(Boolean).sort().at(-1)||null});
   const rtMoney=moneyRows(articleRows),rtOpen=committedRows(articleRows);
-  return {...base,boostSpendKnown:base.paidSpendKnown,paidSpendKnown:rtMoney.known,unknownPaidCosts:rtMoney.unknown,paidCount:rtMoney.paidCount,
+  return {...base,...(!metricsReady?{dataWarning:'Original X metrics unavailable; sheet spend retained.'}:{}),boostSpendKnown:base.paidSpendKnown,paidSpendKnown:rtMoney.known,unknownPaidCosts:rtMoney.unknown,paidCount:rtMoney.paidCount,
     committedUnpaidKnown:rtOpen.known,committedUnpaidCount:rtOpen.count,paidReposts:articleRows,
     articleRtGroups:grouped.originals,articleRtUnlinked:grouped.unlinked,articleRtSummary:grouped.summary,
     classificationNote:'X boosted original-post spend and sheet-paid RT placements are separate cost types; never combine them.'};
@@ -376,11 +376,9 @@ export function assembleCampaignOverview(sources){
   const gta=src.gta?.data,of=src.of?.data,boosts=src.boosts?.data,dashboard=src.dashboard?.data,article=src.articleRts?.data;
   const allArticleRts=enrichArticleRtMetrics(article?.rows||[],{gta,of,boosts,dashboard,
     articleOriginals:src.articleOriginals?.data});
-  // A paid RT of a Guru Promotion account's post is Guru Promotion spend; every other paid RT
-  // (including RTs with no original-post link) stays with X Articles. Each RT is counted once.
-  const guruHandles=new Set((boosts?.ok&&Array.isArray(boosts.tweets)?boosts.tweets:[]).map(t=>String(t.handle||'').toLowerCase()).filter(Boolean));
-  const isGuruRt=p=>guruHandles.has(handleOf(p.sourcePostUrl||p.postUrl).toLowerCase());
-  const guruRts=allArticleRts.filter(isGuruRt),linkedArticleRts=allArticleRts.filter(p=>!isGuruRt(p));
+  // Owner confirmed 29 Nov: all of X Accounts 11 is Guru RTs, including
+  // paid entries without original-post links. Never duplicate the spend.
+  const guruRts=allArticleRts,linkedArticleRts=[];
   const rtGroups=groupArticleRtSpend(linkedArticleRts);
   const originalsHistory=[...(src.articleOriginals?.data?.history||[]),
     ...(gta?.history||[]),...(gta?.originals?.history||[]),...(gta?.mandy?.history||[]),
@@ -457,7 +455,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return Response.json({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -467,7 +465,7 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:2};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&Object.values(parts).some(part=>part.error)){

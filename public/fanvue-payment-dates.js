@@ -76,7 +76,7 @@ const ownerWeeks=[
  {gid:697482283,tabs:['X Accounts 16 (GTA VI QRTs)'],week:'2026-11-23'},
  {gid:1636113127,tabs:['X Accounts 15 (GTA VI QRTs)'],week:'2026-11-23'},
  {gid:1074485134,tabs:['X Accounts 14 (GTA VI V2)'],week:'2026-11-16'},
- {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-16'},
+ {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-23'},
  {gid:510249882,tabs:['X Accounts 13 (OF Terms)'],week:'2026-11-16'}
 ];
 function ownerReportingWeek(row){

@@ -99,8 +99,9 @@ test('Unified lifetime report preserves separate campaign totals without invente
   assert.equal(gta.earningCreators,null);
   assert.equal(gta.signups,null);
   assert.equal(gta.kyc,null);
-  assert.equal(rts.paidSpendKnown,15);
-  assert.equal(rts.published,1);
+  assert.equal(rts.paidSpendKnown,null);
+  assert.equal(result.campaigns.find(c=>c.id==='guru-rts').paidSpendKnown,15);
+  assert.equal(rts.published,0);
   assert.equal(rts.coverage.withXMetrics,0);
   assert.equal(rts.views,null);
   assert.match(rts.trackingWarning,/no original X post URL/);
@@ -153,10 +154,10 @@ test('Article RT views reuse only an exact verified original X post and never du
   const rts=assembled.campaigns.find(c=>c.id==='article-rts'),guru=assembled.campaigns.find(c=>c.id==='guru-rts');
   // Owner direction (25 Nov): RTs of a promoted Guru account's post are Guru Promotion spend.
   // The two RTs of the same original are counted once each; its views are counted once.
-  assert.equal(guru.paidSpendKnown,80);
-  assert.equal(guru.paidCount,2);
+  assert.equal(guru.paidSpendKnown,100);
+  assert.equal(guru.paidCount,3);
   assert.equal(guru.views,15000);
-  assert.equal(rts.paidSpendKnown,20);
+  assert.equal(rts.paidSpendKnown,null);
   assert.equal(rts.paidSpendKnown+guru.paidSpendKnown,100);
   assert.equal(rts.views,null);
 });

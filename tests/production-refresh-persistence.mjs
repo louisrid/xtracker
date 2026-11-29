@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('20261128-fresh-exposure-v69')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.4</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -22,8 +22,8 @@ async function checkReporting(label){
   const C=window.FanvueCore,P=window.FanvuePaymentDates,A=window.FanvueApp.reporting;
   const ov=P.applyPaymentDates(window.XTrackerCampaignReporting.getData()),cs=ov.campaigns;
   const ranges=[{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-23',to:'2026-11-29'}];
-  const tabWeek=new Map([[1700251126,1],[697482283,1],[1636113127,1],[1074485134,0],[1589347864,0],[510249882,0]]);
-  const names=new Map([['X Accounts 17 (Mandy QRTs)',1],['X Accounts 16 (GTA VI QRTs)',1],['X Accounts 15 (GTA VI QRTs)',1],['X Accounts 14 (GTA VI V2)',0],['IG Accounts 3 (GTA VI)',0],['X Accounts 13 (OF Terms)',0]]);
+  const tabWeek=new Map([[1700251126,1],[697482283,1],[1636113127,1],[1074485134,0],[1589347864,1],[510249882,0]]);
+  const names=new Map([['X Accounts 17 (Mandy QRTs)',1],['X Accounts 16 (GTA VI QRTs)',1],['X Accounts 15 (GTA VI QRTs)',1],['X Accounts 14 (GTA VI V2)',0],['IG Accounts 3 (GTA VI)',1],['X Accounts 13 (OF Terms)',0]]);
   const rows=(ids)=>cs.filter(c=>ids.includes(c.id)).flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]);
   const gta=rows(['gta-qrts','gta-originals','gta-mandy','gta-instagram']),mandy=rows(['gta-mandy']),of=rows(['of-terms']),guru=rows(['guru-rts']),article=rows(['x-articles','article-rts']);
   const sum=(rs,gta=false)=>rs.reduce((n,r)=>n+(Number.isFinite(Number(r.cost))&&(gta||r.paid===true&&r.planned!==true)?Number(r.cost):0),0);
@@ -31,7 +31,7 @@ async function checkReporting(label){
   const expectedGta=ranges.map((_,i)=>sum(gta.filter(r=>week(r)===i),true));
   const expectedMandy=ranges.map((_,i)=>sum(mandy.filter(r=>week(r)===i),true));
   const expectedOf=ranges.map((_,i)=>sum(of.filter(r=>week(r)===i)));
-  const expectedGuru=[0,sum(guru.filter(r=>r.paid===true&&(!P.paymentDay(r.paidAt)||P.paymentDay(r.paidAt)<='2026-11-29')))];
+  const expectedGuru=[0,sum([...guru,...article.filter(r=>r.sourceTab==='X Accounts 11 (Article RTs)')].filter(r=>r.paid===true&&(!P.paymentDay(r.paidAt)||P.paymentDay(r.paidAt)<='2026-11-29')))];
   const totals=(rs,gta=false)=>ranges.map(p=>C.financeSpend(rs.map(r=>C.financeEntry(r,gta)),p).value);
   return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,
    expected:{gta:expectedGta,mandy:expectedMandy,of:expectedOf,guru:expectedGuru,articles:[0,0]},
@@ -41,8 +41,8 @@ async function checkReporting(label){
    missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
- console.log('LIVE v1.3 finance '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[3-9]|^v[2-9]/);
+ console.log('LIVE v1.4 finance '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[4-9]|^v[2-9]/);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
