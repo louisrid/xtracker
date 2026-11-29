@@ -21,6 +21,13 @@ export function parseXResponse(data,expectedId,at=new Date().toISOString()){
   return {postId:expectedId,views,likes,comments,shares,at,...(title&&title.length<=300?{articleTitle:title}:{}),
     engagementRate:views>0&&comments!==null&&shares!==null?Math.round(10000*(likes+comments+shares)/views)/100:null};
 }
+// Likes, RTs and replies can be removed. A matching post with valid
+// positive views must not be frozen just because an interaction becomes zero.
+// Continue rejecting suspicious zero-view resets when a prior reading proves
+// the post already had exposure. All callers still validate ID and counters.
+export function hasSuspiciousZeroViews(next,...previous){
+  return next?.views===0&&previous.some(p=>p&&['views','likes','comments','shares','reposts','replies','xViews','xLikes','xComments','xShares'].some(k=>Number(p[k])>0));
+}
 export async function refreshMetrics(placements,{fetcher=fetch,storage=bucket()}={}){
   const previous=await storage.get('latest',{type:'json'})||{metrics:{}};
   const metrics={...previous.metrics},errors=[],now=new Date().toISOString();let updated=0;
@@ -33,8 +40,8 @@ export async function refreshMetrics(placements,{fetcher=fetch,storage=bucket()}
       if(!response.ok)throw new Error('X provider HTTP '+response.status);
       const m=parseXResponse(await response.json(),identity.id);
       const prior=metrics[p.code];
-      if(['views','likes','comments','shares'].some((k,i)=>m[k]===0&&((prior?.postId===identity.id&&prior[k]>0)||p[['xViews','xLikes','xComments','xShares'][i]]>0)))
-        throw new Error('X provider returned zero for a previously verified metric');
+      if(hasSuspiciousZeroViews(m,prior?.postId===identity.id?prior:null,p))
+        throw new Error('X provider returned zero for previously verified views');
       metrics[p.code]={...m,code:p.code,sourceTab:p.sourceTab,sourceRow:p.sourceRow,publisher:p.publisher,lastAttemptAt:now,error:''};updated++;
     }catch(e){
       errors.push({code:p.code,error:String(e.message||e)});
@@ -61,12 +68,12 @@ export function applyMetrics(placements,state,now=Date.now()){
     const sheetVerified=sourceAt>0&&Number.isFinite(p.xViews)&&Number.isFinite(p.xLikes);
     const blobVerified=savedAt>0&&Number.isFinite(m.views)&&Number.isFinite(m.likes);
     // A failed lookup cannot turn a verified nonzero reading into zero or null.
-    const suspiciousZero=blobVerified&&['views','likes','comments','shares'].some((k,i)=>m[k]>0&&p[['xViews','xLikes','xComments','xShares'][i]]===0);
+    const suspiciousZero=blobVerified&&hasSuspiciousZeroViews({views:p.xViews},m);
     const useBlob=blobVerified&&(!sheetVerified||savedAt>=sourceAt||suspiciousZero);
-    const keepVerified=(latest,verified)=>latest===0&&verified>0?verified:latest;
-    const current=useBlob?{...p,xViews:keepVerified(m.views,p.xViews),xLikes:keepVerified(m.likes,p.xLikes),
-      xComments:Number.isFinite(m.comments)?keepVerified(m.comments,p.xComments):p.xComments,
-      xShares:Number.isFinite(m.shares)?keepVerified(m.shares,p.xShares):p.xShares,
+    const keepVerifiedViews=(latest,verified)=>latest===0&&verified>0?verified:latest;
+    const current=useBlob?{...p,xViews:keepVerifiedViews(m.views,p.xViews),xLikes:m.likes,
+      xComments:Number.isFinite(m.comments)?m.comments:p.xComments,
+      xShares:Number.isFinite(m.shares)?m.shares:p.xShares,
       xUpdated:m.at,engagementRate:m.engagementRate,metricSource:'FxTwitter'}:{...p};
     const lastVerifiedAt=current.xUpdated||'';
     const failed=Boolean(m.error);
