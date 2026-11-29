@@ -687,3 +687,31 @@ test('corrected week includes IG3 and every Guru sheet RT, with Mandy counted on
  const a=app(data);assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,7435);assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,3380);
  assert.equal(C.campaignSummary(data,'gta-vi').spend.value,7860);
 });
+
+
+test('assigned source-tab weeks move actual published posts as well as spend, without changing their publication days or counting unpaid plans or RT purchases',()=>{
+ const makeId=(day,n)=>String((BigInt(Date.parse(day+'T12:00:00Z')-1288834974657)<<22n)+BigInt(n));
+ const make=(n,day,sourceTab,campaignId,posted=true,paid=true)=>({code:'p-'+n,campaign:campaignId,sourceTab,sourceRow:n+8,publisher:'Publisher '+n,cost:50,paid,posted,postUrl:url(makeId(day,n))});
+ const q15=Array.from({length:24},(_,n)=>make(n,'2026-11-20','X Accounts 15 (GTA VI QRTs)','GTAQ'));
+ const mandy=Array.from({length:27},(_,n)=>make(n+24,'2026-11-27','X Accounts 17 (Mandy QRTs)','GTAM'));
+ const q14=Array.from({length:17},(_,n)=>make(n+51,'2026-11-14','X Accounts 14 (GTA VI V2)','GTA2'));
+ const of=Array.from({length:7},(_,n)=>make(n+68,'2026-11-10','X Accounts 13 (OF Terms)','OF'));
+ const planned=make(80,'2026-11-25','X Accounts 16 (GTA VI QRTs)','GTAQ2',false,false);
+ const ov={campaigns:[campaign('gta-qrts',[...q15,planned]),campaign('gta-mandy',mandy),campaign('gta-originals',q14),campaign('gta-instagram',[]),campaign('of-terms',of),campaign('x-articles',[]),campaign('article-rts',[]),campaign('guru-rts',[],{paidReposts:[{id:'rt',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:8,paid:true,posted:true,cost:50,sourcePostUrl:url(makeId('2026-11-02',99))}]})]};
+ const a=app(ov);
+ const week={from:'2026-11-23',to:'2026-11-29'},last={from:'2026-11-16',to:'2026-11-22'};
+ assert.equal(a.periodTotals(week.from,week.to).posts.value,51);
+ assert.equal(a.periodTotals(last.from,last.to).posts.value,24);
+ const records=[...q15,...mandy,...q14,planned].map(raw=>({raw,platform:'X',type:'QRT',account:raw.publisher}));
+ const now=a.postReport(records,[],week),old=a.postReport(records,[],last);
+ assert.equal(now.published,51);assert.equal(old.published,17);
+ assert.equal(now.series.reduce((n,p)=>n+p.value,0),51);
+ assert.equal(old.series.reduce((n,p)=>n+p.value,0),17);
+ assert.equal(now.series.find(p=>p.week==='assigned').value,24);
+ assert.equal(now.rows.find(r=>r.id===makeId('2026-11-20',0)).published,'2026-11-20');
+ assert.equal(now.rows.find(r=>r.id===makeId('2026-11-20',0)).reportingWeek,'2026-11-23');
+ assert.equal(a.postReport(records,[],{from:'2006-03-21',to:'2026-11-29'},{allTime:true}).published,68);
+ const missed={...q15[0],code:'missing-post-link',sourceRow:99,postUrl:''};
+ const m=a.postReport([{raw:missed,platform:'X',type:'QRT',account:'Verified sheet row'}],[],week);
+ assert.equal(m.published,1);assert.equal(m.rows[0].published,'');assert.equal(m.rows[0].url,'');
+});

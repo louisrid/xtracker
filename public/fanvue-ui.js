@@ -170,7 +170,11 @@
   // All daily charts use the same UK calendar week: Monday to Sunday.
   function weekSlots(series,now=Date.now(),weekFrom){
     const today=C.londonDay(now),start=weekFrom||C.weekStart(today),by=new Map((series||[]).map(p=>[p.week,p]));
-    return Array.from({length:7},(_,i)=>{const date=C.addDays(start,i),p=by.get(date);return date<=today&&p?{...p,label:C.dayShort(date)}:{week:date,label:C.dayShort(date),range:C.dayLong(date),value:null,state:date>today?'Future date':'No verified data'};});
+    const slots=Array.from({length:7},(_,i)=>{const date=C.addDays(start,i),p=by.get(date);return date<=today&&p?{...p,label:C.dayShort(date)}:{week:date,label:C.dayShort(date),range:C.dayLong(date),value:null,state:date>today?'Future date':'No verified data'};});
+    // Post reports can carry a separate bucket for confirmed campaign-week
+    // publications whose actual day is outside the week or unavailable.
+    const assigned=by.get('assigned');if(assigned&&C.num(assigned.value)>0)slots.push(assigned);
+    return slots;
   }
   function chartPanel(opts,state){
     const measures=(opts.measures||[]).filter(m=>(opts.allowEmptyWeek&&m.period==='Day')||(m.series&&new Set(m.series.filter(p=>C.num(p.value)!==null).map(p=>p.week)).size>=1)||(m.categories&&m.categories.length));

@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.4</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.5</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -33,7 +33,27 @@ async function checkReporting(label){
   const expectedOf=ranges.map((_,i)=>sum(of.filter(r=>week(r)===i)));
   const expectedGuru=[0,sum([...guru,...article.filter(r=>r.sourceTab==='X Accounts 11 (Article RTs)')].filter(r=>r.paid===true&&(!P.paymentDay(r.paidAt)||P.paymentDay(r.paidAt)<='2026-11-29')))];
   const totals=(rs,gta=false)=>ranges.map(p=>C.financeSpend(rs.map(r=>C.financeEntry(r,gta)),p).value);
-  return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,
+  // Independent expected counts: a sheet-posted placement counts in its
+  // assigned campaign week, otherwise use the original publication date.
+  const postCount=(rs,p,allowGta=false,original=false)=>{
+   const ids=new Set();
+   for(const r of rs){
+    if(r.posted!==true||(!original&&r.paid!==true&&!(allowGta&&Number(r.cost)>0))||r.platform==='instagram')continue;
+    const links=r.postUrls?.length?r.postUrls:[r.postUrl],postIds=[...new Set([...links.map(u=>C.postId(u)),...Object.keys(r.postViews||{})].filter(Boolean))];
+    const fixed=original?undefined:week(r),assigned=fixed===undefined?'':ranges[fixed].from;
+    if(!postIds.length&&assigned&&r.sourceRow&&r.sourceTab){if(assigned>=p.from&&assigned<=p.to)ids.add('sheet:'+r.sourceTab+':'+r.sourceRow);continue;}
+    for(const id of postIds){
+      let day=assigned;try{if(!day)day=C.londonDay(Number((BigInt(id)>>22n)+1288834974657n));}catch{}
+      if(day>=p.from&&day<=p.to)ids.add(id);
+    }
+   }
+   return ids;
+  };
+  const ownArticles=rows(['x-articles']),guruOriginals=cs.find(c=>c.id==='guru-rts')?.rows||[];
+  const expectedPosts={gta:ranges.map(p=>postCount(gta,p,true).size),mandy:ranges.map(p=>postCount(mandy,p,true).size),of:ranges.map(p=>postCount(of,p).size),articles:ranges.map(p=>postCount(ownArticles,p).size),guru:ranges.map(p=>postCount(guruOriginals,p,false,true).size),
+   dashboard:ranges.map(p=>new Set([...postCount(gta,p,true),...postCount(of,p),...postCount(ownArticles,p)]).size)};
+  return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,expectedPosts,
+   dashboardPosts:ranges.map(p=>A.periodTotals(p.from,p.to).posts.value),
    expected:{gta:expectedGta,mandy:expectedMandy,of:expectedOf,guru:expectedGuru,articles:[0,0]},
    actual:{gta:totals(gta,true),mandy:totals(mandy,true),of:totals(of),guru:totals(guru),articles:totals(article)},
    dashboard:ranges.map(p=>A.periodTotals(p.from,p.to).spend.value),
@@ -41,12 +61,13 @@ async function checkReporting(label){
    missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
- console.log('LIVE v1.4 finance '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[4-9]|^v[2-9]/);
+ console.log('LIVE v1.5 finance and posts '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[5-9]|^v[2-9]/);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
  assert.deepEqual(info.dashboard,info.actual.gta.map((n,i)=>n+info.actual.of[i]+info.actual.guru[i]+info.actual.articles[i]),label+' dashboard does not double-count Mandy');
+ assert.deepEqual(info.dashboardPosts,info.expectedPosts.dashboard,label+' Dashboard post count reconciles with source-tab publication records');
  const dates=await page.evaluate(()=>{const C=window.FanvueCore,day=C.londonDay(Date.now());return C.weekStart(day)});
  if(dates==='2026-11-23'){
   for(const [route,key] of [['gta-vi','gta'],['viral-qrts','mandy'],['of-terms','of'],['x-articles','articles'],['guru-promotion','guru']]){
@@ -57,6 +78,7 @@ async function checkReporting(label){
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-num')?.textContent])));
     assert.equal(Number(cards.Spend?.replace(/[$,]/g,'')),info.expected[key][i],label+' '+route+' '+period+' display spend');
     assert.ok('Views' in cards&&!('Views Gained' in cards),label+' standard Views label');
+    assert.equal(Number(cards['New Posts']?.replace(/,/g,'')),info.expectedPosts[key][i],label+' '+route+' '+period+' New Posts matches source records');
     if(key==='guru'){assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','New Posts']);assert.match(cards['Engagement Rate'],/^\d+(?:,\d{3})*\.\d{2}%$/);}
    }
   }

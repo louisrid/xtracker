@@ -638,23 +638,35 @@
   // dated readings used by the headline view metric. Never infer RT impressions.
   function postReport(records,history,period,{includeGuru=false,allTime=false,paidOnly=true,originalOnly=false}={}){
     const by=new Map(),readings=new Map(),today=C.londonDay(Date.now());
-    const add=(id,url,account,original=false,paid=false)=>{
-      id=String(id||'');const at=postBorn(id),published=at?C.londonDay(at):'';
-      if(!published||published>today||published>period.to)return;
+    // A confirmed campaign week controls reporting of published placements,
+    // not their real publication timestamps or the timing of view readings.
+    const add=(id,url,account,original=false,paid=false,reportingWeek='',publishedOverride='')=>{
+      id=String(id||'');const at=postBorn(id),published=publishedOverride||(at?C.londonDay(at):'');
+      const reportDay=reportingWeek||published;
+      if(!reportDay||published>today||reportDay>today||(reportDay>period.to&&(!published||published>period.to)))return;
       const previous=by.get(id);
-      if(!previous||previous.original&&!original)by.set(id,{id,url:C.safeUrl(url)?url:'https://x.com/i/status/'+id,account:account||'Original post',original,published,paid:paid||previous?.paid||false});
-      else if(paid)previous.paid=true;
+      if(!previous||previous.original&&!original)by.set(id,{id,url:C.safeUrl(url)?url:/^\d{15,20}$/.test(id)?'https://x.com/i/status/'+id:'',account:account||'Original post',original,published,reportingWeek,paid:paid||previous?.paid||false});
+      else if(paid){previous.paid=true;if(reportingWeek&&!previous.reportingWeek)previous.reportingWeek=reportingWeek;}
     };
     const addRecord=(r,account,original=false)=>{
       if(r.posted!==true)return;
+      const reportingWeek=original?'':window.FanvuePaymentDates?.ownerReportingWeek(r)||'';
+      const eligible=!original&&(r.paid===true&&r.planned!==true||C.isGtaRow(r)&&!!C.financeEntry(r,true));
       const urls=original?[r.sourcePostUrl||r.postUrl]:(r.postUrls?.length?r.postUrls:[r.postUrl]);
+      let identified=false;
       for(const url of urls){
-        const id=C.postId(url);if(!id)continue;
+        const id=C.postId(url);if(!id)continue;identified=true;
         let name=account;
         if(original){try{name=new URL(url).pathname.split('/')[1]||'Original post';}catch{name='Original post';}}
-        add(id,url,name,original,!original&&r.paid===true&&r.planned!==true);
+        add(id,url,name,original,eligible,reportingWeek);
       }
-      if(!original)for(const id of Object.keys(r.postViews||{}))add(id,'https://x.com/i/status/'+id,account,false,r.paid===true&&r.planned!==true);
+      if(!original)for(const id of Object.keys(r.postViews||{})){identified=true;add(id,'https://x.com/i/status/'+id,account,false,eligible,reportingWeek);}
+      // A posted checkbox in a specifically assigned source tab is publication
+      // evidence even when its exact day/link is missing. Never count a plan.
+      if(!identified&&reportingWeek&&eligible&&r.sourceTab&&r.sourceRow){
+        const actual=C.londonDay(r.postedAt)||'';
+        add('sheet:'+r.sourceTab+':'+r.sourceRow,'',account,false,true,reportingWeek,actual);
+      }
     };
     for(const x of records||[]){if(x.platform!=='X')continue;if(x.type==='RT'){if(x.raw.paid===true)addRecord(x.raw,x.account,true);}else addRecord(x.raw,x.account);}
     if(includeGuru)for(const r of D.campaign('guru-rts')?.rows||[])addRecord(r,r.publisher||r.handle,true);
@@ -670,34 +682,41 @@
       return {...r,gain,ending};
     });
     const counted=rows.filter(r=>originalOnly?r.original:!r.original&&(!paidOnly||r.paid));
-    const published=counted.filter(r=>r.published>=period.from&&r.published<=period.to).length;
+    const inPeriod=r=>{const day=allTime?r.published||r.reportingWeek:r.reportingWeek||r.published;return !!day&&day>=period.from&&day<=period.to;};
+    const countedInPeriod=counted.filter(inPeriod);
+    const published=countedInPeriod.length;
     const measured=rows.filter(r=>C.hasValue(r.gain)),total=measured.reduce((n,r)=>n+r.gain.value,0);
     const series=[];
     // If there is no verified post identity, keep the graph unavailable, not zero.
     if(!allTime&&(by.size||(records||[]).some(x=>x.platform==='X'&&x.raw.posted===false)))for(let day=period.from;day<=period.to;day=C.addDays(day,1)){
-      const n=counted.filter(r=>r.published===day).length;
-      series.push({week:day,label:C.dayShort(day),range:C.dayLong(day),value:n,incomplete:day===today,extra:originalOnly?'Original promoted X posts published on this day.':'Distinct paid X campaign posts published on this day. RT bookings do not count as new posts.'});
+      const n=countedInPeriod.filter(r=>r.published===day).length;
+      series.push({week:day,label:C.dayShort(day),range:C.dayLong(day),value:n,incomplete:day===today,extra:originalOnly?'Original promoted X posts published on this day.':'Distinct campaign posts published on this day and counted in this reporting period.'});
     }
+    // An assigned-week post with a different or unknown actual date belongs in
+    // the headline, but must not be plotted on an invented publication day.
+    const assigned=allTime?0:countedInPeriod.filter(r=>!r.published||r.published<period.from||r.published>period.to).length;
+    if(assigned)series.push({week:'assigned',label:'Other dates',range:'Other publication dates in assigned campaign week',value:assigned,extra:'Published placements assigned to this campaign week whose real publication date is outside this period or not recorded.'});
     return {rows,published,measured:measured.length,total,series,originalOnly};
   }
   const lifetimeRange=()=>({from:'2006-03-21',to:C.londonDay(Date.now())});
   function headlinePosts(records,period,{history,includeGuru=false}={}){
     const report=postReport(records,history||xHistory(records,{includeGuru}),period||lifetimeRange(),{includeGuru,allTime:!period});
     const unknown=records.some(x=>x.platform==='X'&&x.type!=='RT'&&actualPaid(x)&&x.raw.posted===true&&!postIdsOfRecord(x).length&&!Object.keys(x.raw.postViews||{}).length);
-    const reason='Distinct paid X campaign posts published '+(period?'in the selected week':'across all time')+'. RT bookings do not count as new posts.';
+    const reason='Distinct published campaign posts '+(period?'in the selected reporting week; confirmed source-tab assignments take precedence over original publication dates':'across all time')+'. Unpublished plans and RT bookings do not count as new posts.';
     return unknown?M.partial(report.published,reason+' Some published rows have no verified post identity.'):M.value(report.published,{reason});
   }
   function postsPanel(page,id,report,period,{allTime=false}={}){
     const ts=tableState(page,id+'-posts');if(!ts.sort)ts.sort={key:'gained',dir:-1};
     const label=allTime?'All Time':period.from===C.weekStart(C.londonDay(Date.now()))?'This Week':'Last Week';
-    const note='<p class="fv-filter-note">'+C.full(report.published)+ (report.originalOnly?(allTime?' original posts':' new original posts'):(allTime?' paid posts':' new paid posts'))+' · '+C.full(report.measured)+' of '+C.full(report.rows.length)+' posts with '+(allTime?'view readings':'measured gains')+' · '+(report.measured?C.full(report.total)+(allTime?' recorded views':' views gained'):'No verified readings')+'. Includes older posts; RTs use original post views.</p>';
+    const note='<p class="fv-filter-note">'+C.full(report.published)+ (report.originalOnly?(allTime?' original posts':' new original posts'):(allTime?' campaign posts':' new campaign posts'))+' · '+C.full(report.measured)+' of '+C.full(report.rows.length)+' posts with '+(allTime?'view readings':'measured gains')+' · '+(report.measured?C.full(report.total)+(allTime?' recorded views':' views gained'):'No verified readings')+'. Includes older posts; RTs use original post views.</p>';
     return note+U.tablePanel({id:id+'-posts',title:'Post Breakdown · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account+' '+r.published,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No verified X posts in this period.',
       columns:[
         {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
-        {key:'published',label:'Published',type:'text',html:r=>esc(C.dayShort(r.published)+' '+r.published.slice(0,4)),sort:r=>r.published},
+        {key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):'—',sort:r=>r.published},
+        ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):'—',sort:r=>r.reportingWeek||r.published}]:[]),
         {key:'gained',label:'Views',get:r=>r.gain},
         ...(!allTime?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
-        {key:'post',label:'Post',type:'link',html:r=>U.extLink(r.url,'Open original post',{iconOnly:true})}
+        {key:'post',label:'Post',type:'link',html:r=>r.url?U.extLink(r.url,'Open original post',{iconOnly:true}):dash('No verified post link.')}
       ]},ts);
   }
   function viewsChart(id,page,history,{idOf=r=>r.id,at=r=>r.at,value=r=>r.views,extra=[],noun='Views',records=[],includeGuru=false}={}){
