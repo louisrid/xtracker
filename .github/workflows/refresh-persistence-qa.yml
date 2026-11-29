@@ -1,0 +1,30 @@
+name: Refresh persistence QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/production-refresh-persistence.mjs'
+      - '.github/workflows/refresh-persistence-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: production-refresh-persistence
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.event.pull_request.head.ref == 'qa/refresh-persistence-v1-10' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/production-refresh-persistence.mjs
+        env:
+          EXPECTED_RELEASE: v1.10
