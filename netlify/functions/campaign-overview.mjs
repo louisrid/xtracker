@@ -4,6 +4,7 @@
 import ExcelJS from 'exceljs';
 import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
+import {hasSuspiciousZeroViews} from '../lib/metrics.mjs';
 import '../../public/fanvue-core.js';
 const Finance=globalThis.FanvueCore;
 const SHEET='1D8rI3BuuFHIemYZY92QFiHDMkj876F8oiwpDR6sMiTE';
@@ -140,8 +141,8 @@ export async function readArticleOriginalMetrics(rows=[],{
           {headers:{accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(10_000)});
         if(!response.ok)throw Error('X provider HTTP '+response.status);
         const value=parseOriginalXSnapshot(await response.json(),target.id,nowISO);
-        if(prior&&['views','likes','comments','shares'].some(k=>value[k]===0&&Number(prior[k])>0))
-          throw Error('X provider returned an invalid zero reset');
+        if(hasSuspiciousZeroViews(value,prior))
+          throw Error('X provider returned an invalid zero-view reset');
         metrics[target.id]={...value,postUrl:target.postUrl,source:'FXTWITTER',lastAttemptAt:nowISO};remember(metrics[target.id]);
       }catch(error){
         errors.push(target.id);
