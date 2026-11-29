@@ -209,7 +209,7 @@
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:name(r)}),sort:name},
       {key:'type',label:'Type',type:'text',html:()=> 'RT',sort:()=> 'RT'},
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
-      {key:'views',label:'Post Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
+      {key:'views',label:'Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
       {key:'spend',label:'Spend',format:'moneyShort',get:spend},
       {key:'cost',label:'Cost/RT',format:'money',get:r=>C.reportedCostPerRt(spend(r),M.value(rtCount(r)))},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
@@ -257,7 +257,8 @@
     const postMetric={...metric(weekly?'New Posts':'Posts','doc',posts),chartId};
     // CPC must use exactly the spend and clicks shown in this same strip.
     const performanceCpc=C.reportedCpc(spend,k.clicks);
-    const items=[metric('Clicks','cursor',k.clicks),metric(weekly?'Views Gained':'Views','eye',k.views,'compact'),metric('Spend','wallet',spend,'moneyShort'),metric('CPC','cursor',performanceCpc,'money'),postMetric];
+    const guru=page==='guru-promotion';
+    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
   }
   const trafficLoading=(page,st,chartId)=>{const m=feedDown()?M.na(FEED_DOWN):M.loading();return kpiStrip({clicks:m,views:m,spend:m,posts:m},{page,period:selectedPeriod(page,st),chartId});};
@@ -351,7 +352,7 @@
     const records=[...xaRecords(),...gtaRecords(),...ofRecords(),...guruRecords()],viewHistory=xHistory(records,{includeGuru:true});
     const viewDays=C.dailySeries(viewHistory,{born:postBorn,days:21}).gained;
     const p=period||periodRange('this-week'),report=postReport(records,viewHistory,p,{includeGuru:true}),state=chartState('home','home-chart');
-    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,headerNote:chartNote,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:period?.from,unit:'Views Gained',format:'compact',tipFormat:'count'},{key:'posts',label:'Posts',title:'Daily Posts',series:report.series,period:'Day',weekFrom:p.from,unit:'Posts Published'}]},state);
+    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,headerNote:chartNote,measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:period?.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Posts',title:'Daily Posts',series:report.series,period:'Day',weekFrom:p.from,unit:'Posts Published'}]},state);
     return chart+(state.measure==='posts'?postsPanel('home','home-chart',period?report:postReport(records,viewHistory,lifetimeRange(),{includeGuru:true,allTime:true}),period?p:lifetimeRange(),{allTime:!period}):'');
   }
   function clickBreakdown(from,to){
@@ -694,7 +695,7 @@
       columns:[
         {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
         {key:'published',label:'Published',type:'text',html:r=>esc(C.dayShort(r.published)+' '+r.published.slice(0,4)),sort:r=>r.published},
-        {key:'gained',label:allTime?'Views':'Views Gained',get:r=>r.gain},
+        {key:'gained',label:'Views',get:r=>r.gain},
         ...(!allTime?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
         {key:'post',label:'Post',type:'link',html:r=>U.extLink(r.url,'Open original post',{iconOnly:true})}
       ]},ts);
@@ -705,7 +706,7 @@
     const originalOnly=page==='guru-promotion'||(records.length>0&&records.every(x=>x.type==='RT'));const report=postReport(records,history,period,{includeGuru,originalOnly}),state=chartState(page,id);
     const chart=U.chartPanel({id,allowEmptyWeek:true,measures:[
       ...extra,
-      {key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun==='Views'?'Views Gained':noun+' Gained'},
+      {key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun},
       {key:'posts',label:'Posts',title:'Daily Posts',series:report.series,period:'Day',weekFrom,unit:'Posts Published'}
     ].filter(Boolean)},state);
     const allTime=selectedPeriod(page)==='all-time';
@@ -765,7 +766,7 @@
     const listState=tableState('x-articles',id);if(!listState.sort)listState.sort={key:tab==='rts'?'views':'clicks',dir:-1};
     const k=scopedKpis('x-articles',st,!s?null:tab==='overview'?{spend:s.spend,views:s.views,clicks:s.clicks,cpc:s.cpc}:xKpis(shown),tab==='overview'?records:shown);
     const rtK=s&&tab==='rts'?scopedRtKpis('x-articles',st,shown,xHistory(shown),C.viewsOf([{id:'article-rts',rows:shown.map(x=>x.raw)}]),new Set(shown.filter(actualPaid).map(x=>C.postId(x.raw.sourcePostUrl||x.raw.postUrl)).filter(Boolean)).size):null;
-    const strip=tab==='rts'?rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Post Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Articles','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Post Views','eye'],['Spend','wallet'],['Articles','doc']]):!k?trafficLoading('x-articles',st,'xa-chart'):kpiStrip(k,{page:'x-articles',period:selectedPeriod('x-articles',st),chartId:'xa-chart'});
+    const strip=tab==='rts'?rtK?U.strip([metric('RTs','refresh',rtK.rts),metric('Views','eye',rtK.views,'compact'),metric('Spend','wallet',rtK.spend,'moneyShort'),metric('Articles','doc',rtK.posts)]):loadingStrip([['RTs','refresh'],['Views','eye'],['Spend','wallet'],['Articles','doc']]):!k?trafficLoading('x-articles',st,'xa-chart'):kpiStrip(k,{page:'x-articles',period:selectedPeriod('x-articles',st),chartId:'xa-chart'});
     // Chart history is limited to the posts in this tab.
     // The Paid RTs tab charts the articles the RTs promote (RT impressions are not measured).
     const own=(tab==='rts'?arts:shown).filter(x=>x.type!=='RT'),codes=new Set(own.map(x=>String(x.raw.code||''))),ids=postIdsOf(own);
@@ -923,9 +924,19 @@
     // does not publish another original, and old posts can gain views this week.
     const period=periodRange(selectedPeriod('guru-promotion',st));
     const originalReport=postReport(records,guruHistory,period||lifetimeRange(),{includeGuru:true,originalOnly:true,allTime:!period});
+    const engagementHistory=[];
+    const originalIds=new Set();
+    for(const row of g?.rows||[]){
+      const id=String(row.id||C.postId(row.postUrl)||'');if(!id)continue;
+      originalIds.add(id);
+      for(const h of row.history||[])engagementHistory.push({...h,id});
+      engagementHistory.push({...row,id,at:row.metricAt||row.at});
+    }
+    for(const h of g?.history||[]){const id=String(h.postId||h.id||h.tweet_id||'');if(originalIds.has(id))engagementHistory.push({...h,id});}
+    const engagement=C.originalEngagementMetrics(engagementHistory,period,{born:postBorn,ids:[...originalIds]});
     const k=s?{spend:period?periodTotals(period.from,period.to,records,[]).spend:s.spend,
       views:period?scopedViews(guruHistory,period):s.views,
-      clicks:s.clicks,
+      clicks:s.clicks,...engagement,
       posts:M.value(originalReport.published,{reason:'Distinct original promoted posts published '+(period?'in the selected week':'across all time')+'. Retweets are not new posts.'})}:null;
     const table=U.tablePanel({id:'guru-summary',title:'Listings',icon:'megaphone',age:r=>originalAge(r.key),rows,search:true,searchText:r=>r.name,rowKey:r=>r.key,rowLabel:r=>r.name,minWidth:898,cls:'is-list is-placement-list',hideEmpty:false,
       columns:rtSummaryColumns({name:r=>r.name,views:r=>C.num(r.r.views)===null?M.na('No verified original view reading.'):M.value(r.r.views),spend:r=>r.spend,rtCount:r=>r.list.filter(x=>x.paid).reduce((n,x)=>n+(C.num(x.raw.purchasedPosts)||1),0),url:r=>r.r.postUrl||r.list[0]?.raw.sourcePostUrl}),expand:r=>rtCosts(r.list)},tableState('guru-promotion','guru-summary'));

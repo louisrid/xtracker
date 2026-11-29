@@ -97,7 +97,7 @@
   };
   const typeTag=k=>TYPES[k]?'<span class="fv-types">'+reasonButton(TYPES[k].label,TYPES[k].reason,'fv-type is-'+k)+'</span>':'';
   const formatValue=(v,format)=>/^money/.test(format||'')?C.money(v):
-    format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='rate'?C.rate(v):C.full(v);
+    format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='percent'?C.rate(v)+'%':format==='rate'?C.rate(v):C.full(v);
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
   const numberSpan=(value,reason='')=>{const raw=String(value),len=raw.length,attr=len>=12?' data-num-length="very-long"':len>=9?' data-num-length="long"':'';return '<span class="fv-num"'+attr+(reason?' tabindex="0" data-reason="'+esc(reason)+'"':'')+'>'+esc(raw)+'</span>';};
@@ -143,7 +143,7 @@
   function stripCell(it){
     const m=numericMetric(it.metric,it.format),format=it.format||'count';
     const shown=formatValue(m.value,format);
-    const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'?'rate':'count');
+    const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';

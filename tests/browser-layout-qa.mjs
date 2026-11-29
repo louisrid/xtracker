@@ -210,8 +210,8 @@ try{
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
-      if(trafficRoute(route))await reconcileHeadlineCpc(route+' '+period);
-      if(route==='guru-promotion')assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+      if(trafficRoute(route)&&route!=='guru-promotion')await reconcileHeadlineCpc(route+' '+period);
+      if(route==='guru-promotion'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views','Spend','Engagement Rate',period==='all-time'?'Posts':'New Posts']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }
@@ -491,7 +491,7 @@ try{
    await auditPhone('Dashboard '+period);
    if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close([g[k][0],g[k][2],g[k][3]],[homeReference[k][0],homeReference[k][2],homeReference[k][3]],viewport.width+' dashboard period '+period+' '+k);
    assert.equal(await page.locator('#home-comparison').count(),0);
-   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
    await reconcileHeadlineCpc('Dashboard '+period);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
    assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);

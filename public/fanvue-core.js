@@ -171,6 +171,47 @@
 
   // Within-period increases between verified readings are real, even if no
   // reading exists on every intervening day. Do not assign them to single days.
+  // Original-post engagement metrics use comparable, dated snapshots.
+  function originalEngagementMetrics(rows,period,{born=()=>null,ids=[]}={}){
+    const fields=['views','likes','reposts','replies'],by=new Map(ids.map(id=>[String(id),new Map()]));
+    for(const row of rows||[]){
+      const id=String(row.id||''),at=Date.parse(row.at||''),day=londonDay(at);
+      if(!id||!Number.isFinite(at)||!day||(period&&day>period.to))continue;
+      if(!by.has(id))by.set(id,new Map());
+      const snaps=by.get(id),snap=snaps.get(at)||{at,day};
+      for(const f of fields){const n=num(row[f]);if(n!==null&&n>=0)snap[f]=n;}
+      snaps.set(at,snap);
+    }
+    function measure(keys){
+      const totals=Object.fromEntries(keys.map(k=>[k,0]));
+      let measured=0,missing=0;
+      for(const [id,map] of by){
+        const snaps=[...map.values()].filter(s=>keys.every(k=>num(s[k])!==null)).sort((a,b)=>a.at-b.at);
+        if(!snaps.length){missing++;continue;}
+        const last=snaps.at(-1);
+        let base=null;
+        if(!period)base=Object.fromEntries(keys.map(k=>[k,0]));
+        else{
+          const inside=snaps.filter(s=>s.day>=period.from&&s.day<=period.to);
+          if(!inside.length){missing++;continue;}
+          const prior=snaps.filter(s=>s.day<period.from).at(-1),published=born(id)?londonDay(born(id)):'';
+          if(prior?.day===addDays(period.from,-1))base=prior;
+          else if(published&&published>=period.from&&published<=inside[0].day)base=Object.fromEntries(keys.map(k=>[k,0]));
+          else if(inside.length>1){base=inside[0];missing++;}
+          else{missing++;continue;}
+        }
+        for(const k of keys)totals[k]+=Math.max(0,last[k]-base[k]);
+        measured++;
+      }
+      return {totals,measured,missing};
+    }
+    const l=measure(['likes']),r=measure(fields);
+    const descriptor=(n,m,reason)=>!m.measured?M.na('No verified original-post readings for this period.'):m.missing?M.partial(n,reason+' Some posts lack comparable readings.'):M.value(n,{reason});
+    const likes=descriptor(l.totals.likes,l,period?'Measured likes gained on original posts within the selected period.':'Latest verified original-post likes, counted once per post.');
+    const interactions=r.totals.likes+r.totals.reposts+r.totals.replies;
+    const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,'Likes, reposts and replies '+(period?'gained':'recorded')+' divided by views from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
+    return {likes,engagementRate};
+  }
   function periodViewMetric(rows,from,to,{born=()=>null}={}){
     const by=new Map();
     for(const r of rows||[]){
@@ -610,7 +651,7 @@
   const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
-  root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,weekLabel,dayShort,dayLong,stamp,
+  root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
     eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

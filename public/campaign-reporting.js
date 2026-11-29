@@ -262,7 +262,7 @@
       '<div class="result-line rpt-posts-heading"><h2>Original X posts<span class="heading-accent">.</span></h2><span class="section-count">'+format(c.published)+'</span></div>'+
       grid(['Original tweet','Ad boost spend','Paid RT spend','Paid RT accounts','Original X views',
         'Original likes','Original reposts','Original replies','Original interactions',
-        'Original engagement','Ad cost / 1K views','Views gained 24h','Live X link'],
+        'Original engagement','Ad cost / 1K views','Views · 24h','Live X link'],
         rows.map(r=>[
           '<strong>'+esc(r.name||r.publisher||r.handle)+'</strong><small class="rpt-rowmeta">@'+esc(r.handle||'')+'</small>',
           num(r.spend)===null?'<span class="rpt-missing">Not entered</span>':esc(usd(r.spend)),

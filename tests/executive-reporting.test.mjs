@@ -434,7 +434,7 @@ test('headline post count shares weekly view scope without standalone explanator
  const row={code:'ARTICLE-OLD',publisher:'Old',paid:true,posted:true,cost:100,postUrl:url(pid),trackingUrl:'https://example.com/old'};
  const a=app({campaigns:[campaign('x-articles',[row],{history:[{id:pid,at:C.addDays(w,-1)+'T22:00:00Z',views:1000},{id:pid,at:today+'T12:00:00Z',views:1010}]})]});
  const page=a.pages['x-articles']({view:'overview',period:'this-week'}).body;
- assert.match(page,/>New Posts</);assert.match(page,/>Views Gained</);assert.match(page,/data-posts-chart="xa-chart"/);assert.doesNotMatch(page,/fv-kpi-context|Views came from existing posts|assigned to this reporting week using available dates/);
+ assert.match(page,/>New Posts</);assert.match(page,/>Views</);assert.match(page,/data-posts-chart="xa-chart"/);assert.doesNotMatch(page,/fv-kpi-context|Views came from existing posts|assigned to this reporting week using available dates/);
  assert.equal(a.periodTotals(w,today).posts.value,0);
  assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
 });
@@ -601,9 +601,9 @@ test('confirmed zero article spend applies to the two weeks without losing histo
   assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[0,0,70]);
   assert.equal(C.financeSpend(entries).value,460);
   assert.equal(C.financeSpend(entries,{from:'2026-11-09',to:'2026-11-29'}).value,100);
-  assert.equal(C.financeSpend(data.campaigns.find(c=>c.id==='guru-rts').paidReposts.map(r=>C.financeEntry(r)),scopes[0]).value,90);
+  assert.equal(C.financeSpend(data.campaigns.find(c=>c.id==='guru-rts').paidReposts.map(r=>C.financeEntry(r)),scopes[0]).value,0);assert.equal(C.financeSpend(data.campaigns.find(c=>c.id==='guru-rts').paidReposts.map(r=>C.financeEntry(r)),scopes[1]).value,90);
   const a=app(data);
-  assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[90,0,70]);
+  assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[0,90,70]);
   assert.equal(data.campaigns[0].rows[0].paidAt,'2026-11-25');
  }
 });
@@ -639,7 +639,7 @@ test('Guru headline KPIs share the five-card order and count original publicatio
  for(const period of ['this-week','last-week','all-time']){
   const html=a.pages['guru-promotion']({period}).body;
   const strip=html.split('aria-label="Key metrics"')[1].split('</section>')[0];
-  assert.deepEqual(labels(html),['Clicks',period==='all-time'?'Views':'Views Gained','Spend','CPC',period==='all-time'?'Posts':'New Posts']);
+  assert.deepEqual(labels(html),['Likes','Views','Spend','Engagement Rate',period==='all-time'?'Posts':'New Posts']);
   assert.doesNotMatch(strip,/>RTs</);
   assert.match(strip,/data-posts-chart="guru-chart"/);
   assert.ok(strip.includes(period==='last-week'?'$0.00':'$75.00'));
@@ -648,4 +648,32 @@ test('Guru headline KPIs share the five-card order and count original publicatio
  assert.equal(report.published,1);
  assert.equal(report.rows.length,2);
  assert.equal(a.postReport([],g.history,{from:'2006-03-21',to:day},{includeGuru:true,originalOnly:true,allTime:true}).published,2);
+});
+
+
+test('Guru RT batch uses the owner-confirmed fixed reporting week but preserves actual payments and later dated bookings',()=>{
+ const sourceTab='X Accounts 11 (Article RTs)';
+ const rows=[{id:'g1',sourceTab,sourceRow:8,paid:true,cost:90,paidAt:'2026-11-20'},{id:'g2',sourceTab,sourceRow:9,paid:true,cost:45},{id:'g3',sourceTab,sourceRow:10,paid:true,cost:25,paidAt:'2026-12-02'},{id:'g4',sourceTab,sourceRow:11,paid:false,cost:80}];
+ const ov={campaigns:[campaign('guru-rts',[],{paidReposts:rows,paidSpendKnown:160})]};
+ const scopes=[{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-23',to:'2026-11-29'},{from:'2026-11-30',to:'2026-12-06'}];
+ const first=assignReportingDates(ov,{},'2026-11-29');
+ for(const data of [first.data,applyPaymentDates(ov),assignReportingDates(ov,first.ledger,'2026-12-05').data]){
+  const r=data.campaigns[0].paidReposts,entries=r.map(x=>C.financeEntry(x));
+  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[0,135,25]);
+  assert.equal(C.financeSpend(entries).value,160);assert.equal(r[0].paidAt,'2026-11-20');
+  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[0,135,25]);
+ }
+});
+test('Guru likes and engagement rate use the same original-post reporting windows and deduplicate readings',()=>{
+ const s=(id,day,views,likes,reposts,replies)=>({id,at:day+'T12:00:00Z',views,likes,reposts,replies});
+ const rows=[s('a','2026-11-22',1000,20,5,2),s('a','2026-11-29',1500,30,8,4),s('a','2026-11-29',1500,30,8,4),s('b','2026-11-25',200,10,2,1),s('c','2026-11-28',500,50,2,3)];
+ const born=id=>id==='b'?Date.parse('2026-11-25T00:00:00Z'):Date.parse('2026-10-29T00:00:00Z');
+ const week=C.originalEngagementMetrics(rows,{from:'2026-11-23',to:'2026-11-29'},{born});
+ assert.equal(week.likes.value,20);assert.equal(week.engagementRate.value,100*28/700);assert.equal(week.engagementRate.state,'partial');
+ const all=C.originalEngagementMetrics(rows,null,{born});
+ assert.equal(all.likes.value,90);assert.equal(all.engagementRate.value,100*(90+12+8)/2200);
+ const missing=C.originalEngagementMetrics([s('c','2026-11-28',500,50,2,3)],{from:'2026-11-23',to:'2026-11-29'},{born});
+ assert.equal(missing.likes.value,null);assert.equal(missing.engagementRate.value,null);
+ const ctx=vm.createContext({window:{FanvueCore:C},URL,Intl,Date,Math,Number,String,Array,Object,Map,Set,JSON});vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),ctx);
+ assert.match(ctx.window.FanvueUI.strip([{label:'Engagement Rate',icon:'trend',metric:C.M.value(1.25),format:'percent'}]),/>1\.25%</);
 });

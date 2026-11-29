@@ -85,8 +85,12 @@ function ownerReportingWeek(row){
  return match?.week||'';
 }
 const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
-function reconcileRow(row,campaign){
+function reconcileRow(row,campaign,paidRepost=false){
  const r=confirmedPlan(confirmedPayment(row)),week=ownerReportingWeek(r);
+ // Owner confirmed the existing Guru RT batch belongs to 23–29 November.
+ // Classify only sheet-paid repost bookings; preserve real original-post dates.
+ if(campaign.id==='guru-rts'&&paidRepost&&(r.sourceTab==='X Accounts 11 (Article RTs)'||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))
+   return {...r,reportingWeekStart:'2026-11-23',reportingWeekSource:'Owner-confirmed Guru RT batch (29 Nov 2026)',reportingNoSpendWeeks:[]};
  if(week)return {...r,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week (29 Nov 2026)'};
  // Fixed owner-confirmed zero spend weeks, not a deletion of historical costs.
  if((campaign.id==='x-articles'&&campaign.source==='ARTICLE_TRACKER')||
@@ -102,7 +106,7 @@ function reconcileRow(row,campaign){
 }
 function applyPaymentDates(overview){
  if(!overview||!Array.isArray(overview.campaigns))return overview;
- return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c))}:{})}))};
+ return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c,true))}:{})}))};
 }
 // Retain first-observed dates as provenance only for non-GTA financial records.
 // GTA's owner-approved allocation rules remain unchanged. Never change source paidAt.
@@ -166,7 +170,7 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
     }
     const occ=(occurrences.get(base)||0)+1;occurrences.set(base,occ);
     const key=base+'|'+occ;
-    if(ownerReportingWeek(row)){
+    if(ownerReportingWeek(row)||row.reportingWeekSource==='Owner-confirmed Guru RT batch (29 Nov 2026)'){
       // Owner week classification supersedes estimates, including old cached
       // assumptions. Exact payment and allocation dates remain untouched.
       delete ledger[observationKey];
