@@ -1078,7 +1078,7 @@ function gtaDate(day){return new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day
 function interactionSummary(rows){
   const measured=rows.filter(p=>['likes','reposts','replies'].every(key=>Number.isFinite(p[key])&&p[key]>=0));
   return {total:measured.length?measured.reduce((sum,p)=>sum+p.likes+p.reposts+p.replies,0):null,
-    note:measured.length===rows.length?'Likes + reposts + replies':`${measured.length}/${rows.length} posts measured`};
+    note:measured.length===rows.length?'Likes + RTs + replies':`${measured.length}/${rows.length} posts measured`};
 }
 function ofPublisherMetrics(p){
   const measured=state.placements.find(row=>row.code===p.code || (p.postUrl && row.postUrl===p.postUrl))||{};
@@ -1096,7 +1096,7 @@ function engagementSummary(rows){
 function renderEngagement(prefix,rows){
   const summary=engagementSummary(rows);
   el(prefix+'EngagementRate').textContent=summary.rate===null?'—':summary.rate.toFixed(2)+'%';
-  el(prefix+'EngagementDetails').textContent=`(Likes + reposts + replies) ÷ views × 100. ${summary.count}/${summary.total} posts have complete X readings.${summary.rate===null?' Waiting for complete figures.':''}`;
+  el(prefix+'EngagementDetails').textContent=`(Likes + RTs + replies) ÷ views × 100. ${summary.count}/${summary.total} posts have complete X readings.${summary.rate===null?' Waiting for complete figures.':''}`;
 }
 // Measure the complete sticky navigation, including wrapped mobile rows.
 function updatePromoScrollOffset(){
@@ -1166,7 +1166,7 @@ function renderGtaQuotedSources(){
     const engagement=complete&&Number(row.views)>0?
       (interactions/Number(row.views)*100).toFixed(2)+'%':'—';
     const secondary=[
-      ['Likes',row.likes],['Reposts',row.reposts],['Replies',row.replies],
+      ['Likes',row.likes],['RTs',row.reposts],['Replies',row.replies],
       ['Interactions',interactions],['Engagement',engagement],
       ['Post-publication clicks',row.postPublicationClicks]
     ].map(([title,val])=>'<div><dt>'+esc(title)+'</dt><dd>'+
@@ -1620,7 +1620,7 @@ function renderBoosts(){
   rows.sort((a,b)=>{if(!field)return new Date(b.added_at)-new Date(a.added_at)||b.id.localeCompare(a.id);const x=a[field],y=b[field];return x==null?(y==null?0:1):y==null?-1:sort==='efficiency'?x-y:y-x;});
   const values=t=>[boostMoney(t.spend),boostMoney(t.rtSpend),t.rtCount==null?'—':boostNumber(t.rtCount),boostNumber(t.views),boostNumber(t.likes),boostNumber(t.reposts),boostNumber(t.replies),boostPercent(t.engagement),t.efficiency==null?'—':boostMoney(t.efficiency),t.growth24==null?'Not enough history':boostNumber(t.growth24)];
   el('boostRows').innerHTML=rows.map(t=>`<tr class="account-row" data-boost="${esc(t.id)}" tabindex="0" role="button" aria-label="View ${esc(t.name)} tweet"><td><strong>${esc(t.name)}</strong><br><small>@${esc(t.handle)}</small></td>${values(t).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="11">${boostsState.loaded?'No boosted tweets.':boostsState.error?'Saved records could not be loaded.':'Loading saved tweets…'}</td></tr>`;
-  const labels=['Actual ad boost spend','Paid RT spend','Paid RT accounts','Original X views','Original likes','Original reposts','Original replies','Original engagement rate','Ad cost / 1K views','Original views · 24h'];
+  const labels=['Actual ad boost spend','Paid RT spend','Paid RT accounts','Original X views','Original likes','Original RTs','Original replies','Original engagement rate','Ad cost / 1K views','Original views · 24h'];
   el('boostMobile').innerHTML=rows.map(t=>`<button class="account-mobile-card" data-boost="${esc(t.id)}"><span class="account-mobile-top"><strong>${esc(t.name)}</strong><small>@${esc(t.handle)}</small></span><span class="boost-card-metrics">${values(t).map((v,i)=>`<span><strong>${esc(v)}</strong><small>${labels[i]}</small></span>`).join('')}</span></button>`).join('');
 }
 function boostChart(t){
@@ -1656,7 +1656,7 @@ function showBoostDetails(id,focus=true){
     ['Paid RT spend (Google Sheets)',boostMoney(group?.paidSpendKnown)],
     ['Paid RT accounts',group?.paidCount==null?'—':boostNumber(group.paidCount)],
     ['Original X views',boostNumber(t.views)],['Original likes',boostNumber(t.likes)],
-    ['Original reposts',boostNumber(t.reposts)],['Original replies',boostNumber(t.replies)],
+    ['Original RTs',boostNumber(t.reposts)],['Original replies',boostNumber(t.replies)],
     ['Original engagement rate',boostPercent(t.engagement)],
     ['Ad cost / 1K original views',t.efficiency==null?'—':boostMoney(t.efficiency)],
     ['24-hour view growth',t.growth24==null?'Not enough history':boostNumber(t.growth24)],

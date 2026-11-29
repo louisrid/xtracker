@@ -214,7 +214,7 @@
         const detail='<details class="rpt-source-detail" title="Original X updated '+esc(date(g.metricAt))+'"><summary>Details</summary>'+
           '<div class="rpt-source-detail-body">'+
           '<dl><div><dt>Likes</dt><dd>'+esc(format(g.likes))+'</dd></div>'+
-          '<div><dt>Reposts</dt><dd>'+esc(format(g.reposts))+'</dd></div>'+
+          '<div><dt>RTs</dt><dd>'+esc(format(g.reposts))+'</dd></div>'+
           '<div><dt>Replies</dt><dd>'+esc(format(g.replies))+'</dd></div>'+
           '<div><dt>Engagement</dt><dd>'+esc(pct(g.engagementRate))+'</dd></div></dl>'+
           
@@ -261,7 +261,7 @@
     return summary+spendNote+
       '<div class="result-line rpt-posts-heading"><h2>Original X posts<span class="heading-accent">.</span></h2><span class="section-count">'+format(c.published)+'</span></div>'+
       grid(['Original tweet','Ad boost spend','Paid RT spend','Paid RT accounts','Original X views',
-        'Original likes','Original reposts','Original replies','Original interactions',
+        'Original likes','Original RTs','Original replies','Original interactions',
         'Original engagement','Ad cost / 1K views','Views · 24h','Live X link'],
         rows.map(r=>[
           '<strong>'+esc(r.name||r.publisher||r.handle)+'</strong><small class="rpt-rowmeta">@'+esc(r.handle||'')+'</small>',

@@ -752,6 +752,8 @@ test('Guru paid RT quantity is counted in fifth card, Dashboard, charts and Acco
  const records=data.campaigns[0].paidReposts.map(raw=>({raw,type:'RT',platform:'X',parent:'Guru RTs',account:raw.publisher,live:raw.posted,clicks:C.M.na('No tracked clicks')}));
  const report=a.postReport([...records,records[0]],[],period,{guruRtOnly:true});
  assert.equal(report.published,3);assert.equal(report.rows.length,2);assert.equal(report.series.reduce((n,p)=>n+p.value,0),3);
+ assert.ok(report.rows.every(r=>!('posted' in r)&&r.published===''));
+ assert.equal(a.publicationAge?.(records[1])??null,null);
  assert.equal(a.postReport(records,[],last,{guruRtOnly:true}).published,0);
  assert.equal(a.accountRows(records)[0].posts,3);
 });

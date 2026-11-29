@@ -138,6 +138,7 @@
   function publicationAge(x){
     const r=x.raw||x;
     const own=x.type!=='RT'&&String(r.type||'').toLowerCase()!=='rt';
+    if(!own)return null;
     const link=own&&x.live!==false&&r.posted!==false?C.postId(x.link||r.postUrl):null;
     const exact=link?postBorn(link):null;
     if(exact&&exact<=Date.now())return {at:exact,dayOnly:false};
@@ -550,7 +551,7 @@
       views:()=>M.na('Instagram views are not measured.'),clicks:()=>M.na('No tracked link for this placement.')}));
   }
   const ofRecords=()=>(D.campaign('of-terms')?.rows||[]).filter(isBooking).map(r=>xRecord(r,{campaign:'OF Terms',parent:'OF Terms',type:r.type||r.format||'post',clicks:r=>C.num(r.clicks)===null?M.na('No /of/ link events recorded.'):M.value(r.clicks,{reason:'Events on the /of/ tracking link.'})}));
-  const guruRecords=()=>(D.campaign('guru-rts')?.paidReposts||[]).map(r=>xRecord(r,{campaign:'Guru RTs',parent:'Guru RTs',type:'rt',ownLink:false,
+  const guruRecords=()=>(D.campaign('guru-rts')?.paidReposts||[]).map(r=>xRecord({...r,posted:null,postedAt:'',metricError:'',metricErrorCategory:''},{campaign:'Guru RTs',parent:'Guru RTs',type:'rt',ownLink:false,
     views:()=>M.na('RT impressions are not measured. The original post’s views are in its group.'),clicks:()=>M.na('Paid RTs have no tracked link.')}));
 
   /* ---------- campaign subpages ---------- */
@@ -647,7 +648,7 @@
       if(!allTime&&(!day||day<period.from||day>period.to))continue;
       const qty=C.num(r.purchasedPosts),quantity=Number.isSafeInteger(qty)&&qty>0?qty:1;
       const actualDate=e?.reportingWeek?'':day;
-      out.push({id:'guru-rt:'+key,account:x.account,url:r.sourcePostUrl||r.postUrl||'',published:'',reportingWeek:e?.reportingWeek||'',countDay:actualDate,quantity,rt:true,paid:true,original:false,posted:r.posted===true,spend:e?.cost??null,gain:M.na('Individual RT views are not tracked.'),ending:M.na('Individual RT views are not tracked.')});
+      out.push({id:'guru-rt:'+key,account:x.account,url:r.sourcePostUrl||r.postUrl||'',published:'',reportingWeek:e?.reportingWeek||'',countDay:actualDate,quantity,rt:true,paid:true,original:false,spend:e?.cost??null,gain:M.na('Individual RT views are not tracked.'),ending:M.na('Individual RT views are not tracked.')});
     }
     return out;
   }
@@ -704,7 +705,7 @@
     const measured=rows.filter(r=>C.hasValue(r.gain)),total=measured.reduce((n,r)=>n+r.gain.value,0);
     const series=[];
     // If there is no verified post identity, keep the graph unavailable, not zero.
-    if(!allTime&&(by.size||(records||[]).some(x=>x.platform==='X'&&x.raw.posted===false)))for(let day=period.from;day<=period.to;day=C.addDays(day,1)){
+    if(!allTime&&(guruRtOnly||rtRows.length||by.size||(records||[]).some(x=>x.platform==='X'&&x.raw.posted===false)))for(let day=period.from;day<=period.to;day=C.addDays(day,1)){
       const n=countedInPeriod.filter(r=>r.published===day).length+rtRows.filter(r=>r.countDay===day).reduce((n,r)=>n+r.quantity,0);
       series.push({week:day,label:C.dayShort(day),range:C.dayLong(day),value:n,incomplete:day===today,extra:guruRtOnly?'Paid RTs with a recorded payment date.':originalOnly?'Original promoted X posts published on this day.':'Published campaign posts and paid Guru RTs counted on this date.'});
     }
@@ -712,7 +713,8 @@
     // the headline, but must not be plotted on an invented publication day.
     const assigned=allTime?0:countedInPeriod.filter(r=>!r.published||r.published<period.from||r.published>period.to).length+rtRows.filter(r=>!r.countDay).reduce((n,r)=>n+r.quantity,0);
     if(assigned)series.push({week:'assigned',label:'Assigned week',range:'Confirmed reporting week',value:assigned,extra:'Published campaign posts and paid Guru RTs assigned to this week without a matching exact day.'});
-    return {rows:guruRtOnly?rtRows:[...rows,...rtRows],published,measured:measured.length,total,series,originalOnly,guruRtOnly,rtCount};
+    const selectedIds=new Set(countedInPeriod.map(r=>r.id));
+    return {rows:guruRtOnly?rtRows:[...rows.map(r=>({...r,count:selectedIds.has(r.id)?1:0})),...rtRows],published,measured:measured.length,total,series,originalOnly,guruRtOnly,rtCount};
   }
   const lifetimeRange=()=>({from:'2006-03-21',to:C.londonDay(Date.now())});
   function headlinePosts(records,period,{history,includeGuru=false}={}){
@@ -724,14 +726,14 @@
   function postsPanel(page,id,report,period,{allTime=false}={}){
     const ts=tableState(page,id+'-posts');if(!ts.sort)ts.sort={key:'gained',dir:-1};
     const label=allTime?'All Time':period.from===C.weekStart(C.londonDay(Date.now()))?'This Week':'Last Week';
-    const note=report.guruRtOnly?'<p class="fv-filter-note">'+C.full(report.published)+' paid RTs · Individual RT views are not tracked.</p>':'<p class="fv-filter-note">'+C.full(report.published)+ (report.originalOnly?(allTime?' original posts':' new original posts'):(allTime?' campaign posts':' new campaign posts'))+' · '+C.full(report.measured)+' of '+C.full(report.rows.length)+' posts with '+(allTime?'view readings':'measured gains')+' · '+(report.measured?C.full(report.total)+(allTime?' recorded views':' views gained'):'No verified readings')+'. Includes older posts; RTs use original post views.</p>';
-    return note+U.tablePanel({id:id+'-posts',title:(report.guruRtOnly?'RT Breakdown':'Post Breakdown')+' · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account+' '+r.published,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No verified X posts in this period.',
+    const note=report.guruRtOnly?'<p class="fv-filter-note">'+C.full(report.published)+' paid RTs · Individual RT views are not tracked.</p>':'<p class="fv-filter-note">'+C.full(report.published)+ (report.rtCount?' posts / RTs':report.originalOnly?(allTime?' original posts':' new original posts'):(allTime?' campaign posts':' new campaign posts'))+' · '+C.full(report.measured)+' of '+C.full(report.rows.filter(r=>!r.rt).length)+' posts with '+(allTime?'view readings':'measured gains')+' · '+(report.measured?C.full(report.total)+(allTime?' recorded views':' views gained'):'No verified readings')+'. Includes older posts; RTs use original post views.</p>';
+    return note+U.tablePanel({id:id+'-posts',title:(report.guruRtOnly?'RT Breakdown':'Post Breakdown')+' · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account+' '+r.published,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:report.guruRtOnly?'No paid RTs in this period.':'No verified X posts in this period.',
       columns:[
         {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
-        ...(report.guruRtOnly||report.rtCount?[{key:'kind',label:'Type',type:'text',html:r=>r.rt?'RT':r.original?'Original':'Post'},{key:'quantity',label:'Count',get:r=>M.value(r.rt?r.quantity:r.original?0:1)}]:[]),
-        {key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):'—',sort:r=>r.published},
+        ...(report.guruRtOnly||report.rtCount?[{key:'kind',label:'Type',type:'text',html:r=>r.rt?'RT':r.original?'Original':'Post'},{key:'quantity',label:'Count',get:r=>M.value(r.rt?r.quantity:r.count)}]:[]),
+        ...(!report.guruRtOnly?[{key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):'—',sort:r=>r.published}]:[]),
         ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):'—',sort:r=>r.reportingWeek||r.published}]:[]),
-        ...(report.guruRtOnly?[{key:'spend',label:'Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)},{key:'status',label:'Posted?',type:'text',html:r=>r.posted?'Yes':'Not confirmed'}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
+        ...(report.guruRtOnly?[{key:'spend',label:'Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
         ...(!allTime&&!report.guruRtOnly?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
         {key:'post',label:'Post',type:'link',html:r=>r.url?U.extLink(r.url,'Open original post',{iconOnly:true}):dash('No verified post link.')}
       ]},ts);
@@ -975,7 +977,7 @@
     const k=s?{spend:period?periodTotals(period.from,period.to,records,[]).spend:s.spend,
       views:period?scopedViews(guruHistory,period):s.views,
       clicks:s.clicks,...engagement,
-      posts:M.value(rtReport.published,{reason:'Paid Guru RT placements '+(period?'assigned to the selected reporting week':'across all time')+'. Counts purchased RTs even if Posted is not confirmed. Original posts are not counted separately.'})}:null;
+      posts:M.value(rtReport.published,{reason:'Paid Guru RT placements '+(period?'assigned to the selected reporting week':'across all time')+'. Counts paid RTs independently of publication status. Original posts are not counted separately.'})}:null;
     const table=U.tablePanel({id:'guru-summary',title:'Listings',icon:'megaphone',age:r=>originalAge(r.key),rows,search:true,searchText:r=>r.name,rowKey:r=>r.key,rowLabel:r=>r.name,minWidth:898,cls:'is-list is-placement-list',hideEmpty:false,
       columns:rtSummaryColumns({name:r=>r.name,views:r=>C.num(r.r.views)===null?M.na('No verified original view reading.'):M.value(r.r.views),spend:r=>r.spend,rtCount:r=>r.list.filter(x=>x.paid).reduce((n,x)=>n+(C.num(x.raw.purchasedPosts)||1),0),url:r=>r.r.postUrl||r.list[0]?.raw.sourcePostUrl}),expand:r=>rtCosts(r.list)},tableState('guru-promotion','guru-summary'));
     const adSpend=C.num(g?.boostSpendKnown);

@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.7</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.8</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -92,8 +92,8 @@ async function checkReporting(label){
    missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
- console.log('LIVE v1.7 finance, posts, Guru RTs and engagement '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[7-9]|^v[2-9]/);
+ console.log('LIVE v1.8 finance, posts, Guru RTs and engagement '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[8-9]|^v[2-9]/);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
@@ -139,7 +139,15 @@ async function checkReporting(label){
     const [cost,clicks,cpc]=[cards.Spend,cards.Clicks,cards.CPC].map(parse);
     assert.ok(Math.abs(cpc-(clicks>0?cost/clicks:0))<=.005001,route+' '+period+' displayed CPC');
    }
-   if(route==='guru-promotion')assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','RTs']);
+   if(route==='guru-promotion'){
+    assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','RTs']);
+    await page.locator('#fvPage>.fv-strip [data-posts-chart="guru-chart"]').click();
+    await page.waitForSelector('#guru-chart-posts');
+    assert.match(await page.locator('#guru-chart-posts-t').textContent(),/RT Breakdown/);
+    const breakdown=await page.locator('#guru-chart-posts').textContent();
+    assert.doesNotMatch(breakdown,/Posted\?|Published|Not confirmed/);
+    await page.locator('select[data-chart-measure="guru-chart"]').selectOption('gained');
+   }
    console.log('LIVE KPI '+label+' '+route+' '+period+' '+JSON.stringify(cards));
   }
  }
