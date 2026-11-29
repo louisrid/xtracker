@@ -755,39 +755,19 @@
   // Dated view readings for a set of placement records (GTA VI and X Articles posts), one id per post.
   function xHistory(records,{includeGuru=false}={}){
     const gr=D.gta().report,dash=D.dashboard(),of=D.of().report;
-    const ids=new Set(),codes=new Map(),latest=[];
-    const addRow=r=>{
-      if(r.posted!==true)return;
-      const entries=r.postViews?Object.entries(r.postViews):[[C.postId(r.postUrl),r.views??r.xViews]];
-      for(const [id,v] of entries){
-        if(!id)continue;ids.add(String(id));
-        if(r.code)codes.set(String(r.code),String(id));
-        const at=r.metricAt||r.xUpdated||r.metricLastVerifiedAt||r.at;
-        if(at&&C.num(v)!==null)latest.push({id:String(id),at,views:C.num(v)});
-      }
-    };
+    const exposure=[];
     for(const x of records){
-      const r=x.raw;
       if(x.platform!=='X')continue;
-      if(x.type!=='RT')addRow(r);
-      else if(r.paid===true&&r.posted===true){
-        const id=C.postId(r.sourcePostUrl||r.postUrl);if(id)ids.add(String(id));
-        if(r.sourceViews===true)addRow({...r,postUrl:r.sourcePostUrl||r.postUrl,views:r.sourceOriginalViews});
-      }
+      const r=x.raw;
+      if(x.type!=='RT')exposure.push(r);
+      else {const original=C.rtViewRow(r);if(original)exposure.push(original);}
     }
-    if(includeGuru||records.some(x=>x.parent==='Guru RTs'))for(const r of D.campaign('guru-rts')?.rows||[])addRow(r);
-    // Reuse real readings of the exact post across reporting sources. One X ID,
-    // never a separate prefixed identity for the same post in another campaign.
+    if(includeGuru||records.some(x=>x.parent==='Guru RTs'))exposure.push(...(D.campaign('guru-rts')?.rows||[]));
+    // All sources are joined by the exact X status ID, not placement count.
     const rows=[...(gr?.history||[]),...(gr?.originals?.history||[]),...(gr?.mandy?.history||[]),...(dash?.history||[]),...(of?.history||[]),
       ...['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'].flatMap(k=>D.campaign(k)?.history||[]),
-      ...(D.campaign('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id}))),...latest];
-    const out=new Map();
-    for(const h of rows){
-      const id=String(h.postId||h.id||codes.get(String(h.code||''))||'');
-      if(!ids.has(id)||!h.at||C.num(h.views)===null)continue;
-      const key=id+'|'+h.at;if(!out.has(key))out.set(key,{id,at:h.at,views:C.num(h.views)});
-    }
-    return [...out.values()];
+      ...(D.campaign('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id})))];
+    return C.collectViewHistory(exposure,rows);
   }
   const postIdsOf=records=>new Set(records.flatMap(x=>x.raw.postUrls?.length?x.raw.postUrls:[x.raw.postUrl]).map(u=>C.postId(u)).filter(Boolean).map(String));
 
