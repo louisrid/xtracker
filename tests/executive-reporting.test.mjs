@@ -775,3 +775,21 @@ test('view history includes every linked post, rejects ambiguous code-only count
  assert.equal(audit.results.dashboard[1].value,300);
  assert.equal(audit.results['gta-vi'][1].value,300);
 });
+
+
+test('daily charts reconcile verified weekly views without inventing dates, including counter corrections',()=>{
+ const period={from:'2026-11-23',to:'2026-11-29'};
+ const series=[{week:'2026-11-23',value:100},{week:'2026-11-24',value:30},{week:'2026-11-25',value:null}];
+ const positive=C.reconcileDailyViews(series,C.M.value(200),period);
+ assert.equal(positive.dailyMeasuredViews,130);assert.equal(positive.difference,70);
+ assert.equal(positive.series.at(-1).week,'assigned');assert.equal(positive.series.at(-1).label,'Undated');
+ assert.equal(positive.series.reduce((n,p)=>n+(p.value??0),0),200);
+ const negative=C.reconcileDailyViews(series,C.M.value(120),period);
+ assert.equal(negative.difference,-10);assert.equal(negative.series.at(-1).label,'Adjustment');
+ assert.equal(negative.series.reduce((n,p)=>n+(p.value??0),0),120);
+ const absent=C.reconcileDailyViews(series,C.M.na('No verified weekly views'),period);
+ assert.equal(absent.difference,null);assert.equal(absent.reconciledViews,null);
+ const h=[{id:'old',at:'2026-11-29T12:00:00Z',views:50}];
+ const prev=C.periodViewMetric(h,'2026-11-16','2026-11-22',{born:()=>Date.parse('2026-10-26T12:00:00Z')});
+ assert.equal(prev.value,null);assert.equal(prev.posts,1);assert.equal(prev.unmeasured,1);
+});
