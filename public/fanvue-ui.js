@@ -173,7 +173,7 @@
     const slots=Array.from({length:7},(_,i)=>{const date=C.addDays(start,i),p=by.get(date);return date<=today&&p?{...p,label:C.dayShort(date)}:{week:date,label:C.dayShort(date),range:C.dayLong(date),value:null,state:date>today?'Future date':'No verified data'};});
     // Post reports can carry a separate bucket for confirmed campaign-week
     // publications whose actual day is outside the week or unavailable.
-    const assigned=by.get('assigned');if(assigned&&C.num(assigned.value)>0)slots.push(assigned);
+    const assigned=by.get('assigned');if(assigned&&C.num(assigned.value)!==null&&C.num(assigned.value)!==0)slots.push(assigned);
     return slots;
   }
   function chartPanel(opts,state){
