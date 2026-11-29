@@ -1,0 +1,34 @@
+name: GTA refresh diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/gta-refresh-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.event.pull_request.head.ref == 'qa/refresh-persistence-v1-10' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read verified production GTA job snapshot
+        run: |
+          node --input-type=module <<'JS'
+          const base='https://elegant-swan-98c20a.netlify.app/.netlify/functions/';
+          const status=await fetch(base+'gta-report?status=1').then(r=>r.json());
+          const id=status.refresh?.id;
+          console.log('GTA JOB '+JSON.stringify(status.refresh));
+          const res=await fetch(base+'gta-report?job='+encodeURIComponent(id),{signal:AbortSignal.timeout(60000)});
+          const d=await res.json();
+          if(!res.ok||!d.ready)throw Error('GTA snapshot unavailable');
+          for(const [key,r] of Object.entries({qrts:d,originals:d.originals,mandy:d.mandy,instagram:d.instagram})){
+            if(!r)continue;
+            console.log('GTA DIAGNOSTIC '+key+' '+JSON.stringify({
+              source:r.source,sourceStale:r.sourceStale,warning:r.warning,
+              xStatus:r.xStatus,
+              shortIo:{errors:r.shortIo?.errors,stale:r.shortIo?.stale,links:(r.shortIo?.links||[]).filter(p=>p.clickError||p.stale||p.publicationStale||(p.attributed&&p.attributionError)).map(p=>({code:p.code,posted:p.posted,attributed:p.attributed,clickError:p.clickError,stale:p.stale,publicationStale:p.publicationStale,attributionError:p.attributionError}))},
+              posts:(r.publishers||[]).filter(p=>p.metricError||p.clickError||p.clickStale).map(p=>({publisher:p.publisher,posted:p.posted,metricError:p.metricError,metricErrorCategory:p.metricErrorCategory,metricAt:p.metricAt,clickError:p.clickError,clickStale:p.clickStale}))
+            }));
+          }
+          JS
