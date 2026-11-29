@@ -715,3 +715,27 @@ test('assigned source-tab weeks move actual published posts as well as spend, wi
  const m=a.postReport([{raw:missed,platform:'X',type:'QRT',account:'Verified sheet row'}],[],week);
  assert.equal(m.published,1);assert.equal(m.rows[0].published,'');assert.equal(m.rows[0].url,'');
 });
+
+
+test('Guru shows actual original-post likes and engagement rate at the selected cutoff even when weekly counters have no positive gains',()=>{
+ const day=C.londonDay(Date.now()),ws=C.weekStart(day),prior=C.addDays(ws,-1),old=C.addDays(ws,-14);
+ const id=String((BigInt(Date.parse(old+'T12:00:00Z')-1288834974657)<<22n)+1n);
+ const rows=[{id,at:prior+'T12:00:00Z',views:1000,likes:32,reposts:12,replies:3},{id,at:day+'T12:00:00Z',views:1005,likes:32,reposts:12,replies:3}];
+ const period={from:ws,to:day};
+ const gains=C.originalEngagementMetrics(rows,period);
+ assert.equal(gains.likes.value,0);
+ const totals=C.originalEngagementMetrics(rows,period,{snapshot:true});
+ assert.equal(totals.likes.value,32);assert.equal(totals.engagementRate.value,100*47/1005);
+ const last=C.originalEngagementMetrics(rows,{from:C.addDays(ws,-7),to:prior},{snapshot:true});
+ assert.equal(last.likes.value,32);assert.equal(last.engagementRate.value,4.7);
+ assert.match(totals.engagementRate.reason,/1,005 total original-post views/);
+ const rt={id:'r1',sourcePostUrl:url(id),paid:true,posted:true,cost:50,paidAt:day};
+ const g=campaign('guru-rts',[{...rows[1],metricAt:rows[1].at,history:rows,postUrl:url(id),posted:true,publisher:'Original'}],{paidReposts:[rt],paidSpendKnown:50,paidCount:1});
+ const a=app({campaigns:[g]});
+ const strip=a.pages['guru-promotion']({period:'this-week'}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+ assert.match(strip,/>32<\/span>/);assert.match(strip,/>4\.68%</);
+ const lastStrip=a.pages['guru-promotion']({period:'last-week'}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+ assert.match(lastStrip,/>4\.70%</);
+ const future=C.originalEngagementMetrics([{id,at:C.addDays(day,1)+'T12:00:00Z',views:1,likes:1,reposts:1,replies:1}],period,{snapshot:true});
+ assert.equal(future.likes.value,null);
+});

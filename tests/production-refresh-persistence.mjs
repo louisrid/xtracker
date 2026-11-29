@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const busy=j=>j&&['queued','running'].includes(j.state);
 async function status(){const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Refresh API '+r.status);return (await r.json()).refresh;}
 let ready=false;
-for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.5</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
+for(let i=0;i<50;i++){try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});if((await r.text()).includes('id="fvReleaseVersion">v1.6</span>')){await status();ready=true;break;}}catch{}await pause(3000);}
 assert.ok(ready,'new production version and refresh endpoint available');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 let ctx,page,posts=0;
@@ -52,7 +52,37 @@ async function checkReporting(label){
   const ownArticles=rows(['x-articles']),guruOriginals=cs.find(c=>c.id==='guru-rts')?.rows||[];
   const expectedPosts={gta:ranges.map(p=>postCount(gta,p,true).size),mandy:ranges.map(p=>postCount(mandy,p,true).size),of:ranges.map(p=>postCount(of,p).size),articles:ranges.map(p=>postCount(ownArticles,p).size),guru:ranges.map(p=>postCount(guruOriginals,p,false,true).size),
    dashboard:ranges.map(p=>new Set([...postCount(gta,p,true),...postCount(of,p),...postCount(ownArticles,p)]).size)};
-  return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,expectedPosts,
+  // Independently reconcile Guru's displayed original-post engagement against
+  // the actual source snapshot counters, not against zero weekly deltas.
+  const latestOriginals=(to)=>{
+   let likes=0,views=0,interactions=0,hasLikes=0,complete=0;
+   const valid=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0;
+   const ids=new Set(),snapshots=new Map();
+   for(const row of guruOriginals){
+    const id=String(row.id||C.postId(row.postUrl)||'');if(!id)continue;
+    ids.add(id);
+    const entries=[...(row.history||[]),{...row,at:row.metricAt||row.at}];
+    snapshots.set(id,[...(snapshots.get(id)||[]),...entries]);
+   }
+   for(const h of cs.find(c=>c.id==='guru-rts')?.history||[]){
+    const id=String(h.postId||h.id||h.tweet_id||'');
+    if(ids.has(id))snapshots.get(id).push(h);
+   }
+   for(const id of ids){
+    const merged=new Map();
+    for(const h of snapshots.get(id)){
+     const at=Date.parse(h.at);if(!Number.isFinite(at)||C.londonDay(at)>to)continue;
+     const item=merged.get(at)||{at};for(const k of ['views','likes','reposts','replies'])if(valid(h[k]))item[k]=Number(h[k]);merged.set(at,item);
+    }
+    const values=[...merged.values()].sort((a,b)=>b.at-a.at);
+    const l=values.find(x=>valid(x.likes)),m=values.find(x=>['views','likes','reposts','replies'].every(k=>valid(x[k])));
+    if(l){likes+=l.likes;hasLikes++;}
+    if(m){views+=m.views;interactions+=m.likes+m.reposts+m.replies;complete++;}
+   }
+   return {likes:hasLikes?likes:null,engagementRate:complete&&views>0?100*interactions/views:null,views,interactions,complete,hasLikes};
+  };
+  const expectedEngagement=ranges.map(p=>latestOriginals(p.to));
+  return {version:document.querySelector('#fvReleaseVersion')?.textContent,checkedAt:ov.checkedAt,expectedPosts,expectedEngagement,
    dashboardPosts:ranges.map(p=>A.periodTotals(p.from,p.to).posts.value),
    expected:{gta:expectedGta,mandy:expectedMandy,of:expectedOf,guru:expectedGuru,articles:[0,0]},
    actual:{gta:totals(gta,true),mandy:totals(mandy,true),of:totals(of),guru:totals(guru),articles:totals(article)},
@@ -61,8 +91,8 @@ async function checkReporting(label){
    missing:cs.filter(c=>c.id.startsWith('gta-')||['of-terms','guru-rts','x-articles','article-rts'].includes(c.id)).filter(c=>c.unavailable===true).map(c=>c.id),
    tabs:[...new Set([...gta,...of].filter(r=>week(r)!==undefined).map(r=>r.sourceTab||String(r.sourceGid)))]};
  });
- console.log('LIVE v1.5 finance and posts '+label+' '+JSON.stringify(info));
- assert.match(info.version,/^v1\.[5-9]|^v[2-9]/);
+ console.log('LIVE v1.6 finance, posts and Guru engagement '+label+' '+JSON.stringify(info));
+ assert.match(info.version,/^v1\.[6-9]|^v[2-9]/);
  assert.equal(info.tabs.length,6,'all six confirmed source tabs present');
  assert.deepEqual(info.missing,[],'all reporting sources available');
  for(const k of ['gta','mandy','of','guru','articles'])assert.deepEqual(info.actual[k],info.expected[k],label+' '+k+' exact source-week reconciliation');
@@ -79,7 +109,13 @@ async function checkReporting(label){
     assert.equal(Number(cards.Spend?.replace(/[$,]/g,'')),info.expected[key][i],label+' '+route+' '+period+' display spend');
     assert.ok('Views' in cards&&!('Views Gained' in cards),label+' standard Views label');
     assert.equal(Number(cards['New Posts']?.replace(/,/g,'')),info.expectedPosts[key][i],label+' '+route+' '+period+' New Posts matches source records');
-    if(key==='guru'){assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','New Posts']);assert.match(cards['Engagement Rate'],/^\d+(?:,\d{3})*\.\d{2}%$/);}
+    if(key==='guru'){
+      assert.deepEqual(Object.keys(cards),['Likes','Views','Spend','Engagement Rate','New Posts']);
+      const expected=info.expectedEngagement[i];assert.ok(expected.likes>0&&expected.engagementRate>0,'Guru source provides real nonzero original-post engagement');
+      assert.equal(Number(cards.Likes?.replace(/,/g,'')),expected.likes,label+' Guru Likes matches original-post counters');
+      assert.equal(cards['Engagement Rate'],expected.engagementRate.toFixed(2)+'%',label+' Guru Engagement Rate matches original-post counters');
+      console.log('LIVE Guru '+label+' '+period+' '+JSON.stringify(cards));
+    }
    }
   }
  }

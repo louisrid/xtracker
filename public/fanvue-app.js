@@ -952,7 +952,10 @@
       engagementHistory.push({...row,id,at:row.metricAt||row.at});
     }
     for(const h of g?.history||[]){const id=String(h.postId||h.id||h.tweet_id||'');if(originalIds.has(id))engagementHistory.push({...h,id});}
-    const engagement=C.originalEngagementMetrics(engagementHistory,period,{born:postBorn,ids:[...originalIds]});
+    // Guru Likes and Engagement Rate describe the promoted originals' actual
+    // engagement as of the selected date, not the change in counters this week.
+    // The Views card and daily graph retain measured within-period gains.
+    const engagement=C.originalEngagementMetrics(engagementHistory,period,{born:postBorn,ids:[...originalIds],snapshot:true});
     const k=s?{spend:period?periodTotals(period.from,period.to,records,[]).spend:s.spend,
       views:period?scopedViews(guruHistory,period):s.views,
       clicks:s.clicks,...engagement,

@@ -172,7 +172,7 @@
   // Within-period increases between verified readings are real, even if no
   // reading exists on every intervening day. Do not assign them to single days.
   // Original-post engagement metrics use comparable, dated snapshots.
-  function originalEngagementMetrics(rows,period,{born=()=>null,ids=[]}={}){
+  function originalEngagementMetrics(rows,period,{born=()=>null,ids=[],snapshot=false}={}){
     const fields=['views','likes','reposts','replies'],by=new Map(ids.map(id=>[String(id),new Map()]));
     for(const row of rows||[]){
       const id=String(row.id||''),at=Date.parse(row.at||''),day=londonDay(at);
@@ -190,7 +190,7 @@
         if(!snaps.length){missing++;continue;}
         const last=snaps.at(-1);
         let base=null;
-        if(!period)base=Object.fromEntries(keys.map(k=>[k,0]));
+        if(!period||snapshot)base=Object.fromEntries(keys.map(k=>[k,0]));
         else{
           const inside=snaps.filter(s=>s.day>=period.from&&s.day<=period.to);
           if(!inside.length){missing++;continue;}
@@ -207,9 +207,10 @@
     }
     const l=measure(['likes']),r=measure(fields);
     const descriptor=(n,m,reason)=>!m.measured?M.na('No verified original-post readings for this period.'):m.missing?M.partial(n,reason+' Some posts lack comparable readings.'):M.value(n,{reason});
-    const likes=descriptor(l.totals.likes,l,period?'Measured likes gained on original posts within the selected period.':'Latest verified original-post likes, counted once per post.');
+    const snapshotScope=snapshot&&period?' as of '+dayLong(period.to):'';
+    const likes=descriptor(l.totals.likes,l,period&&!snapshot?'Measured likes gained on original posts within the selected period.':'Latest verified total likes on the original posts'+snapshotScope+', counted once per post. Not additional likes gained this week.');
     const interactions=r.totals.likes+r.totals.reposts+r.totals.replies;
-    const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,'Likes, reposts and replies '+(period?'gained':'recorded')+' divided by views from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
+    const engagementRate=r.measured&&r.totals.views>0?descriptor(100*interactions/r.totals.views,r,period&&!snapshot?'Likes, reposts and replies gained divided by views gained from the same original posts and matching snapshots, multiplied by 100. Includes organic engagement.':'Total likes, reposts and replies divided by '+full(r.totals.views)+' total original-post views'+snapshotScope+' (not weekly view increases), using matching snapshots. Includes organic engagement.'):M.na('No comparable original-post views and engagement readings for this period.');
     return {likes,engagementRate};
   }
   function periodViewMetric(rows,from,to,{born=()=>null}={}){
