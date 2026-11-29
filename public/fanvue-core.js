@@ -219,11 +219,11 @@
       const id=String(r.id||'');if(!id)continue;
       const bornAt=born(id),published=bornAt?londonDay(bornAt):'';
       if(published&&published>to)continue;
-      const at=Date.parse(r.at||''),day=londonDay(at),v=num(r.views);
-      // Explicit missing-reading sentinels retain known publication identities.
-      if(r.at==null&&r.views==null){if(!by.has(id))by.set(id,new Map());continue;}
-      if(!day||!Number.isFinite(at)||v===null||v<0||day>to)continue;
+      // Keep known posts even when all their readings occur after the selected
+      // period; they represent missing historical coverage, not nonexistent posts.
       if(!by.has(id))by.set(id,new Map());
+      const at=Date.parse(r.at||''),day=londonDay(at),v=num(r.views);
+      if(!day||!Number.isFinite(at)||v===null||v<0||day>to)continue;
       const days=by.get(id),prior=days.get(day);
       if(!prior||at>prior.at)days.set(day,{at,day,v});
     }
@@ -252,6 +252,22 @@
     const extra={measured,missing,missingBaseline,missingEnd,unmeasured,posts:by.size,...(details?{contributions}:{})};
     const coverage=measured+' of '+by.size+' known posts have measurable view gains; '+missing+' lack a full reporting-window baseline or end reading.';
     return measured?M.partial(total,'Verified view gains within the UK reporting window. '+coverage+' Includes organic exposure, not lifetime views or paid-only impressions. Daily charts omit gains across missing days rather than inventing daily attribution.',extra):M.na('No verified view gains for this period. '+coverage,extra);
+  }
+
+
+  // Weekly totals can contain real measured gains whose precise calendar day
+  // is unknown (first reads after publication, gaps) or net counter corrections.
+  // Keep the original dated bars and expose their difference separately.
+  function reconcileDailyViews(series,metric,{from,to}){
+    const dated=(series||[]).filter(p=>p.week>=from&&p.week<=to);
+    const dailyMeasuredViews=dated.reduce((n,p)=>n+(num(p.value)??0),0);
+    const value=num(metric?.value),difference=value===null?null:value-dailyMeasuredViews;
+    if(difference!==null&&difference!==0){
+      dated.push({week:'assigned',label:difference>0?'Undated':'Adjustment',
+        range:'Weekly view reconciliation',value:difference,
+        extra:'Difference between the verified weekly view gain and the sum of dated daily increases. May include multi-day gaps, first readings after publication, or corrections to X counters. Not assigned to a specific day.'});
+    }
+    return {series:dated,dailyMeasuredViews,difference,reconciledViews:value===null?null:dailyMeasuredViews+difference};
   }
 
   /* Discord membership: point-in-time snapshots, never summed. End members is the
@@ -376,7 +392,8 @@
         const metric=periodViewMetric(history,p.from,p.to,{born:xPublicationTime,details:true});
         const {contributions=[],...coverage}=metric;
         const daily=dailySeries(history,{born:xPublicationTime,now:utcNoon(through),days:21}).gained.filter(d=>d.week>=p.from&&d.week<=p.to);
-        return {...p,...coverage,dailyMeasuredViews:daily.reduce((n,d)=>n+(d.value??0),0),top:contributions.sort((a,b)=>b.gain-a.gain).slice(0,5).map(r=>({...r,account:labels.get(r.id)||''}))};
+        const reconciled=reconcileDailyViews(daily,metric,p);
+        return {...p,...coverage,dailyMeasuredViews:reconciled.dailyMeasuredViews,undatedOrAdjustment:reconciled.difference,reconciledChartViews:reconciled.reconciledViews,top:contributions.sort((a,b)=>b.gain-a.gain).slice(0,5).map(r=>({...r,account:labels.get(r.id)||''}))};
       });
     }
     return {ok:overview?.ok===true,checkedAt:overview?.checkedAt||null,sourceHealth:overview?.sourceHealth||{},stale:!!overview?.stale,periods,results};
@@ -751,7 +768,7 @@
   const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
-  root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
+  root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,reconcileDailyViews,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
     eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,collectViewHistory,rtViewRow,xPublicationTime,campaignViewAudit,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);
