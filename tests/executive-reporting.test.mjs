@@ -571,11 +571,11 @@ test('owner-confirmed seven source tabs control spend in every reporting scope w
  const scopes=[{from:'2026-11-23',to:'2026-11-29'},{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-30',to:'2026-12-06'}];
  for(const data of [first.data,applyPaymentDates(ov),assignReportingDates(ov,first.ledger,'2026-12-01').data]){
   const entries=data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r,C.isGtaSource(c))));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[4330,3430,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[3190,4570,0]);
   assert.equal(C.financeSpend(entries).value,7760);
-  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[4330,3430,0]);
+  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[3190,4570,0]);
   const gta=data.campaigns.filter(C.isGtaSource).flatMap(c=>c.rows.map(r=>C.financeEntry(r,true)));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[4330,1780,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[3190,2920,0]);
   const mandy=data.campaigns.find(c=>c.id==='gta-mandy').rows.map(r=>C.financeEntry(r,true));
   assert.equal(C.financeSpend(mandy,scopes[0]).value,1350);
   const ofEntries=data.campaigns.find(c=>c.id==='of-terms').rows.map(r=>C.financeEntry(r,false));
@@ -686,12 +686,12 @@ test('Guru likes and engagement rate use the same original-post reporting window
 });
 
 
-test('corrected week includes IG3 and every Guru sheet RT, with Mandy counted once on Dashboard',()=>{
+test('corrected weeks include IG3 in 16–22 Nov and every Guru sheet RT, with Mandy counted once on Dashboard',()=>{
  const t=(id,campaign,sourceTab,cost,paid=true)=>({id,code:id,campaign,sourceTab,sourceRow:8,cost,paid,posted:false});
  const gta=[campaign('gta-qrts',[t('q15','GTAQ','X Accounts 15 (GTA VI QRTs)',1940,false),t('q16','GTAQ2','X Accounts 17 (GTA VI QRTs V2)',1700,false)]),campaign('gta-mandy',[t('m17','GTAM','X Accounts 16 (Mandy QRTs)',1350)]),campaign('gta-originals',[t('x14','GTA2','X Accounts 14 (GTA VI V2)',1730)]),campaign('gta-instagram',[t('ig3','GTAIG','IG Accounts 3 (GTA VI)',1140)])];
  const rt=[{id:'ARTICLERT-8',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:8,paid:true,cost:900,paidAt:'2026-11-19'},{id:'ARTICLERT-9',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:9,paid:true,cost:405,sourcePostUrl:''}];
  const data={campaigns:[...gta,campaign('of-terms',[t('of13','OF','X Accounts 13 (OF Terms)',1650)]),campaign('guru-rts',[],{paidReposts:rt,paidSpendKnown:1305,paidCount:2}),campaign('x-articles',[]),campaign('article-rts',[])]};
- const a=app(data);assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,3795);assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,3380);
+ const a=app(data);assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,2655);assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,4520);
  assert.equal(C.campaignSummary(data,'gta-vi').spend.value,4220);
 });
 
@@ -928,5 +928,19 @@ test('owner assigns Mandy through Nov 30 to last week and new LADbible to this w
  assert.equal(data.campaigns[0].rows[1].reportingWeekStart,'2026-11-23');
  assert.equal(data.campaigns[1].rows[0].reportingWeekStart,'2026-11-30');
  assert.equal(data.campaigns[0].rows[2].reportingWeekStart,undefined);
+ }
+});
+
+
+test('GTA X12, X14 and IG3 belong to 16–22 November; Mandy to last week; LADbible to current week',()=>{
+ const row=(campaign,sourceGid,sourceTab,sourceRow,cost,paidAt)=>({code:campaign+'-'+sourceRow,campaign,sourceGid,sourceTab,sourceRow,cost,paid:true,posted:false,paidAt});
+ const rows=[row('GTA1',274433746,'X Accounts 12 (GTA)',8,870.85,'2026-11-02'),row('GTA2',1074485134,'X Accounts 14 (GTA VI V2)',8,1730,'2026-11-15'),row('GTAIG',1589347864,'IG Accounts 3 (GTA VI)',8,1140,''),row('GTAQ',1636113127,'X Accounts 15 (GTA VI QRTs)',9,1840,'2026-11-20'),row('GTAM',1700251126,'X Accounts 16 (Mandy QRTs)',8,1370,'2026-11-27'),row('GTAM',1700251126,'X Accounts 16 (Mandy QRTs)',35,810,'2026-11-30'),row('GTAQ2',697482283,'X Accounts 17 (GTA VI QRTs V2)',8,500,'2026-11-30')];
+ const ov={campaigns:[campaign('gta-originals',rows.slice(0,2)),campaign('gta-instagram',[rows[2]]),campaign('gta-qrts',[rows[3],rows[6],{...rows[3],code:'unpaid',sourceRow:35,cost:100,paid:false}]),campaign('gta-mandy',rows.slice(4,6))]};
+ const periods=[['2026-11-09','2026-11-15'],['2026-11-16','2026-11-22'],['2026-11-23','2026-11-29'],['2026-11-30','2026-12-06']];
+ for(const data of [applyPaymentDates(ov),assignReportingDates(ov,{},'2026-11-30').data,assignReportingDates(ov,{},'2026-12-07').data]){
+ const entries=data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r)));
+ assert.deepEqual(periods.map(([from,to])=>C.financeSpend(entries,{from,to}).value),[0,3740.85,4020,500]);assert.equal(C.financeSpend(entries).value,8260.85);
+ const appData=app(data);assert.deepEqual(periods.map(([from,to])=>appData.periodTotals(from,to).spend.value),[0,3740.85,4020,500]);
+ assert.equal(data.campaigns[0].rows[0].paidAt,'2026-11-02');assert.equal(data.campaigns[1].rows[0].reportingWeekStart,'2026-11-16');
  }
 });

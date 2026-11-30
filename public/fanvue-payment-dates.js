@@ -72,9 +72,9 @@ const ownerWeeks=[
  {gid:697482283,tabs:['X Accounts 17 (GTA VI QRTs V2)','X Accounts 16 (GTA VI QRTs V2)','X Accounts 16 (GTA VI QRTs)'],week:'2026-11-30',cutoff:'2026-12-06',confirmedOn:'30 Nov 2026'},
  {gid:1636113127,tabs:['X Accounts 15 (GTA VI QRTs)'],week:'2026-11-23'},
  {gid:1074485134,tabs:['X Accounts 14 (GTA VI V2)'],week:'2026-11-16'},
- {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-23'},
+ {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-16',cutoff:'2026-11-30',confirmedOn:'30 Nov 2026'},
  {gid:510249882,tabs:['X Accounts 13 (OF Terms)'],week:'2026-11-16'},
- {gid:274433746,tabs:['X Accounts 12 (GTA)'],week:'2026-11-16',confirmedOn:'30 Nov 2026'}
+ {gid:274433746,tabs:['X Accounts 12 (GTA)'],week:'2026-11-16',cutoff:'2026-11-30',confirmedOn:'30 Nov 2026'}
 ];
 function ownerWeekRule(row){
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();

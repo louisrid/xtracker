@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.17-qrt-weeks');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.18-gta-reporting-weeks');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -76,6 +76,10 @@ try{
   const ov=await page.evaluate(()=>window.FanvuePaymentDates.applyPaymentDates(window.XTrackerCampaignReporting.getData()));
   const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedGroups[c.id],label+' API group '+c.id);
   const allocatedRows=gs.flatMap(c=>c.rows),plannedRows=allocatedRows.filter(r=>r.campaign==='GTAQ2');
+  for(const r of allocatedRows.filter(r=>r.paid===true&&r.planned!==true&&(!r.paidAt||r.paidAt<='2026-11-30'))){
+    const expectedWeek={GTA1:'2026-11-16',GTA2:'2026-11-16',GTAIG:'2026-11-16',GTAQ:'2026-11-23',GTAM:'2026-11-23',GTAQ2:'2026-11-30'}[r.campaign];
+    assert.equal(r.reportingWeekStart,expectedWeek,label+' source reporting week '+r.campaign);
+  }
   eqMoney(plannedRows.filter(r=>r.paid===true&&r.planned!==true).reduce((n,r)=>n+(r.cost||0),0),sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),'tab 17 paid amount from source');
   for(const r of plannedRows)if(r.planned===true)assert.equal(r.paid,false);
   const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
@@ -83,10 +87,11 @@ try{
   const expectedByPeriod={};for(const [key,p] of Object.entries(periods)){const totals=Object.fromEntries(Object.keys(groupsForKey).map(k=>[k,rowSpend(rowsFor(k),p,k==='gta-vi'||k==='viral-qrts')]));totals.dashboard=totals['gta-vi']+totals['x-articles']+totals['of-terms']+totals['guru-promotion'];totals.lucia=rowSpend(allocatedRows.filter(r=>['GTA1','GTA2','GTAQ','GTAQ2'].includes(r.campaign)),p,true);totals.mandy=totals['viral-qrts'];expectedByPeriod[key]=totals;}
   eqMoney(data.week,expectedByPeriod['this-week'].dashboard,label+' independent dated dashboard total');eqMoney(data.last,expectedByPeriod['last-week'].dashboard,label+' independent last week total');eqMoney(summary.total,expectedByPeriod['all-time'].dashboard,label+' independent lifetime dashboard');
   const readSpend=()=>page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value :is(.fv-num,.fv-dash)').innerText({timeout:15000});
+  // Dashboard comparison rows were intentionally removed. Verify the actual visible Spend KPI instead.
+  assert.equal(await page.locator('#home-comparison').count(),0);
   for(const period of Object.keys(periods)){
-    await read(period);
-    const amounts=await page.locator('#home-comparison tr.fv-row').evaluateAll(rs=>Object.fromEntries(rs.map(r=>[r.querySelector('a.fv-campaign-row-name')?.getAttribute('href')?.slice(1),r.querySelector('[data-column="spend"] :is(.fv-num,.fv-dash)')?.textContent])));
-    for(const k of Object.keys(groupsForKey)){assert.ok(amounts[k],label+' comparison row '+k);const expected=expectedByPeriod[period][k];if(expected===null)assert.equal(amounts[k],'–',label+' comparison unknown '+k+' '+period);else eqMoney(Number(amounts[k].replace(/[$,]/g,'')),expected,label+' comparison '+k+' '+period);}
+    const actual=await read(period),value=expectedByPeriod[period].dashboard;
+    assert.equal(actual,await page.evaluate(v=>window.FanvueCore.moneyShort(v),value),label+' dashboard '+period);
   }
   for(const [route,key] of [['gta-vi','gta-vi'],['gta-vi/lucia','lucia'],['gta-vi/mandy','mandy'],['viral-qrts','viral-qrts'],['x-articles','x-articles'],['of-terms','of-terms'],['guru-promotion','guru-promotion']]){
     await page.evaluate(route=>{location.hash=route},route);

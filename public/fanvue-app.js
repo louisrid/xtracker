@@ -408,7 +408,7 @@
   // UK week, Monday to today.
   const weekRange=ws=>{const we=C.addDays(ws,6);return C.dayShort(ws).split(' ')[0]+(ws.slice(5,7)===we.slice(5,7)?'':' '+C.dayShort(ws).split(' ')[1])+'–'+C.dayShort(we);};
   const postIdsOfRecord=x=>(x.raw.postUrls?.length?x.raw.postUrls:[x.raw.postUrl]).map(u=>C.postId(u)).filter(Boolean).map(String);
-  // GTA VI includes confirmed allocations, on the allocation date.
+  // All campaigns use paid-only spend, with confirmed source reporting-week assignments.
   // Undated recorded costs use their persistent assumed reporting week.
   function periodTotals(from,to,records,financeOnly){
     const all=records||[...xaRecords(),...gtaRecords(),...ofRecords(),...guruRecords()];
@@ -851,7 +851,7 @@
       body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+body+overviewNotice()};
   }
 
-  // GTA VI content groups: Mandy is tab 17; the owner confirmed (25 Nov) that the earlier X tabs 12, 14, 15 and 16 are Lucia.
+  // GTA VI content groups: Mandy is tab 16; Lucia and the LADbible GTA QRT batch (tab 17) are included in the main GTA X group.
   const GTA_LUCIA=new Set(['GTA1','GTA2','GTAQ','GTAQ2']);
   const gtaGroup=r=>r.campaign==='GTAM'?'Mandy':GTA_LUCIA.has(r.campaign)?'Lucia':'GTA VI';
   function gtaPage(st){
