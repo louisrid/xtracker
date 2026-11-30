@@ -133,3 +133,18 @@ test('Both Guru RT batches are independent, sheet metadata controls weekly spend
  next.getCell('G3').value='GURU_RTS';assert.throws(()=>parseArticleRtWorkbook(book),/Ambiguous Guru RT batch/);
  next.getCell('G3').value='GURU_RTS_V2';next.getCell('G4').value='2026-12-01';assert.throws(()=>parseArticleRtWorkbook(book),/Invalid promotion reporting week/);
 });
+
+
+test('Visible campaign details remain authoritative; one shared Guru target serves all RT rows',async()=>{
+ const {readPromotionSheetMetadata,promotionBatchId}=await import('../netlify/lib/promotion-sheet-metadata.mjs');
+ const book=fixture(),old=book.worksheets[0],next=book.addWorksheet('Renamed Guru batch');
+ next.getRow(7).values=old.getRow(7).values;
+ for(const [n,value] of [[2,'CAMPAIGN DETAILS'],[3,'CAMPAIGN ID: GURU_RTS_V2'],[4,'WEEK START: 2026-11-30'],[5,'WEEK CUTOFF: 2026-12-06']])next.getCell('D'+n).value=value;
+ next.getCell('D6').value={text:'RT TARGET: @Example',hyperlink:originalA};
+ for(const n of [8,9]){next.getCell('B'+n).value='Example '+n;next.getCell('S'+n).value=20;next.getCell('V'+n).value=true;next.getCell('W'+n).value=n===8;}
+ const meta=readPromotionSheetMetadata(next,'GURU_RTS_V2');assert.equal(promotionBatchId(next),'GURU_RTS_V2');assert.equal(meta.sourceReportingWeekStart,'2026-11-30');
+ const rows=parseArticleRtWorkbook(book).filter(r=>r.sourceGid===1800113026);assert.equal(rows.length,2);assert.ok(rows.every(r=>r.sourcePostUrl===originalA));assert.equal(rows.filter(r=>r.posted).length,1);
+ const of=book.addWorksheet('OF metadata test');for(let n=2;n<=5;n++)of.getCell('E'+n).value=next.getCell('D'+n).value;of.getCell('E3').value='CAMPAIGN ID: OF_TERMS';assert.equal(readPromotionSheetMetadata(of,'OF_TERMS').sourceBatchId,'OF_TERMS');
+ next.getCell('D6').value='RT TARGET: @Example';assert.equal(parseArticleRtWorkbook(book).filter(r=>r.sourceGid===1800113026)[0].sourcePostUrl,'');
+ next.getCell('D4').value='WEEK START: 2026-12-01';assert.throws(()=>parseArticleRtWorkbook(book),/Invalid promotion reporting week/);
+});
