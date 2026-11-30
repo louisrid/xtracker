@@ -1,5 +1,6 @@
 // Daily source archives and dated reconstruction. Never invoke live providers here.
 import {getStore} from '@netlify/blobs';
+import {applyPaymentDates} from './payment-dates.mjs';
 import '../../public/fanvue-core.js';
 const C=globalThis.FanvueCore;
 const DAY=86400000;
@@ -46,6 +47,9 @@ export async function readDailyReport(kind,date,store){
 // for the requested day. Never copy a later lifetime counter backwards.
 export function reconstructOverview(source,date){
  if(!source?.ok||!validDate(date)||!Array.isArray(source.campaigns))return null;
+ // Apply the current fixed-week classifications to retained observations.
+ // The saved source payload itself and its observation times are immutable.
+ source=applyPaymentDates(source);
  const dated=(source.campaigns||[]).flatMap(c=>[...(c.history||[]),...(c.clickHistory||[]),...(c.rows||[]).flatMap(r=>r.history||[])]);
  const earliest=dated.map(recordedDay).filter(Boolean).sort()[0];
  if(!earliest||date<earliest)return null;
@@ -127,7 +131,7 @@ export async function readReportingHistory(date,{store,latestOverview,readDiscor
  const saved=await readDailyReport('overview',date,store);
  const current=saved?null:await latestOverview?.();
  const exact=saved||(current&&verified('overview',current)&&day(current.checkedAt)===date?current:null);
- const overview=exact||reconstructOverview(current,date);
+ const overview=exact?applyPaymentDates(exact):reconstructOverview(current,date);
  if(!overview)return null;
  const [savedMembers,savedClicks,dir,reg]=await Promise.all([readDailyReport('discord-members',date,store),readDailyReport('discord-clicks',date,store),readDailyReport('directory',date,store),readDailyReport('registry',date,store)]);
  const fallback=!savedMembers||!savedClicks?await readDiscord?.(date)||{}:{};

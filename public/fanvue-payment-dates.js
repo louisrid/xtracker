@@ -69,7 +69,7 @@ function confirmedPlan(row){
 // Owner confirmed on 28 Nov that no existing OF Terms payment was made
 // in the reporting week starting 23 Nov. This is an upper bound, NOT a date.
 // In particular OF5 has no own publication or explicit payment date.
-// Owner-confirmed reporting weeks, 29 November 2026. These are fixed
+// Owner-confirmed reporting weeks, 29–30 November 2026. These are fixed
 // calendar-week classifications, not fabricated individual payment dates.
 const ownerWeeks=[
  {gid:1700251126,tabs:['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)'],week:'2026-11-23'},
@@ -77,29 +77,29 @@ const ownerWeeks=[
  {gid:1636113127,tabs:['X Accounts 15 (GTA VI QRTs)'],week:'2026-11-23'},
  {gid:1074485134,tabs:['X Accounts 14 (GTA VI V2)'],week:'2026-11-16'},
  {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-23'},
- {gid:510249882,tabs:['X Accounts 13 (OF Terms)'],week:'2026-11-16'}
+ {gid:510249882,tabs:['X Accounts 13 (OF Terms)'],week:'2026-11-16'},
+ {gid:274433746,tabs:['X Accounts 12 (GTA)'],week:'2026-11-16',confirmedOn:'30 Nov 2026'}
 ];
-function ownerReportingWeek(row){
+function ownerWeekRule(row){
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
- const match=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
- return match?.week||'';
+ return ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
 }
+function ownerReportingWeek(row){return ownerWeekRule(row)?.week||'';}
 const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
 function reconcileRow(row,campaign,paidRepost=false){
- const r=confirmedPlan(confirmedPayment(row)),week=ownerReportingWeek(r);
+ const r=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(r),week=rule?.week||'';
  // Owner confirmed the existing Guru RT batch belongs to 23–29 November.
  // Classify only sheet-paid repost bookings; preserve real original-post dates.
  if(campaign.id==='guru-rts'&&paidRepost&&(r.sourceTab==='X Accounts 11 (Article RTs)'||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))
    return {...r,reportingWeekStart:'2026-11-23',reportingWeekSource:'Owner-confirmed Guru RT batch (29 Nov 2026)',reportingNoSpendWeeks:[]};
- if(week)return {...r,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week (29 Nov 2026)'};
+ if(week){
+   const {reportingUndatedHistorical,...classified}=r;
+   return {...classified,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week ('+(rule.confirmedOn||'29 Nov 2026')+')'};
+ }
  // Fixed owner-confirmed zero spend weeks, not a deletion of historical costs.
  if((campaign.id==='x-articles'&&campaign.source==='ARTICLE_TRACKER')||
     (campaign.id==='article-rts'&&r.sourceTab==='X Accounts 11 (Article RTs)'))
    return {...r,reportingNoSpendWeeks:ownerArticleNoSpendWeeks};
- // Undated unpublished payments in the original October batch stay historical.
- if((Number(r.sourceGid)===274433746||r.sourceTab==='X Accounts 12 (GTA)')&&r.paid===true&&!paymentDay(r.paidAt)&&r.posted!==true)
-   return {...r,reportingUndatedHistorical:true};
-
  if(campaign.id==='of-terms'&&r.paid===true&&!paymentDay(r.paidAt)&&r.code==='OF5'&&String(r.publisher||'').trim().toLowerCase()==='eyeingai'&&Number(r.cost)===200)
    return {...r,reportingPaidBefore:'2026-11-23',reportingPaidBeforeSource:'Owner-confirmed no OF Terms spend in week starting 23 Nov 2026'};
  return r;

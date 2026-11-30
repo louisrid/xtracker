@@ -555,7 +555,7 @@ test('X Articles does not show the redundant all-time spend footer',()=>{
 });
 
 
-test('owner-confirmed six source tabs control spend in every reporting scope without changing actual payment flags or dates',()=>{
+test('owner-confirmed seven source tabs control spend in every reporting scope without changing actual payment flags or dates',()=>{
  const make=(code,campaign,sourceGid,sourceTab,cost,paid=true,extra={})=>({code,campaign,sourceGid,sourceTab,sourceRow:8,publisher:code,cost,paid,posted:false,...extra});
  const t17=make('M','GTAM',1700251126,'X Accounts 17 (Mandy QRTs)',1350,true,{trackingUrl:'https://example.com/mandy',paidAt:'2026-11-16'});
  const t16=make('Q2','GTAQ2',697482283,'X Accounts 16 (GTA VI QRTs)',1700,false,{planned:true,plannedAt:'2026-11-24'});
@@ -571,11 +571,11 @@ test('owner-confirmed six source tabs control spend in every reporting scope wit
  const scopes=[{from:'2026-11-23',to:'2026-11-29'},{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-30',to:'2026-12-06'}];
  for(const data of [first.data,applyPaymentDates(ov),assignReportingDates(ov,first.ledger,'2026-12-01').data]){
   const entries=data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r,C.isGtaSource(c))));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[6130,3380,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[6130,3430,0]);
   assert.equal(C.financeSpend(entries).value,9560);
-  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[6130,3380,0]);
+  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[6130,3430,0]);
   const gta=data.campaigns.filter(C.isGtaSource).flatMap(c=>c.rows.map(r=>C.financeEntry(r,true)));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[6130,1730,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[6130,1780,0]);
   const mandy=data.campaigns.find(c=>c.id==='gta-mandy').rows.map(r=>C.financeEntry(r,true));
   assert.equal(C.financeSpend(mandy,scopes[0]).value,1350);
   const ofEntries=data.campaigns.find(c=>c.id==='of-terms').rows.map(r=>C.financeEntry(r,false));
@@ -620,12 +620,15 @@ test('GTA VI and Viral QRTs both include unpaid Mandy allocations without dashbo
  for(const [page,amount] of [['gta-vi',4990],['viral-qrts',1350]]){const html=a.pages[page]({period:'this-week'}).body;const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),page);}
  assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,6130);
 });
-test('undated unpublished legacy October GTA payment stays all-time only',()=>{
- const row={code:'GTA1-undated',campaign:'GTA1',sourceGid:274433746,sourceTab:'X Accounts 12 (GTA)',sourceRow:12,paid:true,posted:false,cost:134,reportingAssumedDay:'2026-11-28'};
+test('X Accounts 12 legacy payments are assigned to 16–22 November, including unpublished paid rows',()=>{
+ const row={code:'GTA1-undated',campaign:'GTA1',sourceGid:274433746,sourceTab:'X Accounts 12 (GTA)',sourceRow:12,paid:true,posted:false,cost:134,reportingAssumedDay:'2026-11-28',reportingUndatedHistorical:true};
  const ov={campaigns:[campaign('gta-originals',[row])]};
- const a=assignReportingDates(ov,{},'2026-11-29').data.campaigns[0].rows[0];
+ const a=assignReportingDates(ov,{},'2026-11-30').data.campaigns[0].rows[0];
+ assert.equal(a.reportingWeekStart,'2026-11-16');assert.equal(a.reportingUndatedHistorical,undefined);
  assert.equal(C.financeSpend([C.financeEntry(a)]).value,134);
+ assert.equal(C.financeSpend([C.financeEntry(a)],{from:'2026-11-16',to:'2026-11-22'}).value,134);
  assert.equal(C.financeSpend([C.financeEntry(a)],{from:'2026-11-23',to:'2026-11-29'}).value,0);
+ assert.equal(C.financeSpend([C.financeEntry(a)],{from:'2026-11-30',to:'2026-12-06'}).value,0);
 });
 
 
@@ -879,4 +882,31 @@ test('historical reconstruction uses dated history, never later lifetime totals 
  const response=await readReportingHistory('2026-11-29',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov});
  assert.equal(response.mode,'reconstructed');assert.equal(response.overview.campaigns[0].rows[0].views,200);
  assert.equal(await readReportingHistory('2026-11-30',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov}),null);
+});
+
+
+test('X Accounts 12 fixed week applies to Dashboard, GTA VI and archived reporting without changing actual post dates or All Time',async()=>{
+ const {reconstructOverview,readReportingHistory}=await import('../netlify/lib/reporting-history.mjs');
+ const week={from:'2026-11-16',to:'2026-11-22'},last={from:'2026-11-23',to:'2026-11-29'},current={from:'2026-11-30',to:'2026-12-06'};
+ const id=String((BigInt(Date.parse('2026-11-10T12:00:00Z')-1288834974657)<<22n)+1n);
+ const paid={code:'X12-test-paid',sourceGid:274433746,sourceTab:'X Accounts 12 (GTA)',sourceRow:8,campaign:'GTA1',paid:true,posted:true,cost:100,paidAt:'2026-11-09',postedAt:'2026-11-10',postUrl:url(id),views:120,metricAt:'2026-11-29T23:00:00Z'};
+ const undated={code:'X12-test-undated',sourceTab:'X Accounts 12 (GTA)',sourceRow:9,campaign:'GTA1',paid:true,posted:false,cost:30,reportingAssumedDay:'2026-11-28',reportingUndatedHistorical:true};
+ const ov={ok:true,checkedAt:'2026-11-29T23:00:00Z',reportingDatePolicyVersion:2,campaigns:[campaign('gta-originals',[paid,undated],{history:[{id,at:'2026-11-22T23:00:00Z',views:100},{id,at:'2026-11-29T23:00:00Z',views:120}]}),campaign('gta-qrts',[]),campaign('gta-mandy',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
+ const saved=await readReportingHistory('2026-11-29',{today:'2026-11-30',store:{get:async k=>k==='overview/2026-11-29'?{kind:'overview',date:'2026-11-29',checkedAt:ov.checkedAt,data:ov}:null}});
+ assert.equal(saved.mode,'saved');
+ const projected=reconstructOverview(ov,'2026-11-29');
+ for(const data of [applyPaymentDates(ov),assignReportingDates(ov,{},'2026-12-07').data,saved.overview,projected]){
+   const rows=data.campaigns[0].rows;
+   assert.equal(rows[0].paidAt,'2026-11-09');assert.equal(rows[0].postedAt,'2026-11-10');
+   assert.ok(rows.every(r=>r.reportingWeekStart==='2026-11-16'));
+   const entries=rows.map(r=>C.financeEntry(r,true));
+   assert.deepEqual([week,last,current].map(p=>C.financeSpend(entries,p).value),[130,0,0]);
+   assert.equal(C.financeSpend(entries).value,130);
+   const a=app(data,{now:'2026-11-29T23:30:00Z'});
+   assert.deepEqual([week,last,current].map(p=>a.periodTotals(p.from,p.to).spend.value),[130,0,0]);
+   assert.equal(a.periodTotals(week.from,week.to).posts.value,1);
+   assert.equal(a.periodTotals(last.from,last.to).posts.value,0);
+   assert.equal(C.campaignViewAudit(data,{through:'2026-11-29'}).results.dashboard[1].value,20);
+ }
+ assert.equal(ov.campaigns[0].rows[0].reportingWeekStart,undefined);
 });
