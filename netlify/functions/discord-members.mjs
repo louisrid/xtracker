@@ -1,4 +1,5 @@
 import {getStore} from '@netlify/blobs';
+import {saveDailyReport} from '../lib/reporting-history.mjs';
 const STORE='fanvue-discord-member-history-v1';
 import {readBotMemberCount,previousDay} from '../lib/discord-member-count.mjs';
 
@@ -36,7 +37,7 @@ export default async req=>{
     const previous=latest?history.find(h=>h.date===previousDay(latest.date))||null:null;
     const dailyChange=latest&&previous?latest.memberCount-previous.memberCount:null;
 
-    return Response.json({
+    const data={
       ok:true,
       source:liveCount!==null?'DISCORD_BOT_LIVE':historyLatest?.source||'DISCORD_INVITE_APPROXIMATE',
       latest,
@@ -44,7 +45,9 @@ export default async req=>{
       dailyChange,
       history,
       checkedAt:new Date().toISOString()
-    },{headers:{'cache-control':'no-store'}});
+    };
+    await saveDailyReport('discord-members',data);
+    return Response.json(data,{headers:{'cache-control':'no-store'}});
   }catch(error){
     console.error('Discord member history unavailable:',error);
     return Response.json({ok:false,error:'Discord member history temporarily unavailable'},{status:503});

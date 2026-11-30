@@ -4,6 +4,7 @@
 import ExcelJS from 'exceljs';
 import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
+import {saveDailyReport} from '../lib/reporting-history.mjs';
 import {hasSuspiciousZeroViews} from '../lib/metrics.mjs';
 import '../../public/fanvue-core.js';
 const Finance=globalThis.FanvueCore;
@@ -483,6 +484,11 @@ export default async function handler(request){
     }
     // Retain coherent verified groups across independent source failures.
     const dated=await persistReportingDates(store,result,{legacy});
+    // Preserve the actual prior-day payload before the live cache rolls over.
+    const priorDay=saved?.data?.checkedAt?Finance.londonDay(saved.data.checkedAt):'';
+    const nextDay=Finance.londonDay(dated.checkedAt);
+    if(priorDay&&priorDay<nextDay)await saveDailyReport('overview',saved.data,{force:true});
+    if(force||priorDay!==nextDay||saved?.data?.stale)await saveDailyReport('overview',dated,{force:true});
     try{await store.setJSON('latest',{at:new Date().toISOString(),data:dated});}catch{}
     return respond({...dated,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
   }catch{

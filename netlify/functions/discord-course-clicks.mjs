@@ -1,4 +1,5 @@
 import {getStore} from '@netlify/blobs';
+import {saveDailyReport} from '../lib/reporting-history.mjs';
 
 // Reuse the GET/HEAD beacon already sent by the Academy's tracked Discord button.
 // This is separate from X placements, Short.io reports and paid campaign clicks.
@@ -112,4 +113,11 @@ export function makeCourseClicksHandler({
   };
 }
 
-export default makeCourseClicksHandler();
+const liveHandler=makeCourseClicksHandler();
+export default async function handler(req){
+ const response=await liveHandler(req);
+ if(req.method==='GET'&&!isCourseBeacon(req)&&response.ok){
+  try{await saveDailyReport('discord-clicks',await response.clone().json());}catch{}
+ }
+ return response;
+}

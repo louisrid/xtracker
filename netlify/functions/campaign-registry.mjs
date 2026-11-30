@@ -2,6 +2,7 @@
 // Every write requires the existing ADMIN_KEY bearer token (timing-safe, as admin.mjs).
 // Uses only its own Blobs store; it never reads or writes any other store, sheet or feed.
 import {getStore} from '@netlify/blobs';
+import {saveDailyReport} from '../lib/reporting-history.mjs';
 import {json,adminKey} from '../lib/shared.mjs';
 import {REGISTRY_STORE,REGISTRY_KEY,MAX_BODY_BYTES,RegistryInputError,applyAction,publicView,fullView,authorised} from '../lib/campaign-registry.mjs';
 
@@ -43,4 +44,12 @@ export function makeRegistryHandler({storage=()=>getStore({name:REGISTRY_STORE,c
   };
 }
 
-export default makeRegistryHandler();
+const liveHandler=makeRegistryHandler();
+export default async function handler(req){
+ const response=await liveHandler(req);
+ if(req.method==='GET'&&response.ok)try{
+  const publicData=await response.clone().json();
+  await saveDailyReport('registry',{...publicData,checkedAt:new Date().toISOString()});
+ }catch{}
+ return response;
+}

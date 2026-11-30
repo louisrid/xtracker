@@ -5,6 +5,7 @@
   'use strict';
   const C=window.FanvueCore;
   const esc=C.escapeHtml;
+  const reportNow=()=>window.FanvueApp?.reportingDate?.now?.()??Date.now();
 
   /* 16px stroke icon family (lucide-style geometry, drawn for this product). */
   const P={
@@ -142,7 +143,8 @@
   }
   function stripCell(it){
     const m=numericMetric(it.metric,it.format),format=it.format||'count';
-    const shown=formatValue(m.value,format);
+    const unavailable=window.FanvueApp?.reportingDate?.historical?.()&&m.placeholder;
+    const shown=unavailable?'–':formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
@@ -184,7 +186,7 @@
     const type='bar';
     const select=measures.length>1?'<label class="fv-select"><span class="fv-sr">Chart metric</span><select data-chart-measure="'+esc(opts.id)+'">'+
       measures.map(m=>'<option value="'+esc(m.key)+'"'+(m.key===sel.key?' selected':'')+'>'+esc(m.label)+'</option>').join('')+'</select>'+icon('select',14)+'</label>':'';
-    const today=C.londonDay(Date.now()),week=C.weekStart(today),from=sel.weekFrom||week;
+    const today=C.londonDay(reportNow()),week=C.weekStart(today),from=sel.weekFrom||week;
     const scope=opts.headerNote||(sel.period==='Day'?{text:from===week?'This Week':from===C.addDays(week,-7)?'Last Week':C.dayShort(from),detail:C.dayShort(from)+' – '+C.dayShort(C.addDays(from,6))+' · Daily chart'}:null);
     const note=scope?'<span class="fv-chart-scope" title="'+esc(scope.detail||scope.text)+'" aria-label="'+esc(scope.detail||scope.text)+'">'+esc(scope.text)+'</span>':'';
     return '<section class="fv-panel fv-chart-panel" aria-labelledby="'+esc(opts.id)+'-t">'+panelHead(sel.title,'trend',select+note,opts.id+'-t')+
@@ -209,7 +211,7 @@
   function drawChart(host,m,type){
     const plot=host.querySelector('.fv-plot');if(!plot)return;
     const W=Math.max(180,plot.clientWidth||600),H=plot.clientHeight||190;
-    const allPoints=m.series||m.categories,pts=m.period==='Day'?weekSlots(allPoints,Date.now(),m.weekFrom):allPoints,cat=!m.series;
+    const allPoints=m.series||m.categories,pts=m.period==='Day'?weekSlots(allPoints,reportNow(),m.weekFrom):allPoints,cat=!m.series;
     const vals=pts.map(p=>C.num(p.value)).filter(v=>v!==null);
     let lo=Math.min(0,...vals),hi=Math.max(0,...vals);
     const nm=niceMax(Math.max(Math.abs(lo),Math.abs(hi)));
@@ -292,13 +294,13 @@
   }
   function ageCell(row,get){
     const v=get(row);
-    if(!v||!Number.isFinite(v.at)||v.at<=0||v.at>Date.now())return dashCell('No verified publication timestamp.');
+    if(!v||!Number.isFinite(v.at)||v.at<=0||v.at>reportNow())return dashCell('No verified publication timestamp.');
     const exact=v.dayOnly?new Date(v.at).toISOString().slice(0,10):new Date(v.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK time';
-    return '<time class="fv-age" datetime="'+new Date(v.at).toISOString()+'" data-age-at="'+v.at+'" data-age-day="'+(v.dayOnly?1:0)+'" title="'+esc(exact)+'">'+esc(ageText(v.at,v.dayOnly))+'</time>';
+    return '<time class="fv-age" datetime="'+new Date(v.at).toISOString()+'" data-age-at="'+v.at+'" data-age-day="'+(v.dayOnly?1:0)+'" title="'+esc(exact)+'">'+esc(ageText(v.at,v.dayOnly,reportNow()))+'</time>';
   }
   function refreshAges(root){
     if(document.hidden)return;
-    const now=Date.now();
+    const now=reportNow();
     for(const t of root.querySelectorAll('[data-age-at]')){
       const label=ageText(Number(t.dataset.ageAt),t.dataset.ageDay==='1',now);
       if(t.textContent!==label)t.textContent=label;

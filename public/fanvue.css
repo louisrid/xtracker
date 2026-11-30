@@ -3193,3 +3193,23 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 #fvShell #fvHeader #fvUpdated,#fvShell #fvPage .fv-filter-note,#fvShell #fvPage>.fv-kpi-context{font-size:var(--fv-fs-s);--fv-w-light:400;font-weight:var(--fv-w-light);line-height:1.45}
 #fvShell #fvPage .fv-notice-reason{--fv-w-light:500;font-weight:var(--fv-w-light);line-height:1.45}
 #fvShell .fv-refresh-progress-copy{--fv-w-light:400;font-weight:var(--fv-w-light);line-height:12px}
+
+/* One global reporting-date control. Reuse the existing header row and preserve
+   the refresh-status gap, KPI card sizes and original page spacing. */
+#fvShell #fvHeader #fvReportDateControl{position:relative;flex:0 0 auto;min-width:0;z-index:8}
+#fvShell #fvHeader #fvReportDateButton{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:94px;padding-inline:10px;background:#000;color:#FFF;border:1px solid #494949;font-size:var(--fv-fs-s);font-weight:var(--fv-w);touch-action:manipulation}
+#fvShell #fvHeader #fvReportDateButton.is-historical{border-color:#FFF}
+#fvShell #fvReportDatePopover[hidden]{display:none!important}
+#fvShell #fvReportDatePopover{position:absolute;top:calc(100% + 8px);right:0;display:flex;flex-direction:column;gap:10px;width:230px;max-width:calc(100vw - 24px);padding:12px;box-sizing:border-box;background:#111;border:1px solid #494949;border-radius:10px;z-index:30;color:#FFF;box-shadow:0 8px 24px #0008}
+#fvShell #fvReportDatePopover label{font-size:var(--fv-fs-s);font-weight:var(--fv-w-strong)}
+#fvShell #fvReportDateInput{width:100%;min-width:0;height:42px;padding:0 9px;box-sizing:border-box;border:1px solid #494949;border-radius:7px;background:#000;color:#FFF;color-scheme:dark;font:inherit}
+#fvShell .fv-date-actions{display:flex;gap:6px}
+#fvShell .fv-date-actions button{flex:1;min-height:38px;border:1px solid #494949;border-radius:7px;background:#000;color:#FFF;font-family:var(--fv-font);font-size:var(--fv-fs-s);font-weight:var(--fv-w);touch-action:manipulation}
+#fvShell #fvReportDatePopover p,#fvShell #fvPage>.fv-report-note{margin:0;color:#FFF;font-size:var(--fv-fs-s);--fv-w-light:400;font-weight:var(--fv-w-light);line-height:1.4}
+#fvShell #fvPage>.fv-report-note{margin:0 0 3px}
+#fvShell #fvPage :is(.fv-subnav,.fv-kpi-periods) button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:767px){
+ #fvShell #fvHeader #fvReportDatePopover{left:0;right:auto}
+ #fvShell #fvHeader #fvReportDateButton{height:44px;min-height:44px;min-width:94px}
+ #fvShell #fvHeader #fvHeaderExtra:not(:empty) .fv-control{max-width:92px;overflow:hidden;white-space:nowrap}
+}

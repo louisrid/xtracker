@@ -1,6 +1,7 @@
 // Read only public publisher identities. Payment/contact columns are never returned.
 import ExcelJS from 'exceljs';
 import {getStore} from '@netlify/blobs';
+import {saveDailyReport} from '../lib/reporting-history.mjs';
 import snapshot from '../lib/publisher-directory-snapshot.mjs';
 const SHEET='1NYULTB2NwUhMZvEBBbR6COy2tCHoZihcTwwJsGdkmrY';
 const text=c=>{const v=c?.value;return String(v?.text??v?.result??(typeof v==='object'?'':v)??'').trim();};
@@ -37,4 +38,9 @@ export function createDirectoryHandler({storeFactory=()=>getStore({name:'fanvue-
     return Response.json({...snapshot,...saved,ok:true,stale:true});
   }
 };}
-export default createDirectoryHandler();
+const liveHandler=createDirectoryHandler();
+export default async function handler(){
+ const response=await liveHandler();
+ if(response.ok)try{await saveDailyReport('directory',await response.clone().json());}catch{}
+ return response;
+}

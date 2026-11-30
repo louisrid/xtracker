@@ -61,14 +61,16 @@
     window.FanvueApp?.rerender?.(true);
     return !reg.error;
   }
+  const viewRegistry=()=>window.FanvueApp?.reportingDate?.registry?.()||reg;
   const find=slug=>reg.campaigns.find(c=>c.slug===slug)||null;
+  const findView=slug=>(viewRegistry().campaigns||[]).find(c=>c.slug===slug)||null;
   const app=()=>window.XTrackerApp;
   const unlocked=()=>Boolean(app()?.isUnlocked?.());
 
   /* ---------- added campaign page ---------- */
   function addedPage(slug){
-    const c=find(slug);
-    if(!c&&!reg.loaded)return {title:'Campaign',refreshLabel:'',body:window.FanvueApp.customCampaignBody(slug,[],null,'Campaign')};
+    const c=findView(slug);
+    if(!c&&!viewRegistry().loaded&&!window.FanvueApp?.reportingDate?.historical?.())return {title:'Campaign',refreshLabel:'',body:window.FanvueApp.customCampaignBody(slug,[],null,'Campaign')};
     if(!c)return null;
     const D=window.FanvueApp.data,ov=D.overview(),xa=D.campaign('x-articles');
     const linked=c.dataLink?(xa?.sourceCampaigns||[]).find(s=>s.id===c.dataLink):null;
@@ -229,6 +231,7 @@
     try{return await app().requestUnlock();}catch{return false;}
   }
   async function begin(target){
+    if(window.FanvueApp?.reportingDate?.historical?.())return;
     if(!await ensureUnlocked())return;
     if(target.type==='manage'||target.type==='new'){
       try{const full=await app().registryWrite({action:'list'});if(full.ok)apply(full);}catch{}
@@ -294,11 +297,11 @@
   function install(){
     const A=window.FanvueApp;if(!A)return;
     const h=A.hooks;
-    h.navAddButton=()=>'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
-    h.navExtra=active=>reg.campaigns.map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
+    h.navAddButton=()=>window.FanvueApp?.reportingDate?.historical?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
+    h.navExtra=active=>(viewRegistry().campaigns||[]).map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
     h.addedRoute=slug=>addedPage(slug);
-    h.override=key=>reg.builtIns[key]?{icon:reg.builtIns[key].icon,color:reg.builtIns[key].color}:null;
-    h.extraBody=key=>{const o=reg.builtIns[key];return o&&(o.owner||o.objective||o.notes||o.links?.length||o.startDate||o.endDate||o.budget||o.status!=='Planned')?render.info(o):'';};
+    h.override=key=>{const b=viewRegistry().builtIns?.[key];return b?{icon:b.icon,color:b.color}:null;};
+    h.extraBody=key=>{const o=viewRegistry().builtIns?.[key];return o&&(o.owner||o.objective||o.notes||o.links?.length||o.startDate||o.endDate||o.budget||o.status!=='Planned')?render.info(o):'';};
     h.headerExtra=(r,page)=>{
       if(!unlocked())return '';
       if(r.kind==='added'&&find(r.key))return '<button type="button" class="fv-control" data-fv-edit="added:'+esc(r.key)+'">'+U.icon('edit',14)+'Edit campaign</button>';

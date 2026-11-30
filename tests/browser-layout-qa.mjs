@@ -191,6 +191,35 @@ try{
       await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
     }
   }
+  // Same selector across the shell. A selected historical date persists across
+  // routes, is unaffected by live updates, and is cleared by explicit refresh.
+  await open('home','Dashboard');
+  const historic=await page.evaluate(()=>{
+    const C=window.FanvueCore,date=C.addDays(C.londonDay(Date.now()),-1),stamp=date+'T23:00:00Z';
+    const ov=JSON.parse(JSON.stringify(window.XTrackerCampaignReporting.getData()));
+    ov.checkedAt=stamp;ov.ok=true;ov.viewHistoryVersion=2;
+    for(const c of ov.campaigns)for(const r of c.rows||[]){r.paidAt=date;r.postedAt=date;r.metricAt=stamp;}
+    return {ok:true,date,mode:'saved',capturedAt:stamp,overview:ov,discord:window.XTrackerCampaignReporting.discord(),directory:{accounts:[]},registry:{campaigns:[],builtIns:{},loaded:true},coverage:{campaigns:'saved',members:'saved',clicks:'saved'}};
+  });
+  await context.route('**/.netlify/functions/reporting-history?*',async route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(historic)}));
+  const priorCalls=qaRefreshCalls;
+  await page.locator('#fvReportDateButton').click();
+  await page.locator('#fvReportYesterday').click();
+  await page.waitForFunction(date=>document.querySelector('#fvShell').dataset.reportDate===date&&document.querySelector('.fv-report-note')?.textContent.includes('Saved report'),historic.date);
+  const previous=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
+  await page.evaluate(()=>window.dispatchEvent(new Event('xtracker:campaign-overview')));
+  assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),previous,'live updates cannot replace the selected archive');
+  await open('gta-vi','GTA VI');
+  assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),historic.date,'global date across pages');
+  assert.equal(qaRefreshCalls,priorCalls,'history selection never starts provider work');
+  await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
+  await page.waitForFunction(()=>document.querySelector('#fvShell').dataset.reportDate==='today'&&document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period==='this-week');
+  assert.equal(await page.locator('#fvReportDateLabel').innerText(),'Today');
+  assert.equal(qaRefreshCalls,priorCalls+1);
+  qaJob={...qaJob,state:'complete',completed:qaJob.total,label:'Updated',finishedAt:new Date().toISOString()};
+  await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
+  await open('home','Dashboard');assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),'today');
   await open('gta-vi','GTA VI');
   const trafficRoute=route=>!['discord','x-articles/rts'].includes(route);
   const reconcileHeadlineCpc=async(label)=>{

@@ -850,3 +850,32 @@ test('detailed audit uses same per-post observations as UI, with exact baseline 
  const a=app(ov,{gta:{history:[{id,at:'2026-11-29T15:00:00Z',views:999999}]}});
  assert.equal(a.periodTotals('2026-11-23','2026-11-29').views.value,100);
 });
+
+
+// Global historical reporting: saved snapshots take precedence and never
+// inherit a later counter or provider refresh.
+test('history archives preserve one latest verified UK-day snapshot, reject stale and older writes',async()=>{
+ const {saveDailyReport,readDailyReport}=await import('../netlify/lib/reporting-history.mjs');
+ const data=new Map(),storage={async get(k){return data.get(k)?.data||null;},async getWithMetadata(k){return data.get(k)||null;},async setJSON(k,v,o){const p=data.get(k);if(o.onlyIfNew&&p||o.onlyIfMatch&&o.onlyIfMatch!==p?.etag)return {modified:false};data.set(k,{data:v,etag:String((Number(p?.etag)||0)+1)});return {modified:true};}};
+ const date='2026-11-29',first={ok:true,checkedAt:date+'T12:00:00Z',campaigns:[],sourceHealth:{}},last={...first,checkedAt:date+'T23:35:00Z'};
+ const now=Date.parse('2026-11-30T12:00:00Z');
+ assert.equal(await saveDailyReport('overview',first,{store:storage,now}),true);
+ assert.equal(await saveDailyReport('overview',last,{store:storage,now,force:true}),true);
+ await saveDailyReport('overview',first,{store:storage,now,force:true});
+ assert.equal(await saveDailyReport('overview',{...last,stale:true},{store:storage,now}),false);
+ assert.equal((await readDailyReport('overview',date,storage)).checkedAt,last.checkedAt);
+ assert.equal(await readDailyReport('overview','2026-11-28',storage),null);
+});
+test('historical reconstruction uses dated history, never later lifetime totals or future paid allocations',async()=>{
+ const {reconstructOverview,readReportingHistory}=await import('../netlify/lib/reporting-history.mjs');
+ const id='2122351628162641990',row={code:'A',paid:true,posted:true,cost:100,reportingWeekStart:'2026-11-23',postUrl:url(id),views:999,clicks:99,metricAt:'2026-11-30T12:00:00Z'};
+ const ov={ok:true,checkedAt:'2026-11-30T12:00:00Z',campaigns:[campaign('x-articles',[row,{...row,code:'future',cost:500,reportingWeekStart:'2026-11-30'}],{history:[{id,at:'2026-11-22T12:00:00Z',views:100},{id,at:'2026-11-29T23:00:00Z',views:200},{id,at:'2026-11-30T12:00:00Z',views:999}],clickHistory:[{code:'A',date:'2026-11-29',clicks:7},{code:'A',date:'2026-11-30',clicks:92}],clickHistoryReady:true})]};
+ const past=reconstructOverview(ov,'2026-11-29'),c=past.campaigns[0];
+ assert.equal(c.rows.length,1);assert.equal(c.rows[0].views,200);assert.equal(c.rows[0].clicks,null);assert.equal(c.clickHistory.length,1);
+ assert.equal(C.campaignViewAudit(past,{through:'2026-11-29'}).results.dashboard[1].value,100);
+ assert.equal(reconstructOverview(ov,'2026-10-01'),null);assert.equal(ov.campaigns[0].rows[0].views,999);
+ const missingStore={get:async()=>null};
+ const response=await readReportingHistory('2026-11-29',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov});
+ assert.equal(response.mode,'reconstructed');assert.equal(response.overview.campaigns[0].rows[0].views,200);
+ assert.equal(await readReportingHistory('2026-11-30',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov}),null);
+});

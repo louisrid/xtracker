@@ -49,6 +49,8 @@ jobs:
           node --check netlify/functions/tracker-refresh.mjs
           node --check netlify/functions/tracker-refresh-background.mjs
           node --check netlify/functions/campaign-overview.mjs
+          node --check netlify/functions/reporting-history.mjs
+          node --check netlify/lib/reporting-history.mjs
           node --check netlify/lib/quoted-originals.mjs
           node --check netlify/lib/gta-x-metrics.mjs
       - name: Run new reporting, GTA, X and integrity tests
