@@ -121,6 +121,18 @@ try{
    assert.equal(await page.locator('#fvPage>.fv-subnav [aria-pressed="true"]').getAttribute('data-view'),'tracked',route+' default tracked');
    assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),'all-time',route+' default lifetime');
   }
+  // Browser reload must discard old scope/period hashes while preserving the page.
+  if(viewport.width===430||viewport.width===1440){
+   for(const [route,title] of [['home','Dashboard'],['gta-vi','GTA VI'],['x-articles','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['campaign/qa-campaign','QA Campaign']]){
+    await open(route,title);
+    await page.locator('#fvPage>.fv-subnav [data-view="overview"]').click();
+    await page.waitForFunction(()=>document.querySelector('#fvPage>.fv-subnav [data-view="overview"]')?.getAttribute('aria-pressed')==='true');
+    await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
+    await page.waitForFunction(()=>document.querySelector('#fvPage>.fv-kpi-periods [data-period="last-week"]')?.getAttribute('aria-pressed')==='true');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(route=>location.hash==='#'+route&&document.querySelector('#fvPage>.fv-subnav [data-view="tracked"]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#fvPage>.fv-kpi-periods [data-period="all-time"]')?.getAttribute('aria-pressed')==='true',route);
+   }
+  }
   // Manual refresh: test the real UI against a deliberately controlled asynchronous source.
   await open('home/overview','Dashboard');
   const geometryBefore=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));

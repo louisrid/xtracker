@@ -60,6 +60,9 @@ try{
   return number.innerText({timeout:15000});
  };
  const check=async(label)=>{
+  // Default landing is Tracked; the total-spend reconciliation explicitly requires Overview.
+  await page.evaluate(()=>{location.hash='home/overview';});
+  await page.waitForFunction(()=>document.querySelector('#fvPage>.fv-subnav [data-view="overview"]')?.getAttribute('aria-pressed')==='true');
   await page.waitForFunction(()=>!window.XTrackerCampaignReporting.status().loading&&window.XTrackerCampaignReporting.getData()?.campaigns?.filter(c=>c.id.startsWith('gta-')).every(c=>typeof c.spendKnown==='number'),{},{timeout:100000});
   const data=await page.evaluate(([monday,today,lastMonday,lastSunday])=>{const a=window.FanvueApp.reporting;return {week:a.periodTotals(monday,today).spend.value,last:a.periodTotals(lastMonday,lastSunday).spend.value};},[monday,today,lastMonday,lastSunday]);
   assert.ok(data.week>=0,label+' non-negative paid-only weekly spend');
@@ -138,6 +141,7 @@ try{
  console.log('LIVE Short.io domain verification '+JSON.stringify(domains));
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.FanvueApp?.reporting&&window.XTrackerCampaignReporting?.getData?.()?.campaigns?.length,{},{timeout:100000});
+ await page.waitForFunction(()=>document.querySelector('#fvPage>.fv-subnav [data-view="tracked"]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#fvPage>.fv-kpi-periods [data-period="all-time"]')?.getAttribute('aria-pressed')==='true');
  await check('after browser reload');
  for(const route of ['gta-vi','x-articles','of-terms','guru-promotion','discord']){
   await page.evaluate(route=>{location.hash=route;},route);

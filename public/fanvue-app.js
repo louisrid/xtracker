@@ -1657,6 +1657,14 @@
     // validated Discord adapter instead of the superseded standalone scripts.
     window.XTrackerDiscordMembers={refresh:()=>D.rep()?.refreshDiscord?.(true)};
     window.XTrackerDiscordCourse={refresh:()=>D.rep()?.refreshDiscord?.(true)};
+    // Browser reload is a fresh landing view, not a continuation of an old filter URL.
+    // Keep intentional deep links when opened normally and leave record pages untouched.
+    const navigation=window.performance?.getEntriesByType?.('navigation')?.[0];
+    if(navigation?.type==='reload'||(!navigation&&window.performance?.navigation?.type===1)){
+      const route=parseHash();
+      const landing=route.kind==='added'?'campaign/'+route.key:route.kind==='page'&&(route.key==='home'||NAV_ORDER.includes(route.key)||route.key==='discord')?route.key:'';
+      if(landing)history.replaceState(history.state,'','#'+landing);
+    }
     onHash();
     document.fonts?.ready?.then(queueNavFit);
   }
