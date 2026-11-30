@@ -19,7 +19,7 @@ function app(overview,extras={}){
   const context=vm.createContext({window,location:{hash:'#home'},document:{readyState:'loading',addEventListener(){}},URL,Intl,Date:TestDate,Math,Map,Set,Number,String,Array,Object,JSON,console,setTimeout,clearTimeout});
   vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);
   vm.runInContext(readFileSync('public/fanvue-app.js','utf8'),context);
-  return {...window.FanvueApp.reporting,parseHash:window.FanvueApp.parseHash};
+  return {...window.FanvueApp.reporting,parseHash:window.FanvueApp.parseHash,ui:window.FanvueUI};
 }
 test('planned bookings never become paid; legacy synthetic flags are removed idempotently',()=>{
   const input=[{campaign:'GTAQ2',paid:false,cost:100},{campaign:'GTAM',paid:true,planned:true,cost:50},{campaign:'GTAM',paid:true,cost:180}];
@@ -1013,4 +1013,41 @@ test('paid post KPI includes pending paid bookings in their spend week and exclu
  assert.equal(paid.metric.value,3);assert.equal(paid.series.reduce((n,r)=>n+r.value,0),3);
  assert.equal(a.paidPostReport([make(9,{paidAt:'',reportingWeekStart:'2026-11-30',purchasedPosts:2})].map(raw=>({raw,platform:'X',type:'QRT',account:raw.publisher,parent:'GTA VI'})),week).series.find(r=>r.week==='assigned').value,2);
  for(const key of ['home','gta-vi'])assert.match(a.pages[key]({view:'tracked',period:'this-week'}).body,/>Paid Posts</);
+});
+
+test('every daily measure and its table use the same selected week and reporting cutoff',()=>{
+ const now='2026-11-30T12:00:00Z',date='2026-11-30',prior='2026-11-23';
+ const a=app({campaigns:[]},{now});
+ const points=[{week:prior,label:'old',value:3},{week:date,label:'new',value:17},{week:'2026-12-01',label:'future',value:99}];
+ const make=(key)=>({key,label:key,title:key,period:'Day',unit:key,series:points});
+ for(const [from,to,value] of [[prior,'2026-11-29',3],[date,date,17]]){
+  a.ui.chartPanel({id:'scope-test',allowEmptyWeek:true,dailyRange:{from,to},measures:['clicks','gained','posts'].map(make)},{});
+  for(const key of ['clicks','gained','posts']){
+   const m=a.ui.getMeasure('scope-test',key);
+   assert.equal(m.weekFrom,from);assert.equal(m.weekTo,to);
+   assert.deepEqual(Array.from(m.series,p=>p.value),[value]);
+   const slots=a.ui.chartPoints(m,Date.parse(now));assert.equal(slots.length,7);assert.equal(slots[0].value,value);assert.equal(slots[1].value,null);
+   const table=a.ui.chartBody(m,'table');assert.equal((table.match(/<tr>/g)||[]).length,8);assert.doesNotMatch(table,/>99</);
+  }
+ }
+});
+test('campaign daily click and view scopes use renderer period and tracking classification',()=>{
+ const day='2026-11-30',prior='2026-11-23',now=day+'T12:00:00Z';
+ const pid=n=>String((BigInt(Date.parse(prior+'T12:00:00Z')-1288834974657)<<22n)+BigInt(n));
+ const tracked={code:'T',campaign:'GTAQ',publisher:'Tracked',trackingUrl:'https://example.com/t',postUrl:url(pid(1)),paid:true,posted:true,cost:100};
+ const untracked={...tracked,code:'U',publisher:'Untracked',trackingUrl:'',postUrl:url(pid(2))};
+ const history=[{id:pid(1),at:prior+'T20:00:00Z',views:10},{id:pid(1),at:day+'T10:00:00Z',views:25},{id:pid(2),at:prior+'T20:00:00Z',views:70},{id:pid(2),at:day+'T10:00:00Z',views:80}];
+ const clickHistory=[{code:'T',trackingUrl:tracked.trackingUrl,date:prior,clicks:4},{code:'T',trackingUrl:tracked.trackingUrl,date:day,clicks:9},{code:'U',date:day,clicks:100}];
+ const a=app({campaigns:[campaign('gta-qrts',[tracked,untracked],{history,clickHistory,clickHistoryReady:true})]},{now});
+ for(const [period,from,to,clicks] of [['last-week',prior,'2026-11-29',4],['this-week',day,day,9],['all-time',day,day,9]]){
+   for(const view of ['overview','tracked','untracked']){
+    a.pages['gta-vi']({view,period});
+    for(const key of ['clicks','gained','posts','published']){
+      const m=a.ui.getMeasure('gta-chart',key);assert.equal(m.weekFrom,from);assert.equal(m.weekTo,to);
+      assert.ok(m.series.every(p=>p.week==='assigned'||(p.week>=from&&p.week<=to)));
+    }
+    const m=a.ui.getMeasure('gta-chart','clicks');
+    assert.equal(m.series.reduce((sum,p)=>sum+p.value,0),view==='untracked'?0:clicks);
+   }
+ }
 });
