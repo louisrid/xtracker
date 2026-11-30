@@ -77,6 +77,13 @@ const ownerWeeks=[
  {gid:274433746,tabs:['X Accounts 12 (GTA)'],week:'2026-11-16',cutoff:'2026-11-30',confirmedOn:'30 Nov 2026'}
 ];
 function ownerWeekRule(row){
+ const actualPaid=paymentDay(row?.paidAt);
+ if(row?.sourceReportingWeekPolicy==='unassigned')return null;
+ if(row?.sourceReportingWeekPolicy==='assigned'){
+   const week=paymentDay(row.sourceReportingWeekStart),cutoff=paymentDay(row.sourceReportingWeekCutoff);
+   if(!week||!cutoff||new Date(week+'T12:00:00Z').getUTCDay()!==1||cutoff<week)return null;
+   return actualPaid&&actualPaid>cutoff?null:{week,cutoff,confirmedOn:'spreadsheet metadata'};
+ }
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
  const rule=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
  // These are historical classifications, not a permanent assignment for new payments.
@@ -89,10 +96,12 @@ function reconcileRow(row,campaign,paidRepost=false){
  const source=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(source),week=rule?.week||'';
  // Remove stale historical classification from cached rows when a later real payment is known.
  const {reportingWeekStart,reportingWeekSource,...rest}=source;
- const r=!week&&String(reportingWeekSource||'').startsWith('Owner-confirmed source sheet reporting week')?rest:source;
+ const tagged=['assigned','unassigned'].includes(source.sourceReportingWeekPolicy);
+ const oldWeek=String(reportingWeekSource||'').startsWith('Owner-confirmed source sheet reporting week')||(tagged&&String(reportingWeekSource||'').startsWith('Owner-confirmed Guru RT batch'));
+ const r=!week&&oldWeek?rest:source;
  // Owner confirmed the existing Guru RT batch belongs to 23–29 November.
  // Classify only sheet-paid repost bookings; preserve real original-post dates.
- if(campaign.id==='guru-rts'&&paidRepost&&(r.sourceTab==='X Accounts 11 (Article RTs)'||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))
+ if(!tagged&&campaign.id==='guru-rts'&&paidRepost&&(['X Accounts 11 (Article RTs)','X Accounts 11 (Guru RTs)'].includes(r.sourceTab)||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))
    return {...r,reportingWeekStart:'2026-11-23',reportingWeekSource:'Owner-confirmed Guru RT batch (29 Nov 2026)',reportingNoSpendWeeks:[]};
  if(week){
    const {reportingUndatedHistorical,...classified}=r;

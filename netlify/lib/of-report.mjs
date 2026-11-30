@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import {readPromotionSheetMetadata} from './promotion-sheet-metadata.mjs';
 import {paymentDay,paymentDetailsDate} from './payment-dates.mjs';
 import {value,link} from './sheet-source.mjs';
 export const OF_SHEET_ID='1D8rI3BuuFHIemYZY92QFiHDMkj876F8oiwpDR6sMiTE';
@@ -7,7 +8,7 @@ export const ofCode=code=>/^OF[1-9]\d*$/.test(String(code||''));
 export function parseOfWorkbook(workbook){
   const sheet=workbook.getWorksheet(OF_TAB);
   if(!sheet)throw new Error('OF campaign source tab missing');
-  const publishers=[],seen=new Set();
+  const publishers=[],seen=new Set(),metadata=readPromotionSheetMetadata(sheet,'OF_TERMS');
   let paymentColumn=0,detailsColumn=0;sheet.getRow(7).eachCell((c,i)=>{const name=String(value(c)).trim();if(/^(PAID DATE|PAYMENT DATE|PAID AT)$/i.test(name))paymentColumn=i;if(/^PAYMENT DETAILS$/i.test(name))detailsColumn=i;});
   for(let row=8;row<=sheet.rowCount;row++){
     const r=sheet.getRow(row),c=n=>r.getCell(n),publisher=String(value(c(2))).trim();
@@ -20,7 +21,7 @@ export function parseOfWorkbook(workbook){
     if(cost!==null&&(!Number.isFinite(cost)||cost<0))throw new Error('Invalid OF amount at row '+row);
     const truth=n=>value(c(n))===true||String(value(c(n))).trim().toUpperCase()==='TRUE';
     const explicitDate=paymentDay(paymentColumn?value(c(paymentColumn)):null),payment=truth(21)&&!explicitDate?paymentDetailsDate(detailsColumn?value(c(detailsColumn)):null,cost):{};
-    publishers.push({code,publisher,campaignId:'C001',sourceRow:row,sourceTab:OF_TAB,profileUrl:link(c(3)),articleUrl:link(c(4)),trackingUrl,postUrl:link(c(7)),cost,paid:truth(21),posted:truth(22),paidAt:explicitDate||payment.paidAt||'',...payment});
+    publishers.push({code,publisher,campaignId:'C001',sourceRow:row,sourceTab:OF_TAB,sourceGid:510249882,...metadata,profileUrl:link(c(3)),articleUrl:link(c(4)),trackingUrl,postUrl:link(c(7)),cost,paid:truth(21),posted:truth(22),paidAt:explicitDate||payment.paidAt||'',...payment});
   }
   return publishers;
 }
