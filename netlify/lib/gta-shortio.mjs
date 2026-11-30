@@ -71,7 +71,37 @@ export function retainDailyHistory(fresh,previous,start,end){
   }
   return [...map.values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
-export async function readClicks(p,{key=globalThis.Netlify?.env?.get('SHORT_IO_API_KEY')??process.env.SHORT_IO_API_KEY,fetcher=fetch,store,force=false,now=Date.now(),linkTotals=false,cacheOnly=false,dailyHistory=false}={}){
+// Private provider metadata. This cache is never spread into public click results.
+const registryBucket=()=>getStore({name:'fanvue-shortio-registry-v1',consistency:'strong'});
+const registryKey=link=>createHash('sha256').update('shortio-registry-v1|'+link.url).digest('hex');
+const registryCampaigns=new Set(['GTAQ','GTAQ2','GTAM']);
+function destinationMetadata(link,expanded,now){
+  if(typeof expanded?.idString!=='string'||!expanded.idString||typeof expanded.originalURL!=='string'||expanded.originalURL.length>8192)return null;
+  let url;try{url=new URL(expanded.originalURL);}catch{return null;}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return null;
+  const utm=Object.fromEntries(['utm_source','utm_medium','utm_campaign','utm_content','utm_term'].map(k=>[k,url.searchParams.getAll(k)]));
+  // Preserve multiple values rather than silently accepting an ambiguous UTM.
+  return {trackingUrl:link.url,domain:link.domain,path:link.path,shortIoLinkId:expanded.idString,destinationUrl:expanded.originalURL,utm,observedAt:new Date(now).toISOString()};
+}
+async function captureRegistry(link,expanded,now,store){
+  const current=destinationMetadata(link,expanded,now);if(!current)return;
+  // Metadata persistence must never turn a successful click reading into a failed one.
+  try{
+    const bucket=store||registryBucket(),key=registryKey(link),previous=await bucket.get(key,{type:'json'});
+    if(previous&&Date.parse(previous.observedAt)>now)return;
+    const same=previous?.destinationUrl===current.destinationUrl&&previous?.shortIoLinkId===current.shortIoLinkId;
+    const versions=Array.isArray(previous?.previousObservations)?previous.previousObservations.slice():[];
+    if(previous&&!same){const {previousObservations,...observed}=previous;versions.push(observed);}
+    await bucket.setJSON(key,{...current,firstObservedAt:same?(previous.firstObservedAt||previous.observedAt):current.observedAt,previousObservations:versions.slice(-50)});
+  }catch{}
+}
+export async function readRegistryMetadata(value,{store}={}){
+  const link=trackingLink(value);if(!link)return null;
+  const data=await (store||registryBucket()).get(registryKey(link),{type:'json'});
+  if(!data||data.trackingUrl!==link.url||typeof data.shortIoLinkId!=='string'||!data.destinationUrl||!Number.isFinite(Date.parse(data.observedAt)))return null;
+  return data;
+}
+export async function readClicks(p,{key=globalThis.Netlify?.env?.get('SHORT_IO_API_KEY')??process.env.SHORT_IO_API_KEY,fetcher=fetch,store,registryStore,force=false,now=Date.now(),linkTotals=false,cacheOnly=false,dailyHistory=false}={}){
   const link=trackingLink(p.trackingUrl),start=linkTotals?null:publicationTime(p.postUrl);
   if(!link||(!linkTotals&&(!p.posted||!start)))return {clicks:null,clickAt:null,clickStartAt:start,clickError:p.posted?'Short.io link or live post unavailable.':'Awaiting publication; clicks excluded.'};
   const cache=store||getStore({name:'fanvue-gta-shortio-v1',consistency:'strong'});
@@ -88,6 +118,7 @@ export async function readClicks(p,{key=globalThis.Netlify?.env?.get('SHORT_IO_A
     const expanded=await api('https://api.short.io/links/expand?'+new URLSearchParams({domain:link.domain,path:link.path}),key,fetcher);
     const id=expanded.idString;
     if(typeof id!=='string'||!id)throw Error('Short.io link unavailable');
+    if(linkTotals&&registryCampaigns.has(p.campaign))await captureRegistry(link,expanded,now,registryStore||store);
     const end=new Date(now).toISOString();
     const data=await api('https://statistics.short.io/statistics/link/'+encodeURIComponent(id)+'?'+new URLSearchParams(linkTotals?{period:'total',tz:'UTC'}:{period:'custom',startDate:start,endDate:end,tz:'UTC'}),key,fetcher);
     // Human-click cache keys are isolated from legacy total-click readings.
