@@ -231,7 +231,7 @@
     try{return await app().requestUnlock();}catch{return false;}
   }
   async function begin(target){
-    if(window.FanvueApp?.reportingDate?.historical?.())return;
+    if(window.FanvueApp?.reportingDate?.selectedHistory?.())return;
     if(!await ensureUnlocked())return;
     if(target.type==='manage'||target.type==='new'){
       try{const full=await app().registryWrite({action:'list'});if(full.ok)apply(full);}catch{}
@@ -297,7 +297,7 @@
   function install(){
     const A=window.FanvueApp;if(!A)return;
     const h=A.hooks;
-    h.navAddButton=()=>window.FanvueApp?.reportingDate?.historical?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
+    h.navAddButton=()=>window.FanvueApp?.reportingDate?.selectedHistory?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
     h.navExtra=active=>(viewRegistry().campaigns||[]).map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
     h.addedRoute=slug=>addedPage(slug);
     h.override=key=>{const b=viewRegistry().builtIns?.[key];return b?{icon:b.icon,color:b.color}:null;};

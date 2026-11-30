@@ -16,16 +16,25 @@
   let reportDate='',reportBundle=null,reportError='',reportLoading=false,reportGeneration=0;
   const reportCache=new Map();
   const realDay=()=>C.londonDay(Date.now());
-  const historical=()=>!!reportDate;
+  // The selected date only anchors weekly reports. All Time always uses the
+  // ordinary live source data and clock, without changing the global selection.
+  const selectedHistory=()=>!!reportDate;
+  function liveAllTime(route=current){
+    if(route.kind==='page'&&route.key==='home')return route.view==='all-time';
+    if(route.kind==='page'&&route.key==='discord')return (KPI_PERIODS.some(([key])=>key===route.view)?route.view:pageState('discord').period)==='all-time';
+    if(route.kind==='added')return pageState('added:'+route.key).period==='all-time';
+    return route.kind==='page'&&NAV_ORDER.includes(route.key)&&pageState(route.key).period==='all-time';
+  }
+  const historical=()=>selectedHistory()&&!liveAllTime();
   function reportNow(){
-    if(!reportDate)return Date.now();
+    if(!historical())return Date.now();
     const captured=Date.parse(reportBundle?.capturedAt||'');
     if(Number.isFinite(captured)&&C.londonDay(captured)===reportDate)return captured;
     let end=Date.parse(C.addDays(reportDate,1)+'T00:00:00Z')-1;
     if(C.londonDay(end)!==reportDate)end-=3600000;
     return end;
   }
-  const reportDay=()=>reportDate||realDay();
+  const reportDay=()=>historical()?reportDate:realDay();
   const reconstruction=()=>historical()&&reportBundle?.mode==='reconstructed';
   /* ---------- data bridge (read-only) ---------- */
   const D={
@@ -319,7 +328,7 @@
     ensure('overview');ensure('discord');ensure('gta');ensure('of');
     const ov=D.overview(),S=summaries(),today=C.londonDay(reportNow()),ws=C.weekStart(today),lws=C.addDays(ws,-7),lwe=C.addDays(ws,-1);
     const tabs=[{key:'this-week',label:'This Week'},{key:'last-week',label:'Last Week'},{key:'all-time',label:'All Time'}];
-    const active=tabs.some(t=>t.key===st.view)&&!(reconstruction()&&st.view==='all-time')?st.view:'this-week';
+    const active=tabs.some(t=>t.key===st.view)?st.view:'this-week';
     const period=active==='all-time'?null:active==='this-week'?{from:ws,to:today}:{from:lws,to:lwe};
     const dc=discordStats(ws,today,lws,lwe),community=active==='all-time'?dc.all:active==='this-week'?dc.week:dc.last;
     const load=M.loading();let paid={clicks:load,views:load,spend:load,cpc:load};
@@ -580,10 +589,10 @@
   // Each campaign page opens on an Overview (totals, chart and one summary row per group).
   // Every group has its own tab with its own KPIs, chart and placement table.
   function subTabs(tabs,active){
-    return '<nav class="fv-segments fv-subnav" aria-label="Campaign sections">'+tabs.map(t=>'<button type="button" data-view="'+esc(t.key)+'"'+(reconstruction()&&t.key==='all-time'?' disabled title="No saved lifetime snapshot for this date"':'')+' aria-pressed="'+(t.key===active)+'"'+(t.key===active?' aria-current="page"':'')+'>'+esc(t.label)+(t.n!==undefined?'<span class="fv-subnav-n">'+esc(C.full(t.n))+'</span>':'')+'</button>').join('')+'</nav>';
+    return '<nav class="fv-segments fv-subnav" aria-label="Campaign sections">'+tabs.map(t=>'<button type="button" data-view="'+esc(t.key)+'"'+' aria-pressed="'+(t.key===active)+'"'+(t.key===active?' aria-current="page"':'')+'>'+esc(t.label)+(t.n!==undefined?'<span class="fv-subnav-n">'+esc(C.full(t.n))+'</span>':'')+'</button>').join('')+'</nav>';
   }
   const KPI_PERIODS=[['this-week','This Week'],['last-week','Last Week'],['all-time','All Time']];
-  const selectedPeriod=(page,st={})=>{const selected=KPI_PERIODS.some(([k])=>k===st.period)?st.period:pageState(page).period||'this-week';return reconstruction()&&selected==='all-time'?'this-week':selected;};
+  const selectedPeriod=(page,st={})=>KPI_PERIODS.some(([k])=>k===st.period)?st.period:pageState(page).period||'this-week';
   function periodRange(active){
     if(active==='all-time')return null;
     const today=C.londonDay(reportNow()),ws=C.weekStart(today);
@@ -593,7 +602,7 @@
     const active=selectedPeriod(page,st);
     return (only?overviewTabs():'')+'<nav class="fv-segments fv-kpi-periods" aria-label="KPI reporting period">'+KPI_PERIODS.map(([key,label])=>{
       const s=discordPeriods&&(key==='all-time'?discordPeriods.all:key==='last-week'?discordPeriods.last:discordPeriods.week);
-      return '<button type="button" data-period="'+key+'"'+(reconstruction()&&key==='all-time'?' disabled title="No saved lifetime snapshot for this date"':'')+' aria-pressed="'+(active===key)+'"'+(discordPeriods?' title="'+esc(discordScope(key,s))+'"':'')+'>'+label+'</button>';
+      return '<button type="button" data-period="'+key+'"'+' aria-pressed="'+(active===key)+'"'+(discordPeriods?' title="'+esc(discordScope(key,s))+'"':'')+'>'+label+'</button>';
     }).join('')+'</nav>';
   }
   function scopedViews(history,period){
@@ -1184,13 +1193,14 @@
   }
   function render(){
     U.hideTip();
-    if(historical()&&current.kind==='records'){
+    if(selectedHistory()&&current.kind==='records'){
       history.replaceState(history.state,'','#'+RECORDS[current.key].parent);
       current=parseHash();
     }
     const r=current;
     const shell=$('fvShell');
-    shell.dataset.reportDate=reportDate||'today'; // Keep the navigation state across feed updates and route changes.
+    shell.dataset.reportDate=reportDate||'today';
+    shell.dataset.reportScope=historical()?'historical':liveAllTime()?'all-time':'live';
     shell.classList.toggle('is-home',r.kind==='page'&&r.key==='home');
     // Owner (26 Nov): a small back control, top-left, above every page but the Dashboard itself.
     $('fvBack').hidden=r.kind==='page'&&r.key==='home';
@@ -1224,17 +1234,22 @@
     $('fvTitle').textContent=page.title;
     $('fvTitle').title=page.title;
     const upd=$('fvUpdated');
-    upd.textContent=page.updated?(page.stale?'Last Verified ':'Updated ')+C.stamp(page.updated):'';
+    const stamp=page.updated?C.stamp(page.updated):'';
+    const updateLabel=page.stale?'Last verified ':'Updated ';
+    upd.textContent=stamp?updateLabel+stamp.replace(/\s\d{4},/,','):'';
+    upd.title=stamp?updateLabel+stamp:'';
     upd.classList.toggle('is-stale',!!page.stale);
     const refresh=$('fvRefresh');
     refresh.hidden=!page.refreshLabel;$('fvRefreshLabel').textContent=page.refreshLabel||'Refresh';
     refresh.setAttribute('aria-label',(page.refreshLabel||'Refresh')+' '+page.title+' data');
-    $('fvHeaderExtra').innerHTML=!historical()&&hooks.headerExtra?hooks.headerExtra(r,page):'';
+    $('fvHeaderExtra').innerHTML=!selectedHistory()&&hooks.headerExtra?hooks.headerExtra(r,page):'';
     syncReportDateControl();
-    if(historical()){
-      const note=reportLoading?'Loading historical report…':reportError||((reconstruction()?'Reconstructed · weekly data only. Unsaved lifetime figures are unavailable.':'Saved report · '+C.stamp(reportBundle?.capturedAt))+(reportBundle?.coverage?.members==='unavailable'||reportBundle?.coverage?.clicks==='unavailable'?' · Some Discord history unavailable.':''));
+    if(selectedHistory()){
+      const note=liveAllTime()?'All Time · Latest available totals':reportLoading?'Loading historical report…':reportError||((reconstruction()?'Reconstructed · Some historical readings may be missing.':'Saved report · '+C.dayLong(reportDate))+(reportBundle?.coverage?.members==='unavailable'||reportBundle?.coverage?.clicks==='unavailable'?' · Some Discord history unavailable.':''));
+      // Keep period navigation available even when a historical report is
+      // loading or unavailable, so All Time remains usable at all times.
       const notice='<p class="fv-report-note" role="status">'+esc(note)+'</p>';
-      page.body=notice+(reportLoading||reportError?'':page.body);
+      page.body=notice+page.body;
     }
     const key=r.kind+':'+r.key;
     if(lastHeader!==key){$('fvRefreshStatus').textContent='';$('fvRefreshStatus').className='fv-refresh-status';lastHeader=key;}
@@ -1445,8 +1460,8 @@
     if(typeof scope!=='string')scope=scopeForRoute();
     // An explicit refresh always leaves historical viewing first. Passive
     // provider updates never change the selected date.
-    if(historical())returnToToday();
     if(refreshStarting||busyJob(activeRefresh))return;
+    if(selectedHistory()||liveAllTime()||Object.values(ui).some(s=>s.period&&s.period!=='this-week')||current.kind==='page'&&['home','discord'].includes(current.key)&&current.view==='last-week')returnToToday();
     refreshStarting=true;const generation=++refreshGeneration;
     refreshReading?.controller.abort();refreshReading=null;refreshSync=null;
     const previous=activeRefresh;
@@ -1540,9 +1555,9 @@
     if(!button||!input)return;
     input.max=realDay();input.value=reportDate||realDay();
     $('fvReportDateLabel').textContent=reportDate?C.dayShort(reportDate):'Today';
-    button.title=reportDate?'Reporting date: '+C.dayLong(reportDate)+' · '+(reconstruction()?'Reconstructed':'Historical'):'Reporting date: Today';
+    button.title=reportDate?'Weekly reporting date: '+C.dayLong(reportDate):'Weekly reporting date: Today';
     button.setAttribute('aria-label',button.title);
-    button.classList.toggle('is-historical',historical());
+    button.classList.toggle('is-historical',selectedHistory());
   }
   function closeReportDate(){
     const pop=$('fvReportDatePopover'),button=$('fvReportDateButton');
@@ -1573,7 +1588,8 @@
   function checkLiveRollover(){
     const d=realDay();if(d===liveRenderDay)return;
     const weekChanged=C.weekStart(d)!==C.weekStart(liveRenderDay);liveRenderDay=d;
-    if(!historical()){if(weekChanged)resetReportPeriods();render();}
+    if(!selectedHistory()){if(weekChanged)resetReportPeriods();render();}
+    else if(liveAllTime())render();
   }
   function init(){
     // Header icons are injected so static HTML stays text-only.
@@ -1646,7 +1662,7 @@
     document.fonts?.ready?.then(queueNavFit);
   }
   window.FanvueApp=Object.freeze({hooks,rerender,go,parseHash,RECORDS,LEGACY,PAGES,data:D,state:pageState,tableState,
-    reportingDate:Object.freeze({day:reportDay,now:reportNow,historical,reconstruction,registry:()=>historical()?reportBundle?.registry||{campaigns:[],builtIns:{},loaded:true}:null}),
+    reportingDate:Object.freeze({day:reportDay,now:reportNow,historical,selectedHistory,reconstruction,registry:()=>historical()?reportBundle?.registry||{campaigns:[],builtIns:{},loaded:true}:null}),
     placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,dashboardCpc,accountRows,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,pages:RENDER})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
