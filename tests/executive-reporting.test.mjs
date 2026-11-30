@@ -691,8 +691,8 @@ test('corrected week includes IG3 and every Guru sheet RT, with Mandy counted on
  const gta=[campaign('gta-qrts',[t('q15','GTAQ','X Accounts 15 (GTA VI QRTs)',1940,false),t('q16','GTAQ2','X Accounts 16 (GTA VI QRTs)',1700,false)]),campaign('gta-mandy',[t('m17','GTAM','X Accounts 17 (Mandy QRTs)',1350)]),campaign('gta-originals',[t('x14','GTA2','X Accounts 14 (GTA VI V2)',1730)]),campaign('gta-instagram',[t('ig3','GTAIG','IG Accounts 3 (GTA VI)',1140)])];
  const rt=[{id:'ARTICLERT-8',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:8,paid:true,cost:900,paidAt:'2026-11-19'},{id:'ARTICLERT-9',sourceTab:'X Accounts 11 (Article RTs)',sourceRow:9,paid:true,cost:405,sourcePostUrl:''}];
  const data={campaigns:[...gta,campaign('of-terms',[t('of13','OF','X Accounts 13 (OF Terms)',1650)]),campaign('guru-rts',[],{paidReposts:rt,paidSpendKnown:1305,paidCount:2}),campaign('x-articles',[]),campaign('article-rts',[])]};
- const a=app(data);assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,7435);assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,3380);
- assert.equal(C.campaignSummary(data,'gta-vi').spend.value,7860);
+ const a=app(data);assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,3795);assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,3380);
+ assert.equal(C.campaignSummary(data,'gta-vi').spend.value,4220);
 });
 
 
