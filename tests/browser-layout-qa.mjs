@@ -124,7 +124,7 @@ try{
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
   await page.waitForFunction(()=>document.querySelector('#fvPage').classList.contains('is-kpi-refreshing')&&!document.querySelector('#fvRefreshProgress').hidden);
   assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuenow'),'0');
-  assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuemax'),'6');
+  assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuemax'),'7');
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),valuesBefore,'cached values survive manual refresh');
   assert.ok(await page.locator('#fvPage>.fv-strip .fv-metric-value').evaluateAll(es=>es.length>0&&es.every(e=>getComputedStyle(e,'::after').animationName!=='fv-spin'&&[...e.children].every(c=>getComputedStyle(c).visibility!=='hidden'))),'no KPI spinners or obscured numbers');
   assert.deepEqual(await page.locator('#fvRefresh').boundingBox(),buttonBefore,'refresh button stays the same size and position');
@@ -137,7 +137,7 @@ try{
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})),geometryBefore,'refresh preserves KPI geometry');
   qaJob={...qaJob,completed:3,label:'Updating sources…'};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
-  assert.equal(await page.locator('#fvRefreshFill').evaluate(e=>e.style.width),'50%');
+  assert.ok(Math.abs(await page.locator('#fvRefreshFill').evaluate(e=>parseFloat(e.style.width))-300/7)<.001,'refresh reflects all seven sources');
   assert.equal(await page.locator('#fvRefreshFill').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','neutral manual refresh indicator');
   await page.screenshot({path:dir+'/refresh-'+viewport.width+'.png',fullPage:true});
   if(viewport.width===430||viewport.width===1440){
@@ -161,7 +161,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
     assert.equal(qaRefreshCalls,1,'deployment change never restarts a real job');
   }
-  // A stuck report download must not keep a completed server job at 6/6.
+  // A stuck report download must not keep a completed server job at 7/7.
   await page.evaluate(()=>{window.XTrackerApp.syncVerifiedRefresh=()=>new Promise(()=>{});});
   qaJob={...qaJob,state:'complete',completed:7,label:'Updated',finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
