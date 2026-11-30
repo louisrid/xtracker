@@ -146,12 +146,12 @@
     const unavailable=window.FanvueApp?.reportingDate?.historical?.()&&m.placeholder;
     const shown=unavailable?'–':formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
-    const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
+    const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?(unavailable?(it.metric?.reason||'No verified historical reading.'):m.reason):m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?m.reason:'')+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?(unavailable?(it.metric?.reason||'No verified historical reading.'):m.reason):'')+'</'+inner+'>'+
     '</'+tag+'>';
   }
   /* The fixed number boxes never contain status words, chips or dashes. */

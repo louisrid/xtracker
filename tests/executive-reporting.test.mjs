@@ -872,11 +872,20 @@ test('historical reconstruction uses dated history, never later lifetime totals 
  const id='2122351628162641990',row={code:'A',paid:true,posted:true,cost:100,reportingWeekStart:'2026-11-23',postUrl:url(id),views:999,clicks:99,metricAt:'2026-11-30T12:00:00Z'};
  const ov={ok:true,checkedAt:'2026-11-30T12:00:00Z',campaigns:[campaign('x-articles',[row,{...row,code:'future',cost:500,reportingWeekStart:'2026-11-30'}],{history:[{id,at:'2026-11-22T12:00:00Z',views:100},{id,at:'2026-11-29T23:00:00Z',views:200},{id,at:'2026-11-30T12:00:00Z',views:999}],clickHistory:[{code:'A',date:'2026-11-29',clicks:7},{code:'A',date:'2026-11-30',clicks:92}],clickHistoryReady:true})]};
  const past=reconstructOverview(ov,'2026-11-29'),c=past.campaigns[0];
- assert.equal(c.rows.length,1);assert.equal(c.rows[0].views,200);assert.equal(c.rows[0].clicks,null);assert.equal(c.clickHistory.length,1);
+ assert.equal(c.rows.length,1);assert.equal(c.rows[0].views,200);assert.equal(c.rows[0].clicks,7);assert.equal(c.trackedClicks,7);assert.equal(c.clickHistory.length,1);
  assert.equal(C.campaignViewAudit(past,{through:'2026-11-29'}).results.dashboard[1].value,100);
  assert.equal(reconstructOverview(ov,'2026-10-01'),null);assert.equal(ov.campaigns[0].rows[0].views,999);
  const missingStore={get:async()=>null};
  const response=await readReportingHistory('2026-11-29',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov});
  assert.equal(response.mode,'reconstructed');assert.equal(response.overview.campaigns[0].rows[0].views,200);
  assert.equal(await readReportingHistory('2026-11-30',{store:missingStore,today:'2026-11-30',latestOverview:async()=>ov}),null);
+});
+
+test('historical retained clicks count unique links and days, never future or shared click totals',async()=>{
+ const {reconstructOverview}=await import('../netlify/lib/reporting-history.mjs');
+ const id='2122351628162641990',row={code:'A',trackingUrl:'https://example.com/a',paid:true,posted:true,cost:50,postUrl:url(id),views:900,clicks:999,metricAt:'2026-11-30T12:00:00Z',reportingWeekStart:'2026-11-23'};
+ const ov={ok:true,checkedAt:'2026-11-30T12:00:00Z',campaigns:[campaign('gta-qrts',[row,{...row,code:'B',trackingUrl:'https://example.com/b',sharedTracking:true}],{history:[{id,at:'2026-11-29T20:00:00Z',views:200}],clickHistory:[{code:'A',date:'2026-11-27',clicks:2},{code:'A',date:'2026-11-29',clicks:3,at:'2026-11-29T19:00:00Z'},{code:'A',date:'2026-11-29',clicks:4,at:'2026-11-29T22:00:00Z'},{code:'A',date:'2026-11-30',clicks:100},{code:'B',date:'2026-11-29',clicks:50}]})]};
+ const c=reconstructOverview(ov,'2026-11-29').campaigns[0];
+ assert.equal(c.rows[0].clicks,6);assert.equal(c.rows[1].clicks,null);
+ assert.equal(c.postPublicationClicks,6);assert.equal(c.allTimeHumanClicks,null);assert.equal(ov.campaigns[0].rows[0].clicks,999);
 });

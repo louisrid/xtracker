@@ -102,6 +102,8 @@ try{
    });
    assert.ok(bounds.fits&&bounds.adjacent,route+' date fits shared header beside refresh: '+JSON.stringify(bounds));
    assert.equal(await button.locator('#fvReportDateLabel').isVisible(),true);
+   assert.ok(await button.evaluate(e=>parseFloat(getComputedStyle(e).borderRadius)>=8),route+' rounded reporting date button');
+   assert.ok(await page.locator('#fvUpdated').evaluate(e=>{const s=getComputedStyle(e);return parseFloat(s.fontSize)<=11&&Number(s.fontWeight)<=400;}),route+' small thin update text');
   };
   const open=async(route,title)=>{
    await page.mouse.move(0,0);
@@ -218,6 +220,9 @@ try{
   assert.ok(await page.locator('#fvReportDatePopover').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>0;}),'date popover fits viewport');
   await page.locator('#fvReportYesterday').click();
   await page.waitForFunction(date=>document.querySelector('#fvShell').dataset.reportDate===date&&document.querySelector('.fv-report-note')?.textContent.includes('Saved report'),historic.date);
+  await page.locator('#fvPage [data-view="all-time"]').click();
+  await page.waitForFunction(()=>document.querySelector('#fvPage [data-view="all-time"]').getAttribute('aria-pressed')==='true');
+  await page.locator('#fvPage [data-view="this-week"]').click();
   const previous=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
   await page.evaluate(()=>window.dispatchEvent(new Event('xtracker:campaign-overview')));
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),previous,'live updates cannot replace the selected archive');
@@ -232,6 +237,20 @@ try{
   qaJob={...qaJob,state:'complete',completed:qaJob.total,label:'Updated',finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
   await open('home','Dashboard');assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),'today');
+  // A second historical day without a saved snapshot still permits All Time.
+  const earlier=await page.evaluate(d=>window.FanvueCore.addDays(d,-1),historic.date);
+  await context.unroute('**/.netlify/functions/reporting-history?*');
+  await context.route('**/.netlify/functions/reporting-history?*',async route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...historic,date:earlier,mode:'reconstructed',capturedAt:null,overview:{...historic.overview,reconstructed:true}})}));
+  await page.locator('#fvReportDateButton').click();
+  await page.locator('#fvReportDateInput').fill(earlier);
+  await page.waitForFunction(()=>document.querySelector('.fv-report-note')?.textContent.includes('Reconstructed'));
+  await page.locator('#fvPage [data-view="all-time"]').click();
+  await page.waitForFunction(()=>document.querySelector('#fvPage [data-view="all-time"]').getAttribute('aria-pressed')==='true');
+  await open('gta-vi','GTA VI');
+  await page.locator('#fvPage [data-period="all-time"]').click();
+  assert.equal(await page.locator('#fvPage [data-period="all-time"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#fvReportDateButton').click();await page.locator('#fvReportToday').click();
+  assert.equal(await page.locator('#fvReportDateLabel').innerText(),'Today');
   await open('gta-vi','GTA VI');
   const trafficRoute=route=>!['discord','x-articles/rts'].includes(route);
   const reconcileHeadlineCpc=async(label)=>{

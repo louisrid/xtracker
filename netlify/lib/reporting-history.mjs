@@ -44,6 +44,35 @@ export async function readDailyReport(kind,date,store){
 // Exact public payloads are archived rather than rendered totals. For dates
 // preceding the archive, only use observations and date evidence available
 // for the requested day. Never copy a later lifetime counter backwards.
+// Retained daily events can reconstruct a click subtotal, not a complete
+// lifetime counter. One unambiguous placement link/day is counted once;
+// exclude RTs, shared links and measurements referring to a different post.
+function historicalClickSubtotal(rows,c,date){
+ const gta=['gta-qrts','gta-originals','gta-mandy'].includes(c.id);
+ if(!gta&&!['x-articles','of-terms'].includes(c.id))return null;
+ const byCode=new Map(),byUrl=new Map();
+ const index=(map,key,row)=>{if(!key)return;map.set(key,map.has(key)?null:row);};
+ for(const r of rows){
+  if(r.sharedTracking||r.crossCampaignTracking||r.identityAmbiguous||String(r.type||'').toLowerCase()==='rt'||gta&&r.posted!==true)continue;
+  index(byCode,String(r.code||''),r);index(byUrl,r.trackingUrl,r);
+ }
+ const selected=new Map();
+ for(const x of c.clickHistory||[]){
+  if(!validDate(x.date)||x.date>date||C.num(x.clicks)===null||C.num(x.clicks)<0)continue;
+  const code=String(x.code||''),url=x.trackingUrl,byC=byCode.get(code),byU=byUrl.get(url);
+  if(byCode.has(code)&&!byC||byUrl.has(url)&&!byU||byC&&byU&&byC!==byU)continue;
+  const row=byU||byC;if(!row)continue;
+  const post=C.postId(row.postUrl);
+  if(x.postId&&post&&String(x.postId)!==String(post))continue;
+  const key=row.trackingUrl||String(row.code||'');if(!key)continue;
+  const id=key+'|'+x.date,prior=selected.get(id);
+  const end=Date.parse(x.end)||0,oldEnd=Date.parse(prior?.end)||0,at=Date.parse(x.at)||0,oldAt=Date.parse(prior?.at)||0;
+  if(!prior||end>oldEnd||end===oldEnd&&(at>oldAt||at===oldAt&&prior.stale&&!x.stale))selected.set(id,{...x,row});
+ }
+ let total=0;
+ for(const x of selected.values()){const n=C.num(x.clicks);x.row.clicks=(C.num(x.row.clicks)||0)+n;total+=n;}
+ return selected.size?total:null;
+}
 export function reconstructOverview(source,date){
  if(!source?.ok||!validDate(date)||!Array.isArray(source.campaigns))return null;
  const dated=(source.campaigns||[]).flatMap(c=>[...(c.history||[]),...(c.clickHistory||[]),...(c.rows||[]).flatMap(r=>r.history||[])]);
@@ -117,7 +146,10 @@ export function reconstructOverview(source,date){
    budget:null,quotedOriginals:null,boostSpendKnown:null,articleRtGroups:[],articleRtUnlinked:[],articleRtSummary:null,
    sourceVerifiedAt:before(c.sourceVerifiedAt,date)?c.sourceVerifiedAt:null,
    clickHistoryCheckedAt:c.clickHistoryCheckedAt||null,sourceStale:false,dataWarning:null};
-  if(Array.isArray(c.sourceCampaigns))result.sourceCampaigns=c.sourceCampaigns.filter(s=>rows.some(r=>r.campaignId===s.id)).map(s=>{const rs=rows.filter(r=>r.campaignId===s.id);return {...s,placements:rs.length,published:rs.filter(r=>r.posted).length,paidSpendKnown:sum(rs.filter(r=>r.paid===true),'cost'),xViews:null,trackedClicks:null};});
+  const retainedClicks=historicalClickSubtotal(rows,c,date);
+  if(['gta-qrts','gta-originals','gta-mandy'].includes(c.id))result.postPublicationClicks=retainedClicks;
+  if(['x-articles','of-terms'].includes(c.id))result.trackedClicks=retainedClicks;
+  if(Array.isArray(c.sourceCampaigns))result.sourceCampaigns=c.sourceCampaigns.filter(s=>rows.some(r=>r.campaignId===s.id)).map(s=>{const rs=rows.filter(r=>r.campaignId===s.id),views=C.viewsOf([{source:'FILTER',rows:rs}]);return {...s,placements:rs.length,published:rs.filter(r=>r.posted).length,paidSpendKnown:sum(rs.filter(r=>r.paid===true),'cost'),xViews:C.hasValue(views)?views.value:null,trackedClicks:sum(rs,'clicks')};});
   return result;
  });
  return {...source,checkedAt:null,sourceHealth:{},stale:false,cached:true,campaigns:cs,viewHistoryVersion:2,reconstructed:true,reconstructedThrough:date};

@@ -101,7 +101,8 @@
   const tableState=(page,id)=>{const s=pageState(page);return s.tables[id]||(s.tables[id]={sort:null,q:'',expanded:new Set(),filter:''});};
 
   /* ---------- shared formatting helpers ---------- */
-  const metric=(label,iconName,m,format='count',note)=>({label,icon:iconName,metric:m,format,note});
+  // A reconstructed report is a known subtotal, never a saved lifetime report.
+  const metric=(label,iconName,m,format='count',note)=>({label,icon:iconName,metric:reconstruction()&&C.hasValue(m)?{...m,state:'partial',reason:(m.reason?m.reason+' ':'')+'Reconstructed from retained records up to '+C.dayLong(reportDay())+'. Earlier records may be missing.'}:m,format,note});
   const outcomeItems=(c)=>[
     metric('Signups','user',c?.signups||M.na(C.OUTCOME_REASON)),
     metric('KYC','shield',c?.kyc||M.na(C.OUTCOME_REASON)),
@@ -269,7 +270,8 @@
     const own=records.filter(x=>x.type!=='RT').map(x=>x.raw);
     const spend=C.financeSpend(records.map(financeEntry));
     const views=C.viewsOf([{source:'FILTER',rows:own},{id:'article-rts',rows:records.filter(x=>x.type==='RT').map(x=>x.raw)}]);
-    const clicks=recordClickTotal(records);
+    const recorded=recordClickTotal(records);
+    const clicks=reconstruction()&&C.hasValue(recorded)?M.partial(recorded.value,recorded.reason+' Retained dated readings only; older click events may be missing.'):recorded;
     return {spend,views,clicks,cpc:C.reportedCpc(spend,clicks)};
   }
   // Keep publication volume visible alongside performance. Weekly gains include
@@ -319,7 +321,7 @@
     ensure('overview');ensure('discord');ensure('gta');ensure('of');
     const ov=D.overview(),S=summaries(),today=C.londonDay(reportNow()),ws=C.weekStart(today),lws=C.addDays(ws,-7),lwe=C.addDays(ws,-1);
     const tabs=[{key:'this-week',label:'This Week'},{key:'last-week',label:'Last Week'},{key:'all-time',label:'All Time'}];
-    const active=tabs.some(t=>t.key===st.view)&&!(reconstruction()&&st.view==='all-time')?st.view:'this-week';
+    const active=tabs.some(t=>t.key===st.view)?st.view:'this-week';
     const period=active==='all-time'?null:active==='this-week'?{from:ws,to:today}:{from:lws,to:lwe};
     const dc=discordStats(ws,today,lws,lwe),community=active==='all-time'?dc.all:active==='this-week'?dc.week:dc.last;
     const load=M.loading();let paid={clicks:load,views:load,spend:load,cpc:load};
@@ -580,10 +582,10 @@
   // Each campaign page opens on an Overview (totals, chart and one summary row per group).
   // Every group has its own tab with its own KPIs, chart and placement table.
   function subTabs(tabs,active){
-    return '<nav class="fv-segments fv-subnav" aria-label="Campaign sections">'+tabs.map(t=>'<button type="button" data-view="'+esc(t.key)+'"'+(reconstruction()&&t.key==='all-time'?' disabled title="No saved lifetime snapshot for this date"':'')+' aria-pressed="'+(t.key===active)+'"'+(t.key===active?' aria-current="page"':'')+'>'+esc(t.label)+(t.n!==undefined?'<span class="fv-subnav-n">'+esc(C.full(t.n))+'</span>':'')+'</button>').join('')+'</nav>';
+    return '<nav class="fv-segments fv-subnav" aria-label="Campaign sections">'+tabs.map(t=>'<button type="button" data-view="'+esc(t.key)+'"'+' aria-pressed="'+(t.key===active)+'"'+(t.key===active?' aria-current="page"':'')+'>'+esc(t.label)+(t.n!==undefined?'<span class="fv-subnav-n">'+esc(C.full(t.n))+'</span>':'')+'</button>').join('')+'</nav>';
   }
   const KPI_PERIODS=[['this-week','This Week'],['last-week','Last Week'],['all-time','All Time']];
-  const selectedPeriod=(page,st={})=>{const selected=KPI_PERIODS.some(([k])=>k===st.period)?st.period:pageState(page).period||'this-week';return reconstruction()&&selected==='all-time'?'this-week':selected;};
+  const selectedPeriod=(page,st={})=>KPI_PERIODS.some(([k])=>k===st.period)?st.period:pageState(page).period||'this-week';
   function periodRange(active){
     if(active==='all-time')return null;
     const today=C.londonDay(reportNow()),ws=C.weekStart(today);
@@ -593,7 +595,7 @@
     const active=selectedPeriod(page,st);
     return (only?overviewTabs():'')+'<nav class="fv-segments fv-kpi-periods" aria-label="KPI reporting period">'+KPI_PERIODS.map(([key,label])=>{
       const s=discordPeriods&&(key==='all-time'?discordPeriods.all:key==='last-week'?discordPeriods.last:discordPeriods.week);
-      return '<button type="button" data-period="'+key+'"'+(reconstruction()&&key==='all-time'?' disabled title="No saved lifetime snapshot for this date"':'')+' aria-pressed="'+(active===key)+'"'+(discordPeriods?' title="'+esc(discordScope(key,s))+'"':'')+'>'+label+'</button>';
+      return '<button type="button" data-period="'+key+'"'+' aria-pressed="'+(active===key)+'"'+(discordPeriods?' title="'+esc(discordScope(key,s))+'"':'')+'>'+label+'</button>';
     }).join('')+'</nav>';
   }
   function scopedViews(history,period){
@@ -1224,7 +1226,10 @@
     $('fvTitle').textContent=page.title;
     $('fvTitle').title=page.title;
     const upd=$('fvUpdated');
-    upd.textContent=page.updated?(page.stale?'Last Verified ':'Updated ')+C.stamp(page.updated):'';
+    const stamp=page.updated?C.stamp(page.updated):'';
+    const updateLabel=page.stale?'Last Verified ':'Updated ';
+    upd.textContent=stamp?updateLabel+stamp.replace(/\s\d{4},/,','):'';
+    upd.title=stamp?updateLabel+stamp:'';
     upd.classList.toggle('is-stale',!!page.stale);
     const refresh=$('fvRefresh');
     refresh.hidden=!page.refreshLabel;$('fvRefreshLabel').textContent=page.refreshLabel||'Refresh';
@@ -1232,7 +1237,7 @@
     $('fvHeaderExtra').innerHTML=!historical()&&hooks.headerExtra?hooks.headerExtra(r,page):'';
     syncReportDateControl();
     if(historical()){
-      const note=reportLoading?'Loading historical report…':reportError||((reconstruction()?'Reconstructed · weekly data only. Unsaved lifetime figures are unavailable.':'Saved report · '+C.stamp(reportBundle?.capturedAt))+(reportBundle?.coverage?.members==='unavailable'||reportBundle?.coverage?.clicks==='unavailable'?' · Some Discord history unavailable.':''));
+      const note=reportLoading?'Loading historical report…':reportError||((reconstruction()?'Reconstructed · available records to '+C.dayShort(reportDay())+'. Earlier figures may be missing.':'Saved report · '+C.stamp(reportBundle?.capturedAt))+(reportBundle?.coverage?.members==='unavailable'||reportBundle?.coverage?.clicks==='unavailable'?' · Some Discord history unavailable.':''));
       const notice='<p class="fv-report-note" role="status">'+esc(note)+'</p>';
       page.body=notice+(reportLoading||reportError?'':page.body);
     }

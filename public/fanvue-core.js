@@ -694,8 +694,8 @@
       if(!pp.length)out.clicks=M.na(unavailable(o['gta-qrts'])?sourceReason(o['gta-qrts'],'Clicks'):'No Short.io reading yet.');
       else{
         const post=pp.reduce((a,b)=>a+b,0),allTime=all.reduce((a,b)=>a+b,0);
-        const reason='Short.io human clicks. '+full(post)+' since each post was published; '+full(allTime)+' all-time on the same links. Shared links are not individually attributed.';
-        const extra={provider:'Short.io human clicks',allTime,postPublication:post,
+        const reason='Short.io human clicks. '+full(post)+' '+(overview?.reconstructed?'retained dated clicks since publication; earlier readings may be missing.':all.length?'since each post was published; '+full(allTime)+' all-time on the same links.':'since publication; lifetime link counts are unavailable.')+' Shared links are not individually attributed.';
+        const extra={provider:'Short.io human clicks',allTime:all.length?allTime:null,postPublication:post,
           lastVerified:gr?.shortIo?.lastSuccessfulAt||null};
         out.clicks=stale?{state:'stale',value:post,reason:reason+' Short.io refresh is overdue; showing the last verified reading'+(gr?.shortIo?.lastSuccessfulAt?' from '+stamp(gr.shortIo.lastSuccessfulAt):'')+'.',...extra}:M.value(post,{...extra,reason});
       }
