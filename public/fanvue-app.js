@@ -64,7 +64,7 @@
   }
 
   /* ---------- routes ---------- */
-  // Viral QRTs is a view of GTA VI's Mandy group (owner, 26 Nov): its own page, but counted once, inside GTA VI.
+  // Viral QRTs reuses the Mandy (tab 16) and LADbible (tab 17) bookings; counted only once in GTA VI.
   const VIRAL={key:'viral-qrts',name:'Viral QRTs',icon:'zap',color:'amber'};
   // Menu order (owner, 26 Nov): Dashboard; campaigns by size and kind; community; Accounts last.
   const NAV_ORDER=['gta-vi','viral-qrts','x-articles','of-terms','guru-promotion'];
@@ -193,7 +193,7 @@
       sel('type','Type',present(x=>x.type,['Post','Article','RT','QRT']));
   }
   // Verified content groups only; unverified records stay under their parent campaign.
-  const GROUPS_VERIFIED=new Set(['Mandy','Lucia','Partner Articles','Classic Articles']);
+  const GROUPS_VERIFIED=new Set(['Mandy','LADbible','Lucia','Partner Articles','Classic Articles']);
   const X_COLUMNS=[
     {key:'campaign',label:'Campaign',type:'text',keep:true,html:x=>esc(x.campaign),sort:x=>x.campaign},
     {key:'platform',label:'Platform',type:'text',keep:true,nosort:true,html:x=>esc(x.platform||'X')},
@@ -931,10 +931,12 @@
   function viralPage(st){
     ensure('overview');ensure('gta');
     const ov=D.overview(),gr=D.gta().report;
-    const sources=(ov?.campaigns||[]).filter(c=>c.id==='gta-mandy');
+    const sources=(ov?.campaigns||[]).filter(c=>c.id==='gta-mandy'||c.id==='gta-qrts');
     const quoted=sources.flatMap(c=>c.quotedOriginals?.rows||[]);
     const mapping=new Map(quoted.flatMap(o=>(o.qrts||[]).map(q=>[C.postId(q.postUrl),o])));
-    const records=gtaRecords().filter(x=>x.campaign==='Mandy');
+    // The LADbible QRT batch shares the main GTA QRT source, not the Mandy source.
+    // Reuse the canonical objects; only change its display group within this view.
+    const records=gtaRecords().filter(x=>x.campaign==='Mandy'||x.raw.campaign==='GTAQ2').map(x=>x.raw.campaign==='GTAQ2'?{...x,campaign:'LADbible'}:x);
     const f=xState('viral-qrts','viral-results'),shown=records.filter(xMatch(f));
     const ids=postIdsOf(shown),daily=datedClicks('viral-qrts',shown),chart=campaignChart(viewsChart('viral-chart','viral-qrts',xHistory(shown),{records:shown,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:daily,period:'Day',weekFrom:periodRange(selectedPeriod('viral-qrts',st))?.from,unit:'Clicks'}]}));
     const ts=tableState('viral-qrts','viral-results');if(!ts.sort)ts.sort={key:'age',dir:-1};
