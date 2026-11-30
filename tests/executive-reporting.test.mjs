@@ -944,3 +944,23 @@ test('GTA X12, X14 and IG3 belong to 16–22 November; Mandy to last week; LADbi
  assert.equal(data.campaigns[0].rows[0].paidAt,'2026-11-02');assert.equal(data.campaigns[1].rows[0].reportingWeekStart,'2026-11-16');
  }
 });
+
+
+test('Viral QRTs includes tab 17 and tab 16 but not older QRTs; paid costs appear once on Dashboard',()=>{
+ const lad={code:'lad',campaign:'GTAQ2',sourceGid:697482283,sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceRow:8,publisher:'LADbible test',paid:true,posted:false,cost:500,paidAt:'2026-11-30',trackingUrl:'https://example.com/lad'};
+ const mandy={code:'mandy',campaign:'GTAM',sourceGid:1700251126,sourceTab:'X Accounts 16 (Mandy QRTs)',sourceRow:8,publisher:'Mandy test',paid:true,posted:false,cost:2180,paidAt:'2026-11-30',trackingUrl:'https://example.com/mandy'};
+ const old={code:'old',campaign:'GTAQ',sourceGid:1636113127,sourceTab:'X Accounts 15 (GTA VI QRTs)',sourceRow:8,publisher:'Old test',paid:true,posted:false,cost:1840,paidAt:'2026-11-20'};
+ const unpaid={...lad,code:'unpaid',sourceRow:9,publisher:'Unpaid test',trackingUrl:'https://example.com/unpaid',cost:100,paid:false};
+ const ov=assignReportingDates({campaigns:[campaign('gta-qrts',[old,lad,unpaid]),campaign('gta-mandy',[mandy]),campaign('gta-originals',[]),campaign('gta-instagram',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]},{},'2026-11-30').data;
+ const a=app(ov,{now:'2026-11-30T14:00:00Z'});
+ for(const [period,amount,gt] of [['this-week',500,500],['last-week',2180,4020],['all-time',2680,4520]]){
+   const html=a.pages['viral-qrts']({period}).body,strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;
+   assert.ok(strip.includes(C.money(amount)),period+' viral spend');
+   assert.match(html,/LADbible test/);assert.match(html,/Mandy test/);assert.doesNotMatch(html,/Old test/);
+   const gta=a.pages['gta-vi']({period,view:'overview'}).body.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||'';
+   assert.ok(gta.includes(C.money(gt)),period+' GTA spend');
+ }
+ assert.equal(a.periodTotals('2026-11-30','2026-11-30').spend.value,500);
+ assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,4520);
+ assert.ok(!C.CAMPAIGNS.some(c=>c.key==='viral-qrts'));
+});

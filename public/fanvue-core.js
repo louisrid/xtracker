@@ -391,13 +391,14 @@
   function campaignViewAudit(overview,{through=londonDay(Date.now()),detail=false}={}){
     const cs=overview?.campaigns||[],byId=new Map(cs.map(c=>[c.id,c]));
     const ids=['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'];
-    const groups={dashboard:ids,'gta-vi':ids.slice(0,3),'gta-qrts':['gta-qrts'],'gta-originals':['gta-originals'],'viral-qrts':['gta-mandy'],'x-articles':['x-articles','article-rts'],'of-terms':['of-terms'],'guru-rts':['guru-rts']};
+    const groups={dashboard:ids,'gta-vi':ids.slice(0,3),'gta-qrts':['gta-qrts'],'gta-originals':['gta-originals'],'viral-qrts':['gta-mandy','gta-qrts'],'x-articles':['x-articles','article-rts'],'of-terms':['of-terms'],'guru-rts':['guru-rts']};
     const snapshots=campaignViewHistory(overview);
     const ws=weekStart(through),periods=[{from:addDays(ws,-7),to:addDays(ws,-1)},{from:ws,to:through}];
     const results={};
     for(const [key,scope] of Object.entries(groups)){
       const rows=scope.flatMap(id=>{
         const rs=byId.get(id)?.rows||[];
+        if(key==='viral-qrts'&&id==='gta-qrts')return rs.filter(r=>r.campaign==='GTAQ2');
         return id==='article-rts'?rs.map(rtViewRow).filter(Boolean):rs;
       });
       const labels=new Map();

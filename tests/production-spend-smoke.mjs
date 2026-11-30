@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.18-gta-reporting-weeks');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.19-viral-qrt-scope');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -82,9 +82,10 @@ try{
   }
   eqMoney(plannedRows.filter(r=>r.paid===true&&r.planned!==true).reduce((n,r)=>n+(r.cost||0),0),sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),'tab 17 paid amount from source');
   for(const r of plannedRows)if(r.planned===true)assert.equal(r.paid,false);
-  const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
-  const rowsFor=(key)=>groupsForKey[key].flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]);
-  const expectedByPeriod={};for(const [key,p] of Object.entries(periods)){const totals=Object.fromEntries(Object.keys(groupsForKey).map(k=>[k,rowSpend(rowsFor(k),p,k==='gta-vi'||k==='viral-qrts')]));totals.dashboard=totals['gta-vi']+totals['x-articles']+totals['of-terms']+totals['guru-promotion'];totals.lucia=rowSpend(allocatedRows.filter(r=>['GTA1','GTA2','GTAQ','GTAQ2'].includes(r.campaign)),p,true);totals.mandy=totals['viral-qrts'];expectedByPeriod[key]=totals;}
+  const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'||c.id==='gta-qrts'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
+  const rowsFor=(key)=>groupsForKey[key].flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:key==='viral-qrts'&&c.id==='gta-qrts'?(c.rows||[]).filter(r=>r.campaign==='GTAQ2'):c.rows||[]);
+  const expectedByPeriod={};for(const [key,p] of Object.entries(periods)){const totals=Object.fromEntries(Object.keys(groupsForKey).map(k=>[k,rowSpend(rowsFor(k),p,k==='gta-vi'||k==='viral-qrts')]));totals.dashboard=totals['gta-vi']+totals['x-articles']+totals['of-terms']+totals['guru-promotion'];totals.lucia=rowSpend(allocatedRows.filter(r=>['GTA1','GTA2','GTAQ','GTAQ2'].includes(r.campaign)),p,true);totals.mandy=rowSpend(gs.filter(c=>c.id==='gta-mandy').flatMap(c=>c.rows||[]),p,true);expectedByPeriod[key]=totals;}
+  eqMoney(expectedByPeriod['all-time']['viral-qrts'],sheetPaid('X Accounts 16 (Mandy QRTs)')+sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),label+' both viral QRT source tabs included');
   eqMoney(data.week,expectedByPeriod['this-week'].dashboard,label+' independent dated dashboard total');eqMoney(data.last,expectedByPeriod['last-week'].dashboard,label+' independent last week total');eqMoney(summary.total,expectedByPeriod['all-time'].dashboard,label+' independent lifetime dashboard');
   const readSpend=()=>page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value :is(.fv-num,.fv-dash)').innerText({timeout:15000});
   // Dashboard comparison rows were intentionally removed. Verify the actual visible Spend KPI instead.
