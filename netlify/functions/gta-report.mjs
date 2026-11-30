@@ -25,9 +25,9 @@ const SOURCE_TABS=[
   {id:'GTAQ',gid:1636113127,name:'X Accounts 15 (GTA VI QRTs)'},
   {id:'GTA1',gid:274433746,name:'X Accounts 12 (GTA)'},
   {id:'GTA2',gid:1074485134,name:'X Accounts 14 (GTA VI V2)'},
-  {id:'GTAQ2',gid:697482283,name:'X Accounts 16 (GTA VI QRTs)'},
+  {id:'GTAQ2',gid:697482283,name:'X Accounts 17 (GTA VI QRTs V2)',aliases:['X Accounts 16 (GTA VI QRTs V2)','X Accounts 16 (GTA VI QRTs)']},
   {id:'GTAIG',gid:1589347864,name:'IG Accounts 3 (GTA VI)'},
-  {id:'GTAM',gid:1700251126,name:'X Accounts 17 (Mandy QRTs)',aliases:['X Accounts 17 (Article QRTs V2)']}
+  {id:'GTAM',gid:1700251126,name:'X Accounts 16 (Mandy QRTs)',aliases:['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)']}
 ];
 export const SOURCE_TAB_IDS=Object.freeze(SOURCE_TABS.map(t=>({...t})));
 const prefixOf=name=>(String(name).match(/^((?:X|IG) Accounts \d+)/i)?.[1]||String(name)).toLowerCase();
@@ -36,9 +36,9 @@ const namesOf=def=>[def.name,...(def.aliases||[])];
 const tabMatches=(def,name)=>{const n=String(name||'');if(namesOf(def).includes(n))return true;
   const p=prefixOf(def.name),l=n.toLowerCase();return l===p||l.startsWith(p+' ')||l.startsWith(p+'(');};
 export function findSheet(workbook,def,resolved={}){
-  if(resolved[def.gid]&&workbook.getWorksheet(resolved[def.gid]))return workbook.getWorksheet(resolved[def.gid]);
   for(const n of namesOf(def)){const s=workbook.getWorksheet(n);if(s)return s;}
-  const hits=workbook.worksheets.filter(s=>tabMatches(def,s.name)&&prefixOf(s.name)===prefixOf(def.name));
+  if(resolved[def.gid]&&workbook.getWorksheet(resolved[def.gid])&&!SOURCE_TABS.some(other=>other.id!==def.id&&namesOf(other).includes(resolved[def.gid])))return workbook.getWorksheet(resolved[def.gid]);
+  const hits=workbook.worksheets.filter(s=>tabMatches(def,s.name)&&prefixOf(s.name)===prefixOf(def.name)&&!SOURCE_TABS.some(other=>other.id!==def.id&&namesOf(other).includes(s.name)));
   return hits.length===1?hits[0]:null;
 }
 const OPTIONAL_TABS=new Set(['GTAQ2','GTAIG','GTAM']);
