@@ -19,7 +19,7 @@ function app(overview,extras={}){
   const context=vm.createContext({window,location:{hash:'#home'},document:{readyState:'loading',addEventListener(){}},URL,Intl,Date:TestDate,Math,Map,Set,Number,String,Array,Object,JSON,console,setTimeout,clearTimeout});
   vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);
   vm.runInContext(readFileSync('public/fanvue-app.js','utf8'),context);
-  return window.FanvueApp.reporting;
+  return {...window.FanvueApp.reporting,parseHash:window.FanvueApp.parseHash};
 }
 test('planned bookings never become paid; legacy synthetic flags are removed idempotently',()=>{
   const input=[{campaign:'GTAQ2',paid:false,cost:100},{campaign:'GTAM',paid:true,planned:true,cost:50},{campaign:'GTAM',paid:true,cost:180}];
@@ -112,9 +112,9 @@ test('Dashboard uses one selected period and one click figure; the Viral view is
   for(const p of ['all-time','this-week','last-week'])assert.match(all,new RegExp('data-period="'+p+'"'));
   const week=a.pages.home({view:'this-week'}).body;assert.match(week,/data-period="this-week" aria-pressed="true"/);
   const initial=a.pages.home({view:''}).body;
-  assert.match(initial,/data-period="this-week" aria-pressed="true"/,'This Week is selected by default');
+  assert.match(initial,/data-period="this-week" aria-pressed="false"/,'This Week is not selected by default');
   assert.match(initial,/data-period="last-week" aria-pressed="false"/);
-  assert.match(initial,/data-period="all-time" aria-pressed="false"/);
+  assert.match(initial,/data-period="all-time" aria-pressed="true"/);
   assert.deepEqual([...initial.matchAll(/data-period="(all-time|this-week|last-week)"/g)].map(m=>m[1]),['all-time','this-week','last-week']);
   assert.match(a.pages.home({view:'last-week'}).body,/data-period="last-week" aria-pressed="true"/);
   assert.match(all,/data-period="all-time" aria-pressed="true"/);
@@ -980,7 +980,7 @@ test('all paid campaign views use explicit tracking links only, include Instagra
    const html=a.pages[page]({}).body;
    assert.deepEqual([...html.matchAll(/data-view="(overview|tracked|untracked)"/g)].map(m=>m[1]),['overview','tracked','untracked'],page);
    assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['all-time','this-week','last-week'],page);
-   assert.match(html,new RegExp('data-period="'+(page==='home'?'this-week':'all-time')+'" aria-pressed="true"'));
+   assert.match(html,new RegExp('data-period="'+'all-time'+'" aria-pressed="true"'));
  }
  const spend=(page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
  for(const page of ['home','gta-vi'])for(const [scope,all,week,last] of [['overview',8260.85,500,4020],['tracked',4520,500,4020],['untracked',3740.85,0,0]]){
@@ -996,3 +996,9 @@ test('promotion directory merges only public handles across master tabs',()=>{
  const w=new ExcelJS.Workbook();for(const name of ['X Accounts 17 (GTA VI QRTs V2)','IG Accounts 3 (GTA VI)']){const s=w.addWorksheet(name);s.getRow(7).values=['','ACCOUNT','LINK','PRIVATE'];s.getRow(8).values=['','NewAccount',name.startsWith('IG')?'https://www.instagram.com/NewAccount/':'https://x.com/NewAccount','SECRET'];}
  const rows=parsePromotionDirectory(w);assert.equal(rows.length,2);assert.ok(rows.some(r=>r.platform==='Instagram'));assert.ok(rows.some(r=>r.platform==='X'));assert.ok(!JSON.stringify(rows).includes('SECRET'));
 });
+
+ test('bare routes open Tracked / All Time and preserve explicit alternate scopes',()=>{
+ const a=app(null),home=a.parseHash('#home');assert.equal(home.view,'tracked');assert.equal(home.period,'all-time');assert.equal(a.parseHash('').view,'tracked');
+ for(const key of ['gta-vi','x-articles','of-terms','guru-promotion']){assert.equal(a.parseHash('#'+key).view,'tracked');assert.equal(a.parseHash('#'+key+'/overview').view,'overview');assert.equal(a.parseHash('#'+key+'/untracked').view,'untracked');}
+ for(const hash of ['#home/overview','#home/untracked','#home/this-week','#home/overview/last-week']){const route=a.parseHash(hash),round=a.parseHash('#'+route.canonical);assert.equal(round.view,route.view);assert.equal(round.period,route.period);}
+ });

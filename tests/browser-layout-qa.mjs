@@ -54,7 +54,7 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
-const routes=[['gta-vi','GTA VI'],['gta-vi/tracked','GTA VI'],['gta-vi/untracked','GTA VI'],['x-articles','X Articles'],['x-articles/tracked','X Articles'],['x-articles/untracked','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord'],['campaign/qa-campaign','QA Campaign']];
+const routes=[['gta-vi/overview','GTA VI'],['gta-vi/tracked','GTA VI'],['gta-vi/untracked','GTA VI'],['x-articles/overview','X Articles'],['x-articles/tracked','X Articles'],['x-articles/untracked','X Articles'],['of-terms/overview','OF Terms'],['guru-promotion/overview','Guru RTs'],['discord','Discord'],['campaign/qa-campaign','QA Campaign']];
 const dir='artifacts/browser-layout';mkdirSync(dir,{recursive:true});
 const preview=dir+'/preview';mkdirSync(preview,{recursive:true});
 for(const name of ['fanvue.css','fanvue-records.css','fanvue-core.js','fanvue-ui.js','fanvue-app.js','fanvue-campaigns.js'])copyFileSync(path.join(publicDir,name),path.join(preview,name));
@@ -107,7 +107,7 @@ try{
   };
   const open=async(route,title)=>{
    await page.mouse.move(0,0);
-   await page.evaluate(route=>{location.hash=route;},route);
+   await page.evaluate(route=>{if(location.hash==='#'+route)window.FanvueApp.go(route);else location.hash=route;},route);
    await page.waitForFunction(({route,title})=>location.hash.slice(1)===route&&document.getElementById('fvTitle')?.textContent===title&&document.querySelector('#fvPage .fv-chart .fv-hit'),{route,title});
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' currency precision');
@@ -115,8 +115,14 @@ try{
    assert.equal(await page.locator('#fvTitleChip svg').count(),0,route+' no page-title icon');
    assert.ok(await page.locator('#fvTitle').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=(innerWidth<768?30:44)),route+' larger title');
   };
+  // Verify actual landing defaults before exercising explicit Overview metrics.
+  for(const [route,title] of [['home','Dashboard'],['gta-vi','GTA VI'],['x-articles','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['campaign/qa-campaign','QA Campaign']]){
+   await open(route,title);
+   assert.equal(await page.locator('#fvPage>.fv-subnav [aria-pressed="true"]').getAttribute('data-view'),'tracked',route+' default tracked');
+   assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),'all-time',route+' default lifetime');
+  }
   // Manual refresh: test the real UI against a deliberately controlled asynchronous source.
-  await open('home','Dashboard');
+  await open('home/overview','Dashboard');
   const geometryBefore=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
   assert.ok(await page.locator('#fvPage .fv-metric-value,.fv-inline-metrics b').evaluateAll(es=>es.length>0&&es.every(e=>/^[+−-]?\$?[\d,.]+(?:[KMB%])?$/.test(e.textContent.trim()))),'number boxes contain numeric values only');
   const valuesBefore=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
@@ -141,8 +147,8 @@ try{
   assert.equal(await page.locator('#fvRefreshFill').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','neutral manual refresh indicator');
   await page.screenshot({path:dir+'/refresh-'+viewport.width+'.png',fullPage:true});
   if(viewport.width===430||viewport.width===1440){
-   await open('gta-vi','GTA VI');assert.equal(await page.locator('#fvRefreshProgress').isVisible(),true);assert.equal(await page.locator('#fvRefresh').isDisabled(),true);
-   await open('home','Dashboard');assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuenow'),'3');
+   await open('gta-vi/overview','GTA VI');assert.equal(await page.locator('#fvRefreshProgress').isVisible(),true);assert.equal(await page.locator('#fvRefresh').isDisabled(),true);
+   await open('home/overview','Dashboard');assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuenow'),'3');
    await page.reload({waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
    assert.equal(qaRefreshCalls,1,'reload attaches without restarting');
@@ -151,7 +157,7 @@ try{
    await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='3');
    assert.equal(await page.locator('#fvRefresh').isDisabled(),true);
    assert.equal(qaRefreshCalls,1,'closing and reopening tab resumes the same server job');
-   await open('home','Dashboard');
+   await open('home/overview','Dashboard');
   }
   if(viewport.width===430){
     // A deployment change must reattach a genuinely running job.
@@ -206,19 +212,19 @@ try{
   }
   // Same selector across the shell. A selected historical date persists across
   // routes, is unaffected by live updates, and is cleared by explicit refresh.
-  await open('home','Dashboard');
+  await open('home/overview','Dashboard');
   const liveAllTimeCards={};
   const readCards=()=>page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
   // Capture today's real lifetime presentation before applying a historical
   // date. Use a deliberately different historical fixture to catch leakage.
-  for(const [route,title] of [['home','Dashboard'],...routes]){
+  for(const [route,title] of [['home/overview','Dashboard'],...routes]){
     await open(route,title);
     const selector='[data-period="all-time"]';
     await page.locator('#fvPage '+selector).click();
     await page.waitForFunction(sel=>document.querySelector('#fvPage '+sel)?.getAttribute('aria-pressed')==='true',selector);
     liveAllTimeCards[route]=await readCards();
   }
-  await open('home','Dashboard');
+  await open('home/overview','Dashboard');
   const historic=await page.evaluate(()=>{
     const C=window.FanvueCore,date=C.addDays(C.londonDay(Date.now()),-1),stamp=date+'T23:00:00Z';
     const ov=JSON.parse(JSON.stringify(window.XTrackerCampaignReporting.getData()));
@@ -235,7 +241,7 @@ try{
   const previous=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
   await page.evaluate(()=>window.dispatchEvent(new Event('xtracker:campaign-overview')));
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),previous,'live updates cannot replace the selected archive');
-  for(const [route,title] of [['home','Dashboard'],...routes]){
+  for(const [route,title] of [['home/overview','Dashboard'],...routes]){
     await open(route,title);
     const selector='[data-period="all-time"]';
     await page.locator('#fvPage '+selector).click();
@@ -243,7 +249,7 @@ try{
     assert.deepEqual(await readCards(),liveAllTimeCards[route],route+' All Time independent of reporting date');
     assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),historic.date,route+' retains global reporting date');
   }
-  await open('gta-vi','GTA VI');
+  await open('gta-vi/overview','GTA VI');
   assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),historic.date,'global date across pages');
   assert.equal(qaRefreshCalls,priorCalls,'history selection never starts provider work');
   await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
@@ -253,7 +259,7 @@ try{
   assert.equal(qaRefreshCalls,priorCalls+1);
   qaJob={...qaJob,state:'complete',completed:qaJob.total,label:'Updated',finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
-  await open('home','Dashboard');assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),'today');
+  await open('home/overview','Dashboard');assert.equal(await page.locator('#fvShell').getAttribute('data-report-date'),'today');
   const earlier=await page.evaluate(d=>window.FanvueCore.addDays(d,-1),historic.date);
   await context.unroute('**/.netlify/functions/reporting-history?*');
   await context.route('**/.netlify/functions/reporting-history?*',async route=>route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'No saved report for this date.'})}));
@@ -262,10 +268,10 @@ try{
   await page.waitForFunction(()=>document.querySelector('.fv-report-note')?.textContent.includes('No saved report'));
   await page.locator('#fvPage [data-period="all-time"]').click();
   await page.waitForFunction(()=>document.querySelector('#fvShell').dataset.reportScope==='all-time');
-  assert.deepEqual(await readCards(),liveAllTimeCards.home,'All Time remains available even if weekly history is missing');
+  assert.deepEqual(await readCards(),liveAllTimeCards['home/overview'],'All Time remains available even if weekly history is missing');
   await page.locator('#fvReportDateButton').click();await page.locator('#fvReportToday').click();
   assert.equal(await page.locator('#fvReportDateLabel').innerText(),'Today');
-  await open('gta-vi','GTA VI');
+  await open('gta-vi/overview','GTA VI');
   const trafficRoute=route=>route!=='discord';
   const reconcileHeadlineCpc=async(label)=>{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
@@ -286,13 +292,13 @@ try{
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
-      if(trafficRoute(route)&&route!=='guru-promotion')await reconcileHeadlineCpc(route+' '+period);
-      if(route==='guru-promotion'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views','Spend','Engagement Rate','RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
+      if(trafficRoute(route)&&route!=='guru-promotion/overview')await reconcileHeadlineCpc(route+' '+period);
+      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views','Spend','Engagement Rate','RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }
   }
-  await open('gta-vi','GTA VI');
+  await open('gta-vi/overview','GTA VI');
   // Capture every page at every tested width before detailed assertions, even if later QA fails.
   {
    await page.evaluate(()=>Promise.race([document.fonts?.ready||Promise.resolve(),new Promise(r=>setTimeout(r,2000))]));
@@ -303,14 +309,14 @@ try{
    await page.evaluate(()=>location.hash='all-accounts');
    await page.waitForFunction(()=>document.querySelector('#acc-table .fv-account-plain'));
    await page.screenshot({path:dir+'/sweep-'+viewport.width+'-accounts.png',fullPage:true});
-   await open('home','Dashboard');
+   await open('home/overview','Dashboard');
    for(const period of ['this-week','last-week','all-time']){
     await page.locator('[data-period="'+period+'"]').click();
     await page.waitForFunction(p=>document.querySelector('[data-period="'+p+'"]')?.getAttribute('aria-pressed')==='true',period);
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     await page.screenshot({path:dir+'/sweep-'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});
    }
-   await open('gta-vi','GTA VI');
+   await open('gta-vi/overview','GTA VI');
   }
   if(viewport.width<768){
    const menu=page.locator('#fvMenu'),sidebar=page.locator('#fvSidebar');
@@ -338,10 +344,10 @@ try{
    await menu.click();
    assert.ok((await sidebar.evaluate(e=>getComputedStyle(e).transitionDuration)).split(',').every(v=>parseFloat(v)<=.001),'respect reduced motion');
    await menu.click();await page.emulateMedia({reducedMotion:'no-preference'});
-   await open('gta-vi','GTA VI');
+   await open('gta-vi/overview','GTA VI');
   }
   // Back is an explicit Dashboard destination, even after visiting a different page.
-  await open('x-articles','X Articles');
+  await open('x-articles/overview','X Articles');
   assert.equal(await page.locator('#fvTitleChip svg').count(),0,'no X title logo');
   const postChoice=page.locator('select[data-chart-measure="xa-chart"]');
   await postChoice.selectOption('gained');await page.waitForFunction(()=>document.querySelector('#xa-chart')?.dataset.measure==='gained');
@@ -358,7 +364,7 @@ try{
   await page.locator('#fvBack').click();
   await page.waitForFunction(()=>location.hash==='#home'&&document.querySelector('#fvTitle')?.textContent==='Dashboard');
   assert.equal(await page.locator('#fvBack').isVisible(),false,'Back hidden on Dashboard');
-  await open('gta-vi','GTA VI');
+  await open('gta-vi/overview','GTA VI');
   // The sidebar must never become a scroll container or shift during route changes.
   const sidebarState=()=>page.evaluate(()=>{
    const s=document.querySelector('#fvSidebar'),r=s.getBoundingClientRect(),c=getComputedStyle(s);
@@ -488,7 +494,7 @@ try{
    await auditPhone(route);
    await page.screenshot({path:dir+'/'+viewport.width+'-'+route.replaceAll('/','-')+'.png',fullPage:true});
   }
-  await open('gta-vi','GTA VI');
+  await open('gta-vi/overview','GTA VI');
   const before=await geometry();
   await page.evaluate(()=>{window.__qaChart=document.querySelector('#fvPage .fv-chart');window.__qaCard=document.querySelector('#fvPage .fv-metric');});
   if(viewport.width>=768)await page.locator('#gta-overview [data-sort="views"]').click();
@@ -545,14 +551,14 @@ try{
    assert.equal(await page.locator('#acc-table .fv-detail-grid,#acc-table .fv-publisher-costs').count(),0,'no duplicate detail cards');
    await usedRow.locator('[data-expand]').click();
   }
-  await open('home','Dashboard');
+  await open('home/overview','Dashboard');
   assert.deepEqual(await page.locator('#fvPage>.fv-subnav [data-view]').evaluateAll(buttons=>buttons.map(b=>b.dataset.view)),['overview','tracked','untracked'],'Dashboard tracking scopes');
   assert.deepEqual(await page.locator('#fvPage>.fv-kpi-periods [data-period]').evaluateAll(buttons=>buttons.map(b=>b.dataset.period)),['all-time','this-week','last-week'],'period order');
-  assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),'this-week','Dashboard defaults to This Week');
+  assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),'all-time','Dashboard defaults to All Time');
   let homeReference;
   for(const period of ['this-week','last-week','all-time','this-week','all-time']){
    await page.locator('[data-period="'+period+'"]').click();
-   await page.waitForFunction(period=>location.hash===(period==='this-week'?'#home':'#home/'+period),period);
+   await page.waitForFunction(period=>location.hash===(period==='all-time'?'#home/overview':'#home/overview/'+period),period);
    await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-period="'+period+'"]')?.getAttribute('aria-pressed')==='true'&&m&&m.weekFrom===(period==='all-time'?undefined:period==='this-week'?week:C.addDays(week,-7));},period);
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^-?\$\d/.test(s)&&! /^-?\$[\d,]+\.\d{2}$/.test(s))),[],'Dashboard '+period+' currency precision');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

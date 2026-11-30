@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.20-tracking-views');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.21-tracked-defaults');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -79,7 +79,7 @@ try{
   const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedGroups[c.id],label+' API group '+c.id);
   const allocatedRows=gs.flatMap(c=>c.rows),plannedRows=allocatedRows.filter(r=>r.campaign==='GTAQ2');
   for(const r of sourceBookings)assert.ok(allocatedRows.some(x=>x.sourceTab===r.tab&&x.sourceRow===r.row),label+' missing source booking '+r.tab+' row '+r.row);
-  await page.evaluate(()=>{location.hash='gta-vi';});await page.waitForSelector('#gta-overview');
+  await page.evaluate(()=>{location.hash='gta-vi/overview';});await page.waitForSelector('#gta-overview');
   assert.equal(await page.locator('#gta-overview tbody>tr.fv-row').count(),sourceBookings.length,label+' every GTA booking visible');
   for(const scope of ['tracked','untracked']){await page.locator('#fvPage>.fv-subnav [data-view="'+scope+'"]').click();await page.waitForSelector('#gta-'+scope);assert.equal(await page.locator('#gta-'+scope+' tbody>tr.fv-row').count(),sourceBookings.filter(r=>r.tracked===(scope==='tracked')).length,label+' '+scope+' complete listings');}
   for(const r of allocatedRows.filter(r=>r.paid===true&&r.planned!==true&&(!r.paidAt||r.paidAt<='2026-11-30'))){
@@ -94,14 +94,14 @@ try{
   eqMoney(expectedByPeriod['all-time']['viral-qrts'],sheetPaid('X Accounts 16 (Mandy QRTs)')+sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),label+' both viral QRT source tabs included');
   eqMoney(data.week,expectedByPeriod['this-week'].dashboard,label+' independent dated dashboard total');eqMoney(data.last,expectedByPeriod['last-week'].dashboard,label+' independent last week total');eqMoney(summary.total,expectedByPeriod['all-time'].dashboard,label+' independent lifetime dashboard');
   const readSpend=()=>page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value :is(.fv-num,.fv-dash)').innerText({timeout:15000});
-  await page.evaluate(()=>{location.hash='home';});await page.waitForSelector('#fvPage.fv-dashboard-layout');
+  await page.evaluate(()=>{location.hash='home/overview';});await page.waitForSelector('#fvPage.fv-dashboard-layout');
   // Dashboard comparison rows were intentionally removed. Verify the actual visible Spend KPI instead.
   assert.equal(await page.locator('#home-comparison').count(),0);
   for(const period of Object.keys(periods)){
     const actual=await read(period),value=expectedByPeriod[period].dashboard;
     assert.equal(actual,await page.evaluate(v=>window.FanvueCore.moneyShort(v),value),label+' dashboard '+period);
   }
-  for(const [route,key] of [['gta-vi','gta-vi'],['gta-vi/tracked','gta-tracked'],['gta-vi/untracked','gta-untracked'],['home/tracked','home-tracked'],['home/untracked','home-untracked'],...['x-articles','of-terms','guru-promotion'].flatMap(k=>[[k,k],[k+'/tracked',k+'-tracked'],[k+'/untracked',k+'-untracked']])]){
+  for(const [route,key] of [['gta-vi/overview','gta-vi'],['gta-vi/tracked','gta-tracked'],['gta-vi/untracked','gta-untracked'],['home/tracked','home-tracked'],['home/untracked','home-untracked'],...['x-articles','of-terms','guru-promotion'].flatMap(k=>[[k+'/overview',k],[k+'/tracked',k+'-tracked'],[k+'/untracked',k+'-untracked']])]){
     await page.evaluate(route=>{location.hash=route},route);
     await page.waitForFunction(route=>location.hash==='#'+route&&document.querySelectorAll('#fvPage>.fv-kpi-periods [data-period]').length===3,route);
     for(const period of Object.keys(periods)){
@@ -114,7 +114,7 @@ try{
   }
   assert.equal(await page.locator('#fvNav a[href="#viral-qrts"]').count(),0,'Viral QRTs remains hidden');
   console.log('LIVE independently reconciled '+label+' '+JSON.stringify(expectedByPeriod));
-  await page.evaluate(()=>{location.hash='home'});await page.waitForSelector('#fvPage.fv-dashboard-layout');
+  await page.evaluate(()=>{location.hash='home/overview'});await page.waitForSelector('#fvPage.fv-dashboard-layout');
   eqMoney(gta.spend,gta.paid,label+' unpaid allocations excluded');
   const mandy=await page.evaluate(()=>{const c=window.XTrackerCampaignReporting.getData().campaigns.find(x=>x.id==='gta-mandy');const pending=c.rows.filter(r=>r.paid===true&&!r.posted&&r.trackingUrl?.startsWith('https://createmyai.app/'));return {paid:c.paidSpendKnown,planned:c.plannedSpendKnown,committed:c.committedUnpaidKnown,pending:pending.length,pendingCost:pending.reduce((n,r)=>n+r.cost,0),unique:new Set(pending.map(r=>r.code)).size,dated:pending.filter(r=>r.paidAt==='2026-11-27').length,links:pending.map(r=>r.trackingUrl).sort()};});
   assert.equal(mandy.paid,expected.paid,label+' Mandy paid');assert.equal(mandy.planned+mandy.committed,expected.total-expected.paid,label+' Mandy unpaid');assert.equal(mandy.pending,expected.pending);assert.equal(mandy.pendingCost,expected.pendingCost);assert.equal(mandy.unique,expected.pending);assert.deepEqual(mandy.links,expected.links.slice().sort());

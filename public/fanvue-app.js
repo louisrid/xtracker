@@ -100,21 +100,21 @@
     const validScope=v=>['overview','tracked','untracked'].includes(v);
     const validPeriod=v=>['all-time','this-week','last-week'].includes(v);
     if(page==='home'){
-      const view=validScope(requestedView)?requestedView:'overview',period=validPeriod(requestedView)?requestedView:validPeriod(requestedPeriod)?requestedPeriod:'this-week';
-      return {kind:'page',key:'home',view,period,canonical:homeHash(view,period)};
+      const view=validScope(requestedView)?requestedView:'tracked',period=validPeriod(requestedView)?requestedView:validPeriod(requestedPeriod)?requestedPeriod:'all-time';
+      return {kind:'page',key:'home',view,period,canonical:requestedView==='tracked'&&period==='all-time'?'home/tracked':homeHash(view,period)};
     }
     if(page==='viral-qrts')return {kind:'page',key:'gta-vi',view:'tracked',canonical:'gta-vi/tracked'};
     if(page==='campaign'&&requestedView)return {kind:'added',key:requestedView,canonical:'campaign/'+requestedView};
     if(PAGES.some(p=>p.key===page)){
       const aliases=page==='gta-vi'?{lucia:'overview',mandy:'tracked',instagram:'untracked','x-original-posts':'untracked','x-quote-posts':'tracked','mandy-qrts':'tracked'}:page==='x-articles'?{articles:'tracked',rts:'untracked','original-posts':'tracked','paid-reposts':'untracked'}:{};
-      const view=NAV_ORDER.includes(page)?(validScope(aliases[requestedView]||requestedView)?aliases[requestedView]||requestedView:'overview'):requestedView||'';
-      return {kind:'page',key:page,view,canonical:view&&view!=='overview'?page+'/'+view:page};
+      const view=NAV_ORDER.includes(page)?(validScope(aliases[requestedView]||requestedView)?aliases[requestedView]||requestedView:'tracked'):requestedView||'';
+      return {kind:'page',key:page,view,canonical:view&&(view!=='tracked'||requestedView==='tracked')?page+'/'+view:page};
     }
-    return {kind:'page',key:'home',view:'',canonical:'home'};
+    return {kind:'page',key:'home',view:'tracked',period:'all-time',canonical:'home'};
   }
 
   /* ---------- per-page interface state ---------- */
-  function homeHash(view,period){return 'home'+(view&&view!=='overview'?'/'+view:'')+(period&&period!=='this-week'?'/'+period:'');}
+  function homeHash(view,period){return 'home'+(view&&view!=='tracked'?'/'+view:'')+(period&&period!=='all-time'?'/'+period:'');}
   const ui={};
   const pageState=key=>ui[key]||(ui[key]={chart:{},charts:{},tables:{},view:''});
   // Each chart keeps its own metric and display choice (a page can show a bar card and a main chart).
@@ -615,7 +615,7 @@
     return '<nav class="fv-segments fv-subnav" aria-label="Campaign sections">'+tabs.map(t=>'<button type="button" data-view="'+esc(t.key)+'"'+' aria-pressed="'+(t.key===active)+'"'+(t.key===active?' aria-current="page"':'')+'>'+esc(t.label)+(t.n!==undefined?'<span class="fv-subnav-n">'+esc(C.full(t.n))+'</span>':'')+'</button>').join('')+'</nav>';
   }
   const KPI_PERIODS=[['all-time','All Time'],['this-week','This Week'],['last-week','Last Week']];
-  const defaultPeriod=page=>page==='home'||selectedHistory()?'this-week':'all-time';
+  const defaultPeriod=()=> 'all-time';
   const selectedPeriod=(page,st={})=>KPI_PERIODS.some(([k])=>k===st.period)?st.period:pageState(page).period||defaultPeriod(page);
   function periodRange(active){
     if(active==='all-time')return null;
@@ -1070,7 +1070,7 @@
 
   // Linked or empty custom campaigns use the same frame as built-in campaigns.
   function customCampaignBody(slug,raw,linked,name){
-    const page='added:'+slug,all=raw.filter(isBooking).map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)})),tabs=trackingTabs(all),tab=pickTab(pageState(page).view,tabs),records=trackingScope(all,tab),id='added-'+tab,f=xState(page,id);
+    const page='added:'+slug,all=raw.filter(isBooking).map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)})),tabs=trackingTabs(all),tab=pickTab(pageState(page).view||'tracked',tabs),records=trackingScope(all,tab),id='added-'+tab,f=xState(page,id);
     const nc=M.notConnected('No linked data source.'),k=linked?{clicks:C.num(linked.trackedClicks)===null?M.na('No recorded clicks.'):M.value(linked.trackedClicks),views:C.num(linked.xViews)===null?M.na('No verified X reading.'):M.value(linked.xViews),spend:C.num(linked.paidSpendKnown)===null?M.na('No recorded spend.'):M.value(linked.paidSpendKnown),cpc:null}:{clicks:nc,views:nc,spend:nc,cpc:nc};
     const shown=records.filter(xMatch(f)),dash=D.dashboard(),codes=new Set(shown.map(x=>String(x.raw.code||''))),series=datedClicks(page,shown);
     const chart=viewsChart('added-chart',page,xHistory(shown),{records:shown,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod(page))?.from,unit:'Clicks'}]});
@@ -1313,8 +1313,11 @@
     current=next;
     if(next.kind==='page'){
       const state=pageState(next.key);state.view=next.view;
-      if(next.key==='home')state.period=next.period||'this-week';
-      if(next.key==='discord'&&KPI_PERIODS.some(([key])=>key===next.view))state.period=next.view;
+      if(next.key==='home')state.period=next.period||'all-time';
+      else if(next.key==='discord')state.period=KPI_PERIODS.some(([key])=>key===next.view)?next.view:'all-time';
+      else if(changedPage)state.period=selectedHistory()?'this-week':'all-time';
+    }else if(next.kind==='added'&&changedPage){
+      const state=pageState('added:'+next.key);state.view='tracked';state.period=selectedHistory()?'this-week':'all-time';
     }
     render();
     if(changedPage)window.scrollTo({top:0,behavior:'instant'in window?'instant':'auto'});
@@ -1516,7 +1519,7 @@
     if(t.closest('[data-retry]')){void onRefresh('summary');return;}
   }
   const pageKey=()=>current.kind==='page'?current.key:'added:'+current.key;
-  const defaultView=k=>({'home':'overview','x-articles':'overview','gta-vi':'overview','of-terms':'overview',discord:'weekly-history','guru-promotion':'overview','viral-qrts':'overview'}[k]||'');
+  const defaultView=k=>k==='home'||NAV_ORDER.includes(k)?'tracked':k==='discord'?'weekly-history':'';
   function onInput(e){
     const s=e.target.closest('[data-search]');
     if(s){tableState(pageKey(),s.dataset.search).q=s.value;rerenderTable(s.dataset.search);}
@@ -1537,11 +1540,13 @@
   function queueRerender(){if(rerenderQueued)return;rerenderQueued=true;requestAnimationFrame(()=>{rerenderQueued=false;rerender();});}
 
   function resetReportPeriods(){
-    for(const [key,s] of Object.entries(ui))s.period=defaultPeriod(key);
+    const period=selectedHistory()?'this-week':'all-time';
+    for(const s of Object.values(ui))s.period=period;
+    pageState(current.kind==='added'?'added:'+current.key:current.key).period=period;
     if(current.kind==='page'&&current.key==='home'){
-      history.replaceState(history.state,'','#'+homeHash(current.view,'this-week'));current=parseHash();
+      history.replaceState(history.state,'','#'+homeHash(current.view,period));current=parseHash();
     }else if(current.kind==='page'&&current.key==='discord'&&KPI_PERIODS.some(([k])=>k===current.view)){
-      history.replaceState(history.state,'','#discord');current=parseHash();
+      history.replaceState(history.state,'','#discord/'+period);current=parseHash();
     }
   }
   function syncReportDateControl(){
@@ -1637,7 +1642,7 @@
     const close=()=>setMenuOpen(false,true);
     $('fvMenu').addEventListener('click',()=>setMenuOpen(!$('fvShell').classList.contains('is-nav-open')));
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('fvShell').classList.contains('is-nav-open'))close();});
-    $('fvNav').addEventListener('click',e=>{const pager=e.target.closest?.('[data-fv-nav-page]');if(pager){showNavPage(navPage+(pager.dataset.fvNavPage==='next'?1:-1));return;}const link=e.target.closest?.('a[href^="#"]');if(link&&$('fvShell').classList.contains('is-nav-open'))close();});
+    $('fvNav').addEventListener('click',e=>{const pager=e.target.closest?.('[data-fv-nav-page]');if(pager){showNavPage(navPage+(pager.dataset.fvNavPage==='next'?1:-1));return;}const link=e.target.closest?.('a[href^="#"]');if(link){const dest=parseHash(link.hash);if(dest.kind==='page'&&dest.key!=='home'){pageState(dest.key).period='all-time';}else if(dest.kind==='added'){const state=pageState('added:'+dest.key);state.period='all-time';state.view='tracked';}if(link.hash===location.hash){e.preventDefault();onHash();}if($('fvShell').classList.contains('is-nav-open'))close();}});
     $('fvDrawerClose').addEventListener('click',close);
     $('fvScrim').addEventListener('click',close);
     window.addEventListener('hashchange',onHash);
