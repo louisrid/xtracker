@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.16-paid-only');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.17-qrt-weeks');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -14,7 +14,7 @@ assert.ok(ready,'Latest production HTML must be published before checking spend'
 const source=await fetch('https://docs.google.com/spreadsheets/d/1D8rI3BuuFHIemYZY92QFiHDMkj876F8oiwpDR6sMiTE/export?format=xlsx',{cache:'no-store',signal:AbortSignal.timeout(30000)});
 assert.ok(source.ok,'live spreadsheet export accessible');
 const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await source.arrayBuffer()));
-const sheet=book.getWorksheet('X Accounts 17 (Mandy QRTs)');assert.ok(sheet);
+const sheet=book.getWorksheet('X Accounts 16 (Mandy QRTs)');assert.ok(sheet);
 const v=c=>{const x=c.value;return x&&typeof x==='object'?(x.result??x.text??x.hyperlink??''):x;};
 const cols={};sheet.getRow(7).eachCell((c,i)=>{cols[String(v(c)).trim()]=i;});
 for(const key of ['ACCOUNT SUM','PAID?','POSTED?','UTM LINK'])assert.ok(cols[key],key+' source column');
@@ -28,7 +28,7 @@ for(let i=8;i<=sheet.rowCount;i++){
 }
 assert.equal(expected.paid,Number(v(sheet.getCell('C4'))));assert.equal(expected.total,Number(v(sheet.getCell('C2'))));assert.equal(new Set(expected.links).size,expected.links.length);
 console.log('LIVE source sheet '+JSON.stringify({...expected,links:undefined}));
-const groupTabs={'gta-qrts':['X Accounts 15 (GTA VI QRTs)','X Accounts 16 (GTA VI QRTs)'],'gta-originals':['X Accounts 12 (GTA)','X Accounts 14 (GTA VI V2)'],'gta-instagram':['IG Accounts 3 (GTA VI)'],'gta-mandy':['X Accounts 17 (Mandy QRTs)'],'of-terms':['X Accounts 13 (OF Terms)']};
+const groupTabs={'gta-qrts':['X Accounts 15 (GTA VI QRTs)','X Accounts 17 (GTA VI QRTs V2)'],'gta-originals':['X Accounts 12 (GTA)','X Accounts 14 (GTA VI V2)'],'gta-instagram':['IG Accounts 3 (GTA VI)'],'gta-mandy':['X Accounts 16 (Mandy QRTs)'],'of-terms':['X Accounts 13 (OF Terms)']};
 const sheetPaid=name=>{const s=book.getWorksheet(name);assert.ok(s,name);const h={};s.getRow(7).eachCell((c,i)=>{h[String(v(c)).trim()]=i;});let total=0;
  for(let i=8;i<=s.rowCount;i++){const c=k=>v(s.getRow(i).getCell(h[k]));if(String(c('PAID?')).toLowerCase()!=='true')continue;const n=Number(String(c('ACCOUNT SUM')??'').replace(/[$,]/g,''));if(Number.isFinite(n))total+=n;}
  return Math.round(total*100)/100;
@@ -76,7 +76,7 @@ try{
   const ov=await page.evaluate(()=>window.FanvuePaymentDates.applyPaymentDates(window.XTrackerCampaignReporting.getData()));
   const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedGroups[c.id],label+' API group '+c.id);
   const allocatedRows=gs.flatMap(c=>c.rows),plannedRows=allocatedRows.filter(r=>r.campaign==='GTAQ2');
-  eqMoney(plannedRows.filter(r=>r.paid===true&&r.planned!==true).reduce((n,r)=>n+(r.cost||0),0),sheetPaid('X Accounts 16 (GTA VI QRTs)'),'tab 16 paid amount from source');
+  eqMoney(plannedRows.filter(r=>r.paid===true&&r.planned!==true).reduce((n,r)=>n+(r.cost||0),0),sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),'tab 17 paid amount from source');
   for(const r of plannedRows)if(r.planned===true)assert.equal(r.paid,false);
   const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
   const rowsFor=(key)=>groupsForKey[key].flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]);

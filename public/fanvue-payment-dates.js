@@ -68,8 +68,8 @@ function confirmedPlan(row){
 // Owner-confirmed reporting weeks, 29–30 November 2026. These are fixed
 // calendar-week classifications, not fabricated individual payment dates.
 const ownerWeeks=[
- {gid:1700251126,tabs:['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)'],week:'2026-11-23'},
- {gid:697482283,tabs:['X Accounts 16 (GTA VI QRTs)'],week:'2026-11-23'},
+ {gid:1700251126,tabs:['X Accounts 16 (Mandy QRTs)','X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)'],week:'2026-11-23',cutoff:'2026-11-30',confirmedOn:'30 Nov 2026'},
+ {gid:697482283,tabs:['X Accounts 17 (GTA VI QRTs V2)','X Accounts 16 (GTA VI QRTs V2)','X Accounts 16 (GTA VI QRTs)'],week:'2026-11-30',cutoff:'2026-12-06',confirmedOn:'30 Nov 2026'},
  {gid:1636113127,tabs:['X Accounts 15 (GTA VI QRTs)'],week:'2026-11-23'},
  {gid:1074485134,tabs:['X Accounts 14 (GTA VI V2)'],week:'2026-11-16'},
  {gid:1589347864,tabs:['IG Accounts 3 (GTA VI)'],week:'2026-11-23'},
@@ -80,7 +80,7 @@ function ownerWeekRule(row){
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
  const rule=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
  // These are historical classifications, not a permanent assignment for new payments.
- const paid=paymentDay(row?.paidAt),cutoff=rule?.gid===274433746?'2026-11-30':'2026-11-29';
+ const paid=paymentDay(row?.paidAt),cutoff=rule?.cutoff||(rule?.gid===274433746?'2026-11-30':'2026-11-29');
  return rule&&paid&&paid>cutoff?null:rule;
 }
 function ownerReportingWeek(row){return ownerWeekRule(row)?.week||'';}

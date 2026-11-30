@@ -9,7 +9,7 @@ import {campaignLinkClicks} from '../netlify/lib/gta-shortio.mjs';
 import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
 
 // Synthetic fixtures only: publishers, links and prices below are invented.
-const Q15='X Accounts 15 (GTA VI QRTs)',Q16='X Accounts 16 (GTA VI QRTs)',O12='X Accounts 12 (GTA)',O14='X Accounts 14 (GTA VI V2)',IG='IG Accounts 3 (GTA VI)';
+const Q15='X Accounts 15 (GTA VI QRTs)',Q16='X Accounts 17 (GTA VI QRTs V2)',O12='X Accounts 12 (GTA)',O14='X Accounts 14 (GTA VI V2)',IG='IG Accounts 3 (GTA VI)';
 const X_HEAD=['ACCOUNT','LINK',null,'UTM LINK','ACCOUNT SUM','PAID?','POSTED?','LINK'];
 const IG_HEAD=['ACCOUNT','LINK',null,'UTM LINK','POST','STORY','BOTH','ACCOUNT SUM','PAID?','UP?'];
 const post=n=>'https://x.com/pub'+n+'/status/21223516281626419'+String(n).padStart(2,'0');
@@ -253,7 +253,7 @@ test('all tab 11 RTs are Guru Promotion spend, even without original metrics; ea
 });
 
 test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly once',()=>{
-  const w=book(),m=w.addWorksheet('X Accounts 17 (Mandy QRTs)');
+  const w=book(),m=w.addWorksheet('X Accounts 16 (Mandy QRTs)');
   m.getRow(7).values=['ACCOUNT','LINK','NOTES','UTM LINK','ACCOUNT SUM','PAID?','POSTED?','LINK'];
   m.getRow(8).values=['Kyro','https://x.com/kyro','Paid | 2 posts | awaiting links','https://ex.s.gy/kyro',180,true,true,'https://x.com/kyro/status/2124900000000000001 https://x.com/kyro/status/2124900000000000002'];
   m.getRow(9).values=['Amna','https://x.com/amna','Paid','https://ex.s.gy/cis',50,true,false,''];
@@ -269,7 +269,8 @@ test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly 
   // Never part of the other QRT group.
   assert.equal(rows.filter(p=>inGroup(p,'qrts')&&p.campaign==='GTAM').length,0);
   const src=readFileSync('netlify/functions/gta-report.mjs','utf8');
-  assert.match(src,/\{id:'GTAM',gid:1700251126,name:'X Accounts 17 \(Mandy QRTs\)',aliases:\['X Accounts 17 \(Article QRTs V2\)'\]\}/);
+  assert.equal(SOURCE_TAB_IDS.find(t=>t.id==='GTAM').name,'X Accounts 16 (Mandy QRTs)');
+  assert.equal(SOURCE_TAB_IDS.find(t=>t.id==='GTAQ2').name,'X Accounts 17 (GTA VI QRTs V2)');
   assert.match(src,/crossCampaignTracking/);
   // Feed: a separate object; GTA VI and Home totals include it once.
   const group=(ids)=>({ok:true,ready:true,source:'GOOGLE_SHEETS_LIVE',sourceVerifiedAt:'2026-11-25T12:00:00Z',publishers:rows.filter(p=>ids.includes(p.campaign)),shortIo:{total:null,postPublicationTotal:null},xStatus:{errors:[]}});
@@ -296,7 +297,7 @@ test('tabs are found by permanent ID: renamed tabs, old names and old cached row
     m.getRow(8).values=['Kyro','https://x.com/kyro','','https://ex.s.gy/kyro',180,true,false,''];return w;};
   const def=SOURCE_TAB_IDS.find(t=>t.id==='GTAM');
   assert.equal(def.gid,1700251126);
-  for(const name of ['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)','X Accounts 17 (Anything New)']){
+  for(const name of ['X Accounts 16 (Mandy QRTs)','X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)','X Accounts 16 (Anything New)']){
     const rows=parseRows(mk(name)).filter(p=>inGroup(p,'mandy'));
     assert.equal(rows.length,1,name);assert.equal(rows[0].sourceGid,1700251126);
   }
@@ -335,7 +336,7 @@ test('"Spend" replaces "Paid spend" in every visible label',()=>{
 });
 
 test('link-only paid rows retain identity when enriched; duplicate copy cannot double count; payment dates are read from cells',()=>{
- const w=book(),m=w.addWorksheet('X Accounts 17 (Mandy QRTs)');
+ const w=book(),m=w.addWorksheet('X Accounts 16 (Mandy QRTs)');
  m.getRow(7).values=['ACCOUNT','LINK','NOTES','UTM LINK','ACCOUNT SUM','PAID?','POSTED?','LINK','PAYMENT DETAILS'];
  m.getRow(8).values=['','','','https://createmyai.app/example',35,true,false,'','Partner | $35 USD paid 27 Nov 2026 | $700 batch paid'];
  m.getRow(9).values=['','','','https://irxc49.s.gy/example',120,true,false,'','$120 USD paid 27 Nov 2026'];
@@ -358,4 +359,14 @@ test('API verification accepts both domains and keeps unpublished and ambiguous 
  const r=await campaignLinkClicks(rows,{store,key:'test',fetcher,force:true});
  assert.equal(r.links.length,2);assert.ok(r.links.every(p=>p.clicks===0&&!p.attributed));assert.equal(r.postPublicationTotal,null);
  assert.deepEqual(calls.filter(u=>u.hostname==='api.short.io').map(u=>u.searchParams.get('domain')),['createmyai.app','irxc49.s.gy']);
+});
+
+
+test('swapped account numbers identify Mandy and LADbible by distinct campaign and permanent gid',()=>{
+ const w=book({tab16:false,instagram:false});
+ for(const [name,handle] of [['X Accounts 16 (Mandy QRTs)','Mandy'],['X Accounts 17 (GTA VI QRTs V2)','LADbible']]){const s=w.addWorksheet(name);s.getRow(7).values=X_HEAD;s.getRow(8).values=[handle,'https://x.com/'+handle,null,'https://ex.s.gy/'+handle,100,true,false,''];}
+ const rows=parseRows(w,{read:[],skipped:[]},{1700251126:'X Accounts 17 (GTA VI QRTs V2)',697482283:'X Accounts 16 (Mandy QRTs)'});
+ assert.equal(rows.find(r=>r.publisher==='Mandy').campaign,'GTAM');assert.equal(rows.find(r=>r.publisher==='Mandy').sourceGid,1700251126);
+ assert.equal(rows.find(r=>r.publisher==='LADbible').campaign,'GTAQ2');assert.equal(rows.find(r=>r.publisher==='LADbible').sourceGid,697482283);
+ assert.equal(rows.filter(r=>r.publisher==='Mandy'||r.publisher==='LADbible').length,2);
 });
