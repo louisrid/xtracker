@@ -144,7 +144,7 @@ test('Discord uses the latest dated count consistently without rewriting snapsho
 });
 
 test('Viral QRTs keeps Clicks first and renders short verified daily click history as pink-compatible bars',()=>{
-  const row={code:'M1',publisher:'Publisher',paid:true,posted:true,cost:50,clicks:74,postUrl:'https://x.com/publisher/status/2125636187897610404'};
+  const row={code:'M1',campaign:'GTAM',publisher:'Publisher',paid:true,posted:true,cost:50,clicks:74,trackingUrl:'https://example.com/m1',postUrl:'https://x.com/publisher/status/2125636187897610404'};
   const a=app({campaigns:[campaign('gta-mandy',[row],{postPublicationClicks:74})]},{gta:{mandy:{activity:[{code:'M1',date:'2026-11-25',clicks:10},{code:'M1',date:'2026-11-26',clicks:64}]}}});
   const html=a.pages['viral-qrts']({}).body;assert.match(html,/Daily Clicks/);assert.match(html,/data-type="bar"/);assert.ok(html.indexOf('Clicks')<html.indexOf('Views'));assert.match(html,/>74</);
 });
@@ -219,8 +219,8 @@ test('dashboard weekly clicks include scoped Short.io readings exactly once, not
  const day=C.londonDay(Date.now());
  const post='https://x.com/test/status/'+String(BigInt(Date.now()-86400000-1288834974657)<<22n);
  const row={code:'G1',campaign:'GTAM',publisher:'Test',paid:true,posted:true,postUrl:post,trackingUrl:'https://example.com/g1',cost:20,clicks:999};
- const ar={code:'A1',publisher:'Article',paid:true,posted:true,postUrl:url(1),cost:20,clicks:888};
- const of={code:'O1',publisher:'OF',paid:true,posted:true,postUrl:url(2),cost:20,clicks:777};
+ const ar={code:'A1',publisher:'Article',paid:true,posted:true,postUrl:url(1),trackingUrl:'https://example.com/a1',cost:20,clicks:888};
+ const of={code:'O1',publisher:'OF',paid:true,posted:true,postUrl:url(2),trackingUrl:'https://example.com/o1',cost:20,clicks:777};
  const ov={campaigns:[campaign('gta-mandy',[row]),campaign('x-articles',[ar]),campaign('of-terms',[of])]};
  const a=app(ov,{gta:{mandy:{activity:[{code:'G1',date:day,clicks:7},{code:'G1',date:day,clicks:7}]}},dashboard:{activityReady:true,activity:[{code:'A1',date:day,clicks:3},{code:'UNRELATED',date:day,clicks:1000}]},of:{ready:true,activity:[{code:'O1',date:day,clicks:2}]}});
  assert.equal(a.periodTotals(day,day).clicks.value,12);
@@ -291,7 +291,7 @@ test('daily clicks reconcile stale adapter with fresh overview by link and day, 
  const series=a.dashboardClickSources()[0][1];assert.equal(series.find(p=>p.week===date).value,16);assert.equal(a.periodTotals(date,date).clicks.value,16);
 });
 test('dated event history chooses newest snapshot rather than adding both or synthesising future zero days',()=>{
- const date='2026-11-27',r={code:'A01-P01',paid:true,posted:true,cost:50,clicks:8,postUrl:url(1)};
+ const date='2026-11-27',r={code:'A01-P01',paid:true,posted:true,cost:50,clicks:8,postUrl:url(1),trackingUrl:'https://example.com/article'};
  const ov={campaigns:[campaign('x-articles',[r],{trackedClicks:8,clickHistoryReady:true,clickHistoryCheckedAt:'2026-11-28T01:00:00Z',clickHistory:[{code:r.code,date,clicks:8}]})]};
  const a=app(ov,{dashboard:{activityReady:true,checkedAt:'2026-11-27T12:00:00Z',activity:[{code:r.code,date,clicks:2}]}});
  assert.equal(a.dashboardClickSources()[1][1].find(p=>p.week===date).value,8);
@@ -971,7 +971,7 @@ test('all paid campaign views use explicit tracking links only, include Instagra
  const tagged={...current,code:'tagged',campaign:'GTAM',sourceTab:'X Accounts 16 (Mandy QRTs)',sourceGid:1700251126,publisher:'Tracked Mandy',cost:2180,trackingUrl:'https://example.com/mandy'};
  const original={...current,code:'original',campaign:'GTA1',sourceTab:'X Accounts 12 (GTA)',sourceGid:274433746,publisher:'Untracked X',cost:2600.85,posted:true,postUrl:'https://x.com/p/status/2122351628162641901',trackingUrl:''};
  const instagram={...original,code:'ig',campaign:'GTAIG',sourceTab:'IG Accounts 3 (GTA VI)',sourceGid:1589347864,publisher:'Untracked Instagram',platform:'instagram',format:'story',cost:1140,postUrl:''};
- const legacy={...current,code:'legacy',campaign:'GTAQ',sourceTab:'X Accounts 15 (GTA VI QRTs)',sourceGid:1636113127,publisher:'Legacy QRT',cost:1840,trackingUrl:'https://example.com/legacy'};
+ const legacy={...current,code:'legacy',campaign:'GTAQ',sourceTab:'X Accounts 15 (GTA VI QRTs)',sourceGid:1636113127,publisher:'Legacy QRT',paidAt:'2026-11-20',cost:1840,trackingUrl:'https://example.com/legacy'};
  const unpaid={...legacy,code:'unpaid',sourceRow:9,publisher:'Unpaid QRT',cost:100,paid:false,trackingUrl:''};
  const pending={...current,code:'pending',sourceRow:10,publisher:'Link only',cost:null,paid:false,trackingUrl:'https://example.com/pending'};
  const ov=assignReportingDates({campaigns:[campaign('gta-qrts',[current,legacy,unpaid,pending]),campaign('gta-originals',[original]),campaign('gta-mandy',[tagged]),campaign('gta-instagram',[instagram]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[]})]},{},'2026-11-30').data;

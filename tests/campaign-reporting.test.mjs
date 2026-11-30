@@ -178,7 +178,7 @@ test('dashboard has exactly one visible large Reload All control and keeps targe
  assert.match(shell,/refreshScopes=\{'home':'all','all-accounts':'accounts'/);
  assert.match(shell,/fetch\(refreshEndpoint,\{method:'POST'/);
  const durable=readFileSync('netlify/lib/durable-refresh.mjs','utf8');
- assert.match(durable,/all:\['x','gta','discord','of-read','boosts-read','overview'\]/);
+ assert.match(durable,/all:\['directory','x','gta','discord','of-read','boosts-read','overview'\]/);
  assert.match(durable,/if\(plan.includes\('overview'\)\)await task\('overview'\)/);
  assert.match(app,/refresh:Object\.freeze\(\{all:reloadAllData,/);
  const start=app.indexOf('async function reloadAllData(');

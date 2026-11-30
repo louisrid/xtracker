@@ -291,7 +291,7 @@
     return stale?{state:'stale',value:clickValue,reason}:missing||partial?M.partial(clickValue,reason):M.value(clickValue,{reason});
   }
   function xKpis(records){
-    const own=records.filter(x=>x.platform==='X'&&x.type!=='RT').map(x=>x.raw);
+    const own=records.filter(x=>x.platform!=='Instagram'&&x.raw?.platform!=='instagram'&&x.type!=='RT').map(x=>x.raw);
     const spend=C.financeSpend(records.map(financeEntry));
     const views=C.viewsOf([{source:'FILTER',rows:own},{id:'article-rts',rows:records.filter(x=>x.type==='RT').map(x=>x.raw)}]);
     const clicks=recordClickTotal(records);

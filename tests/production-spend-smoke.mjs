@@ -94,6 +94,7 @@ try{
   eqMoney(expectedByPeriod['all-time']['viral-qrts'],sheetPaid('X Accounts 16 (Mandy QRTs)')+sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),label+' both viral QRT source tabs included');
   eqMoney(data.week,expectedByPeriod['this-week'].dashboard,label+' independent dated dashboard total');eqMoney(data.last,expectedByPeriod['last-week'].dashboard,label+' independent last week total');eqMoney(summary.total,expectedByPeriod['all-time'].dashboard,label+' independent lifetime dashboard');
   const readSpend=()=>page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value :is(.fv-num,.fv-dash)').innerText({timeout:15000});
+  await page.evaluate(()=>{location.hash='home';});await page.waitForSelector('#fvPage.fv-dashboard-layout');
   // Dashboard comparison rows were intentionally removed. Verify the actual visible Spend KPI instead.
   assert.equal(await page.locator('#home-comparison').count(),0);
   for(const period of Object.keys(periods)){
