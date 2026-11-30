@@ -437,9 +437,9 @@ test('headline post count shares weekly view scope without standalone explanator
  const row={code:'ARTICLE-OLD',publisher:'Old',paid:true,posted:true,cost:100,postUrl:url(pid),trackingUrl:'https://example.com/old'};
  const a=app({campaigns:[campaign('x-articles',[row],{history:[{id:pid,at:C.addDays(w,-1)+'T22:00:00Z',views:1000},{id:pid,at:today+'T12:00:00Z',views:1010}]})]});
  const page=a.pages['x-articles']({view:'overview',period:'this-week'}).body;
- assert.match(page,/>New Posts</);assert.match(page,/>Views</);assert.match(page,/data-posts-chart="xa-chart"/);assert.doesNotMatch(page,/fv-kpi-context|Views came from existing posts|assigned to this reporting week using available dates/);
+ assert.match(page,/>Paid Posts</);assert.match(page,/>Views</);assert.match(page,/data-posts-chart="xa-chart"/);assert.doesNotMatch(page,/fv-kpi-context|Views came from existing posts|assigned to this reporting week using available dates/);
  assert.equal(a.periodTotals(w,today).posts.value,0);
- assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Posts</);
+ assert.match(a.pages['x-articles']({view:'overview',period:'all-time'}).body,/>Paid Posts</);
 });
 
 test('weekly CPC uses full recorded period costs, not fractional lifetime click allocation',()=>{
@@ -1002,3 +1002,15 @@ test('promotion directory merges only public handles across master tabs',()=>{
  for(const key of ['gta-vi','x-articles','of-terms','guru-promotion']){assert.equal(a.parseHash('#'+key).view,'tracked');assert.equal(a.parseHash('#'+key+'/overview').view,'overview');assert.equal(a.parseHash('#'+key+'/untracked').view,'untracked');}
  for(const hash of ['#home/overview','#home/untracked','#home/this-week','#home/overview/last-week']){const route=a.parseHash(hash),round=a.parseHash('#'+route.canonical);assert.equal(round.view,route.view);assert.equal(round.period,route.period);}
  });
+
+test('paid post KPI includes pending paid bookings in their spend week and excludes unpaid, planned and prior-week rows',()=>{
+ const week={from:'2026-11-30',to:'2026-12-06'};
+ const make=(n,extra={})=>({code:'book-'+n,campaign:'GTAQ2',sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceRow:n+8,publisher:'Publisher '+n,paid:true,posted:false,cost:100,paidAt:'2026-11-30',trackingUrl:'https://example.com/book-'+n,...extra});
+ const rows=[...Array.from({length:5},(_,i)=>make(i)),make(5,{paid:false}),make(6,{planned:true}),make(7,{campaign:'GTAQ',sourceTab:'X Accounts 15 (GTA VI QRTs)',paidAt:'2026-11-20'})];
+ const a=app({campaigns:[campaign('gta-qrts',rows),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('x-articles',[]),campaign('of-terms',[]),campaign('guru-rts',[])]},{now:'2026-11-30T16:00:00Z'});
+ const t=a.periodTotals(week.from,week.to);assert.equal(t.paidPosts.value,5);assert.equal(t.posts.value,0);assert.equal(t.spend.value,500);
+ const paid=a.paidPostReport([rows[0],rows[0],make(8,{purchasedPosts:2})].map(raw=>({raw,platform:'X',type:'QRT',account:raw.publisher,parent:'GTA VI'})),week);
+ assert.equal(paid.metric.value,3);assert.equal(paid.series.reduce((n,r)=>n+r.value,0),3);
+ assert.equal(a.paidPostReport([make(9,{paidAt:'',reportingWeekStart:'2026-11-30',purchasedPosts:2})].map(raw=>({raw,platform:'X',type:'QRT',account:raw.publisher,parent:'GTA VI'})),week).series.find(r=>r.week==='assigned').value,2);
+ for(const key of ['home','gta-vi'])assert.match(a.pages[key]({view:'tracked',period:'this-week'}).body,/>Paid Posts</);
+});
