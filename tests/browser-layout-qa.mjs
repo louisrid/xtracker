@@ -310,6 +310,7 @@ try{
         const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');
         const select=document.querySelector('#fvPage>.fv-chart-panel select[data-chart-measure]');
         const keys=select?[...select.options].map(o=>o.value):[host.dataset.measure];
+        if(keys.includes('published'))throw Error('Separate Published Posts measure must not appear');
         return keys.filter(k=>U.getMeasure(host.id,k)?.period==='Day').map(k=>{
           const m=U.getMeasure(host.id,k),points=U.chartPoints(m,clock);
           return {key:k,ok:m.weekFrom===from&&m.weekTo===to&&m.series.every(p=>p.week==='assigned'||(p.week>=from&&p.week<=to))&&points.filter(p=>p.week!=='assigned'&&p.week>to).every(p=>p.value===null),from:m.weekFrom,to:m.weekTo};
@@ -622,6 +623,7 @@ try{
    });
    assert.ok(homeVisual.singleRow&&homeVisual.active&&homeVisual.tabFit, 'Home period row matches campaign layout '+JSON.stringify(homeVisual));
    assert.equal(homeVisual.scope,period==='last-week'?'Last Week':'This Week','visible chart scope');
+   assert.equal(await page.locator('#fvPage select[data-chart-measure] option[value="published"]').count(),0,'Dashboard has only Paid Posts');
    assert.ok(homeVisual.restored&&homeVisual.compactCommunity&&homeVisual.summaryFits,'Restored rounded rose KPI cards and compact Discord strip '+JSON.stringify(homeVisual));
    await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});
   }

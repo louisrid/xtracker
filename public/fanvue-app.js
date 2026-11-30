@@ -399,10 +399,11 @@
     const series=[...values].sort(([a],[b])=>a.localeCompare(b)).map(([date,d])=>({week:date,label:C.dayShort(date),range:C.dayLong(date),value:d.value,incomplete:d.incomplete||d.sources.length<3||date===C.londonDay(reportNow()),extra:d.sources.join(' · ')+'. Dated recorded clicks only; unavailable sources are excluded. Provider filtering differs.'}));
     const active=period?(period.from===C.weekStart(C.londonDay(reportNow()))?'this-week':'last-week'):'all-time';
     const records=selected||allPromotionRecords(),viewHistory=xHistory(records,{includeGuru:!selected});
-    const p=period||periodRange('this-week'),report=postReport(records,viewHistory,p,{includeGuru:!selected}),booked=paidPostReport(records,p),state=chartState('home','home-chart');
+    const p=period||periodRange('this-week'),booked=paidPostReport(records,p),state=chartState('home','home-chart');
+    if(state.measure==='published')state.measure='posts';
     const viewDays=C.reconcileDailyViews(C.dailySeries(viewHistory,{born:postBorn,days:21,now:reportNow()}).gained,C.periodViewMetric(viewHistory,p.from,p.to,{born:postBorn}),p).series;
-    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,dailyRange:p,headerNote:dailyChartScope(active,p),measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:p.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:p.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Paid Posts',title:'Daily Paid Posts',series:booked.series,period:'Day',weekFrom:p.from,unit:'Paid Posts'},{key:'published',label:'Published Posts',title:'Published Posts',series:report.series,period:'Day',weekFrom:p.from,unit:'Published Posts'}]},state);
-    return chart+(state.measure==='posts'?paidPostsPanel('home','home-chart',period?booked:paidPostReport(records,null),period):state.measure==='published'?postsPanel('home','home-chart',period?report:postReport(records,viewHistory,lifetimeRange(),{includeGuru:!selected,allTime:true}),period?p:lifetimeRange(),{allTime:!period}):'');
+    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,dailyRange:p,headerNote:dailyChartScope(active,p),measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:p.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:p.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Paid Posts',title:'Daily Paid Posts',series:booked.series,period:'Day',weekFrom:p.from,unit:'Paid Posts'}]},state);
+    return chart+(state.measure==='posts'?paidPostsPanel('home','home-chart',period?booked:paidPostReport(records,null),period):'');
   }
   function clickBreakdown(from,to,records=null){
     if(records&&!from)return recordClickTotal(records);
@@ -810,13 +811,12 @@
     return {rows,total,metric,series,unknown};
   }
   function paidPostsPanel(page,id,report,period){
-    const ts=tableState(page,id+'-posts');if(!ts.sort||!['account','quantity','status','date','spend'].includes(ts.sort.key))ts.sort={key:'quantity',dir:-1};
+    const ts=tableState(page,id+'-posts');if(!ts.sort||!['account','quantity','date','spend'].includes(ts.sort.key))ts.sort={key:'quantity',dir:-1};
     const label=!period?'All Time':period.from===C.weekStart(C.londonDay(reportNow()))?'This Week':'Last Week';
-    const note='<p class="fv-filter-note">'+C.full(report.total)+' paid posts / RTs · '+C.full(report.rows.filter(r=>r.posted===false).reduce((n,r)=>n+r.quantity,0))+' awaiting publication · Payment reporting dates, not publication dates.'+(report.unknown?' '+report.unknown+' bookings have unknown payment dates.':'')+'</p>';
+    const note='<p class="fv-filter-note">'+C.full(report.total)+' paid posts / RTs · Payment reporting dates.'+(report.unknown?' '+report.unknown+' bookings have unknown payment dates.':'')+'</p>';
     return note+U.tablePanel({id:id+'-posts',title:'Paid Post Breakdown · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No dated paid posts in this period.',columns:[
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
       {key:'quantity',label:'Count',get:r=>M.value(r.quantity)},
-      {key:'status',label:'Publication',type:'text',html:r=>r.rt?'Paid RT':r.posted?'Published':'Awaiting publication'},
       {key:'date',label:'Payment / Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):r.day?esc(C.dayShort(r.day)+' '+r.day.slice(0,4))+(r.assumed?' (assigned)':''):'—',sort:r=>r.reportingWeek||r.day},
       {key:'spend',label:'Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
       {key:'post',label:'Post',type:'link',html:r=>r.link?U.extLink(r.link,'Open post',{iconOnly:true}):dash('No verified post link.')}
@@ -848,15 +848,15 @@
     const d=C.dailySeries(history,{id:idOf,at,value,born:postBorn,now:reportNow()}),tip=p=>({...p,extra:p.count+' posts with a reading'+(p.fresh?' · '+p.fresh+' new '+(p.fresh===1?'post':'posts')+' counted from publication':'')});
     const period=periodRange(active)||periodRange('this-week'),weekFrom=period.from;
     const gained=C.reconcileDailyViews(d.gained.map(tip),C.periodViewMetric(history,period.from,period.to,{born:postBorn}),period).series;
-    const guruRtOnly=page==='guru-promotion',originalOnly=!guruRtOnly&&records.length>0&&records.every(x=>x.type==='RT');const report=postReport(records,history,period,{includeGuru,originalOnly,guruRtOnly}),booked=paidPostReport(records,period),state=chartState(page,id);
+    const guruRtOnly=page==='guru-promotion';const report=guruRtOnly?postReport(records,history,period,{includeGuru,guruRtOnly}):null,booked=paidPostReport(records,period),state=chartState(page,id);
+    if(state.measure==='published')state.measure='posts';
     const chart=U.chartPanel({id,allowEmptyWeek:true,dailyRange:period,headerNote:dailyChartScope(active,period),measures:[
       ...extra,
       {key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun},
-      {key:'posts',label:guruRtOnly?'RTs':'Paid Posts',title:guruRtOnly?'RTs':'Daily Paid Posts',series:guruRtOnly?report.series:booked.series,period:'Day',weekFrom,unit:guruRtOnly?'Paid RTs':'Paid Posts'},
-      ...(!guruRtOnly?[{key:'published',label:'Published Posts',title:'Published Posts',series:report.series,period:'Day',weekFrom,unit:'Published Posts'}]:[])
+      {key:'posts',label:guruRtOnly?'RTs':'Paid Posts',title:guruRtOnly?'RTs':'Daily Paid Posts',series:guruRtOnly?report.series:booked.series,period:'Day',weekFrom,unit:guruRtOnly?'Paid RTs':'Paid Posts'}
     ].filter(Boolean)},state);
     const allTime=active==='all-time';
-    return chart+(state.measure==='posts'&&!guruRtOnly?paidPostsPanel(page,id,allTime?paidPostReport(records,null):booked,allTime?null:period):state.measure==='published'||(state.measure==='posts'&&guruRtOnly)?postsPanel(page,id,allTime?postReport(records,history,lifetimeRange(),{includeGuru,allTime:true,originalOnly,guruRtOnly}):report,allTime?lifetimeRange():period,{allTime}):'');
+    return chart+(state.measure==='posts'&&!guruRtOnly?paidPostsPanel(page,id,allTime?paidPostReport(records,null):booked,allTime?null:period):state.measure==='posts'&&guruRtOnly?postsPanel(page,id,allTime?postReport(records,history,lifetimeRange(),{includeGuru,allTime:true,guruRtOnly}):report,allTime?lifetimeRange():period,{allTime}):'');
   }
   // Publication time of an X post, from its ID (X IDs carry their creation time).
   const postBorn=key=>{const m=String(key||'').match(/(\d{15,20})/);if(!m)return null;try{return Number((BigInt(m[1])>>22n)+1288834974657n);}catch{return null;}};
@@ -1064,14 +1064,12 @@
     const by=new Map();
     for(const x of records){const k=accountKey(x);if(!by.has(k.key))by.set(k.key,{key:k.key,name:k.handle,platform:x.platform,records:[]});by.get(k.key).records.push(x);}
     return [...by.values()].map(a=>{
-      // Each booking once (tab + row), each post once, each tracking link's clicks once.
+      // Count the same paid bookings as the Dashboard; tracking links and views remain deduplicated independently.
       const seen=new Set(),recs=a.records.filter(x=>{const k=rowKeyOf(x.raw)+'|'+x.parent;if(seen.has(k))return false;seen.add(k);return true;});
       const own=recs.filter(x=>x.type!=='RT'&&x.platform==='X').map(x=>x.raw);
-      const posts=new Set();let liveNoLink=0;
-      for(const x of recs){if(x.type==='RT'){if(x.parent==='Guru RTs'&&actualPaid(x))liveNoLink+=Number.isSafeInteger(C.num(x.raw.purchasedPosts))&&C.num(x.raw.purchasedPosts)>0?C.num(x.raw.purchasedPosts):1;continue;}if(x.live!==true)continue;const ids=(x.raw.postUrls?.length?x.raw.postUrls:[x.link]).map(u=>C.postId(u)).filter(Boolean);if(ids.length)ids.forEach(i=>posts.add(i));else liveNoLink++;}
       const matched=C.placementEfficiency(own);
       const matchedClicks=own.reduce((n,r)=>n+(C.hasValue(matched.get(r)?.cpc)?C.num(r.clicks):0),0);
-      const totalPosts=posts.size+liveNoLink,clicks=recordClickTotal(recs);
+      const totalPosts=paidPostReport(recs,null).total,clicks=recordClickTotal(recs);
       // All efficiency values use the same account totals shown in the table.
       const spend=recs.some(bookedCost)?C.financeSpend(recs.map(financeEntry)):M.na('No recorded costs.');
       const views=C.viewsOf([{source:'ACCOUNTS',rows:own}]);
@@ -1114,7 +1112,7 @@
       expand:accountHistory,
       columns:[
         {key:'name',label:'Account',type:'name',html:a=>{const raw=a.records.find(r=>r.raw?.profileUrl||r.link||r.raw?.handle||String(r.account||'').startsWith('@')),candidate=String(raw?.raw?.profileUrl||raw?.link||a.profileUrl||''),match=candidate.match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9_.]{1,30})(?:[/?#]|$)/i),explicit=String(raw?.raw?.handle||a.name||'').match(/^@([A-Za-z0-9_.]{1,30})$/),handle=match?.[1]||explicit?.[1],url=handle?(a.platform==='Instagram'?'https://www.instagram.com/':'https://x.com/')+handle:'';const label='<span class="fv-name">'+U.accountMark(a.name)+'<span class="fv-account-plain" title="'+esc(a.name)+'">'+esc(a.name)+'</span></span>';return url?'<a class="fv-account-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label;},sort:a=>a.name.toLowerCase()},
-        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
+        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Paid Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
       ]},ts);
     const note=directory.error||directory.stale?'<p class="fv-filter-note">Publisher directory is temporarily unavailable. Placement history remains available.</p>':'';
     return {title:'Accounts',chipHtml:'<span class="fv-campaign-chip" style="background:#475569" aria-hidden="true">'+U.icon('users',15)+'</span>',refreshLabel:'Refresh All',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:table+overviewNotice()+note};
