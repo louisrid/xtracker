@@ -206,3 +206,26 @@ test('both tracking domains use full domain and slug for API lookups, not redire
  }
  assert.deepEqual(calls.filter(u=>u.hostname==='api.short.io').map(u=>u.searchParams.get('domain')),['createmyai.app','irxc49.s.gy']);
 });
+
+
+test('private link registry captures exact provider metadata and never exposes it in click results',async()=>{
+ const {campaignLinkClicks,readRegistryMetadata}=await import('../netlify/lib/gta-shortio.mjs');
+ const registry=memory(),store=memory();const now=Date.parse('2026-11-30T12:00:00Z');const p={...placement,posted:false,postUrl:''};
+ const original='https://creatorinseconds.example/?utm_source=x&utm_medium=paid&utm_campaign=example&utm_content=first';
+ const read=async(destination,at)=>campaignLinkClicks([p],{store,registryStore:registry,key:'test-key',force:true,now:at,fetcher:async(url,options)=>{const u=new URL(url);assert.equal(options.redirect,'error');assert.ok(['api.short.io','statistics.short.io'].includes(u.hostname));return Response.json(u.hostname==='api.short.io'?{idString:'link-test',originalURL:destination}:{humanClicks:7});}});
+ const a=await read(original,now);assert.equal(a.links[0].clicks,7);assert.equal(a.total,null);assert.doesNotMatch(JSON.stringify(a),/destinationUrl|shortIoLinkId|creatorinseconds\\.example/);
+ const m=await readRegistryMetadata(p.trackingUrl,{store:registry});assert.equal(m.destinationUrl,original);assert.equal(m.shortIoLinkId,'link-test');assert.deepEqual(m.utm.utm_content,['first']);assert.equal(m.previousObservations.length,0);
+ await read(original,now+60000);assert.equal((await readRegistryMetadata(p.trackingUrl,{store:registry})).previousObservations.length,0);
+ const next=original.replace('first','second');await read(next,now+120000);const changed=await readRegistryMetadata(p.trackingUrl,{store:registry});assert.equal(changed.destinationUrl,next);assert.equal(changed.previousObservations[0].destinationUrl,original);
+ await read('invalid URL',now+180000);assert.equal((await readRegistryMetadata(p.trackingUrl,{store:registry})).destinationUrl,next);
+ const failedRegistry={get:async()=>{throw Error('offline')},setJSON:async()=>{throw Error('offline')}};
+ const r=await readClicks(p,{store,registryStore:failedRegistry,key:'test-key',force:true,linkTotals:true,fetcher:async u=>Response.json(String(u).includes('/expand')?{idString:'link-test',originalURL:next}:{humanClicks:8})});assert.equal(r.clicks,8);assert.equal(r.clickError,'');
+});
+test('registry route is authenticated, read-only and limited to tracked X QRT campaign rows',async()=>{
+ const {createRegistryHandler}=await import('../netlify/functions/shortio-registry.mjs');let reportCalls=0,metadataCalls=0;
+ const p={...placement,code:'GTAQ-TEST'};const other={...p,campaign:'GTAIG',trackingUrl:'https://irxc49.s.gy/ig'};
+ const handler=createRegistryHandler({authorise:req=>req.headers.get('authorization')==='Bearer test',loadReport:async options=>{reportCalls++;assert.equal(options.cacheOnly,true);return {publishers:[p,other],mandy:{publishers:[{...p,campaign:'GTAM',code:'GTAM-TEST',trackingUrl:'https://createmyai.app/pending'}]},sourceStale:false};},loadMetadata:async url=>{metadataCalls++;return url===p.trackingUrl?{trackingUrl:url,shortIoLinkId:'test-id',destinationUrl:'https://example.test/',observedAt:'2026-11-30T12:00:00Z'}:null;}});
+ const unauth=await handler(new Request('https://example.test/api/private/shortio-registry'));assert.equal(unauth.status,401);assert.equal(reportCalls,0);assert.equal(metadataCalls,0);
+ const headers={authorization:'Bearer test'};const method=await handler(new Request('https://example.test/api/private/shortio-registry',{method:'POST',headers}));assert.equal(method.status,405);assert.equal(reportCalls,0);
+ const r=await handler(new Request('https://example.test/api/private/shortio-registry',{headers}));assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);const d=await r.json();assert.equal(d.total,2);assert.equal(d.verified,1);assert.equal(d.rows[1].metadata,null);assert.equal(metadataCalls,2);assert.equal(reportCalls,1);
+});
