@@ -370,3 +370,18 @@ test('swapped account numbers identify Mandy and LADbible by distinct campaign a
  assert.equal(rows.find(r=>r.publisher==='LADbible').campaign,'GTAQ2');assert.equal(rows.find(r=>r.publisher==='LADbible').sourceGid,697482283);
  assert.equal(rows.filter(r=>r.publisher==='Mandy'||r.publisher==='LADbible').length,2);
 });
+
+
+test('GTA and OF source metadata override historic fallbacks without altering payment dates',async()=>{
+ const {applyPaymentDates}=await import('../netlify/lib/payment-dates.mjs');
+ const {parseOfWorkbook}=await import('../netlify/lib/of-report.mjs');
+ const w=book(),q=w.getWorksheet(Q16);const tag=(s,id,start,cutoff)=>{['CAMPAIGN ID','WEEK START','WEEK CUTOFF'].forEach((k,i)=>{s.getCell('F'+(3+i)).value=k;s.getCell('G'+(3+i)).value=[id,start,cutoff][i];});};
+ tag(q,'GTAQ2','2026-12-07','2026-12-13');q.getCell('J7').value='PAID DATE';q.getCell('J9').value='2026-12-07';
+ const rows=parseRows(w),p=rows.find(r=>r.campaign==='GTAQ2'&&r.publisher==='Beta');assert.equal(p.sourceBatchId,'GTAQ2');assert.equal(p.paidAt,'2026-12-07');
+ const dated=applyPaymentDates({campaigns:[{id:'gta-qrts',rows:[p]}]}).campaigns[0].rows[0];assert.equal(dated.reportingWeekStart,'2026-12-07');assert.equal(dated.paidAt,p.paidAt);
+ const after=applyPaymentDates({campaigns:[{id:'gta-qrts',rows:[{...dated,paidAt:'2026-12-14'}]}]}).campaigns[0].rows[0];assert.equal(after.reportingWeekStart,undefined);assert.equal(after.paidAt,'2026-12-14');
+ tag(q,'GTAQ2','UNASSIGNED','UNASSIGNED');const unassigned=parseRows(w).find(r=>r.campaign==='GTAQ2'&&r.publisher==='Beta');assert.equal(applyPaymentDates({campaigns:[{id:'gta-qrts',rows:[unassigned]}]}).campaigns[0].rows[0].reportingWeekStart,undefined);
+ tag(q,'GTAM','2026-12-07','2026-12-13');assert.throws(()=>parseRows(w),/Unexpected promotion campaign ID/);
+ const of=new ExcelJS.Workbook(),s=of.addWorksheet('X Accounts 13 (OF Terms)');tag(s,'OF_TERMS','2026-11-16','2026-11-29');s.getCell('B8').value='Test';s.getCell('C8').value='https://x.com/test';s.getCell('E8').value='https://elegant-swan-98c20a.netlify.app/of/OF1';s.getCell('S8').value=20;s.getCell('U8').value=true;
+ const [r]=parseOfWorkbook(of);assert.equal(r.sourceBatchId,'OF_TERMS');assert.equal(r.sourceReportingWeekStart,'2026-11-16');assert.equal(r.paidAt,'');
+});

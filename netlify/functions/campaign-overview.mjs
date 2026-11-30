@@ -2,6 +2,7 @@
 // It composes the *existing* independently tracked campaigns, never redirects tracking URLs,
 // never writes to operational sheets and never represents missing conversions as zero.
 import ExcelJS from 'exceljs';
+import {readPromotionSheetMetadata} from '../lib/promotion-sheet-metadata.mjs';
 import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
 import {saveDailyReport} from '../lib/reporting-history.mjs';
@@ -10,6 +11,10 @@ import '../../public/fanvue-core.js';
 const Finance=globalThis.FanvueCore;
 const SHEET='1D8rI3BuuFHIemYZY92QFiHDMkj876F8oiwpDR6sMiTE';
 const ARTICLE_RTS='X Accounts 11 (Article RTs)';
+const RT_BATCHES=[
+ {id:'GURU_RTS',gid:1132065121,names:['X Accounts 11 (Guru RTs)',ARTICLE_RTS],required:true,idPrefix:'ARTICLERT-'},
+ {id:'GURU_RTS_V2',gid:1800113026,names:['X Accounts 18 (Guru RTs V2)'],required:false,idPrefix:'ARTICLERT-18-'}
+];
 const OVERVIEW_CACHE_TTL=60_000;
 const overviewStore=()=>getStore({name:'fanvue-campaign-overview-v1',consistency:'strong'});
 const blank=v=>v===null||v===undefined||v==='';
@@ -30,9 +35,17 @@ const cellText=c=>String(cellValue(c)).trim();
 const cellLink=c=>String(c?.hyperlink||c?.value?.hyperlink||c?.value?.formula?.match(/^HYPERLINK\(\s*"([^"]+)"/i)?.[1]||cellText(c)).trim();
 
 export function parseArticleRtWorkbook(workbook){
-  const sheet=workbook.getWorksheet(ARTICLE_RTS);
-  if(!sheet)throw Error('Article RT tab missing');
-  const cols={},linkColumns=[];
+  const rows=[];
+  for(const batch of RT_BATCHES){
+    // Match a known batch ID even after a rename; reject copied/ambiguous IDs.
+    const tagged=workbook.worksheets.filter(s=>cellText(s.getCell('F3'))==='CAMPAIGN ID'&&cellText(s.getCell('G3'))===batch.id);
+    const named=workbook.worksheets.filter(s=>batch.names.includes(s.name));
+    const matches=[...new Set([...tagged,...named])];
+    if(matches.length>1)throw Error('Ambiguous Guru RT batch '+batch.id);
+    const sheet=matches[0];
+    if(!sheet){if(batch.required)throw Error('Article RT tab missing');continue;}
+    const metadata=readPromotionSheetMetadata(sheet,batch.id);
+    const cols={},linkColumns=[];
   sheet.getRow(7).eachCell((c,i)=>{
     const k=cellText(c).toUpperCase();
     if(!k)return;
@@ -40,7 +53,6 @@ export function parseArticleRtWorkbook(workbook){
     if(!cols[k]||k==='LINK')cols[k]=i;
   });
   for(const k of ['ACCOUNT','ACCOUNT SUM','PAID?','POSTED?','LINK'])if(!cols[k])throw Error('Article RT sheet column missing: '+k);
-  const rows=[];
   for(let i=8;i<=sheet.rowCount;i++){
     const get=k=>sheet.getRow(i).getCell(cols[k]);
     const publisher=cellText(get('ACCOUNT'));
@@ -53,7 +65,7 @@ export function parseArticleRtWorkbook(workbook){
     const explicitDate=paymentDay(cellValue(cols['PAID DATE']?get('PAID DATE'):cols['PAYMENT DATE']?get('PAYMENT DATE'):cols['PAID AT']?get('PAID AT'):null));
     const payment=yes(cellValue(get('PAID?')))&&!explicitDate?paymentDetailsDate(cellValue(cols['PAYMENT DETAILS']?get('PAYMENT DETAILS'):null),cost):{};
     rows.push({
-      id:'ARTICLERT-'+i,sourceTab:ARTICLE_RTS,sourceRow:i,publisher,profileUrl:profile,
+      id:batch.idPrefix+i,sourceTab:sheet.name,sourceGid:batch.gid,...metadata,sourceRow:i,publisher,profileUrl:profile,
       postUrl:xPost(postUrl)?postUrl:'',sourcePostUrl:xPost(postUrl)?postUrl:'',trackingUrl:goodUrl(cols['UTM LINK']?cellLink(get('UTM LINK')):''),
       cost:num(cellText(get('ACCOUNT SUM')).replace(/[$,\s]/g,'')),
       paid:yes(cellValue(get('PAID?'))),posted:yes(cellValue(get('POSTED?'))),
@@ -61,12 +73,13 @@ export function parseArticleRtWorkbook(workbook){
       views:null,likes:null,reposts:null,replies:null,clicks:null,signups:null,kyc:null,earningCreators:null
     });
   }
+  }
   return rows;
 }
 export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue-campaign-reporting-v1',consistency:'strong'}),now=Date.now(),force=false}={}){
   let saved=null;
   try{saved=await store.get('article-rts-last-good',{type:'json'});}catch{}
-  if(!force&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
+  if(!force&&saved?.schema===2&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
   try{
     const url='https://docs.google.com/spreadsheets/d/'+SHEET+'/export?format=xlsx';
     const res=await fetcher(url,{cache:'no-store',signal:AbortSignal.timeout(19000)});
@@ -74,7 +87,7 @@ export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue
     const bytes=await res.arrayBuffer();
     if(bytes.byteLength>13_000_000)throw Error('Article RT workbook exceeds size limit');
     const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(bytes));
-    const result={rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
+    const result={schema:2,rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
     try{await store.setJSON('article-rts-last-good',result);}catch{}
     return {...result,cached:false,stale:false};
   }catch(e){
@@ -404,6 +417,9 @@ export function assembleCampaignOverview(sources){
       sourceNote:'Original X post views are measured automatically; these are NOT individual paid retweet impressions. Individual RTs need their own X post URL to measure impressions separately.'
     });
   const guruCampaign=boostsCampaign(boosts,guruRts);
+  guruCampaign.sourceStale=!!article?.stale;
+  if(article?.warning)guruCampaign.dataWarning=article.warning;
+  if(article?.error)guruCampaign.unavailable=article.error;
   guruCampaign.history=historyFor(new Set((guruCampaign.rows||[]).map(r=>String(r.id||''))));
   const campaigns=[
     gtaCampaign(gta,'qrts'),gtaCampaign(gta,'originals'),...[gtaCampaign(gta,'mandy'),gtaCampaign(gta,'instagram')].filter(Boolean),ofCampaign(of),guruCampaign,
@@ -461,7 +477,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===3&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -471,7 +487,7 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:2};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:3};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&Object.values(parts).some(part=>part.error)){

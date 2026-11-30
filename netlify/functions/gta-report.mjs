@@ -5,6 +5,7 @@
  * Historical metrics never reset on provider errors. No synthetic UTM clicks.
  */
 import ExcelJS from 'exceljs';
+import {readPromotionSheetMetadata} from '../lib/promotion-sheet-metadata.mjs';
 import {paymentDay,paymentDetailsDate,confirmedPayment,confirmedPlan} from '../lib/payment-dates.mjs';
 import {createHash} from 'node:crypto';
 import {summarisePlacements} from '../lib/placement-reporting.mjs';
@@ -73,7 +74,7 @@ export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
   for(const def of SOURCE_TABS){
     const campaign=def.id,sheet=findSheet(workbook,def,resolved);
     if(!sheet){if(campaign==='GTAQ')throw new Error('GTA source tab missing: '+def.name);continue;}
-    const tab=sheet.name,gid=def.gid;
+    const tab=sheet.name,gid=def.gid,metadata=readPromotionSheetMetadata(sheet,campaign);
     const instagram=campaign==='GTAIG',hosts=instagram?IG_HOSTS:X_HOSTS;
     const col={};sheet.getRow(7).eachCell((c,i)=>{const name=txt(c).toUpperCase();if(name&&(!col[name]||name==='LINK'))col[name]=i;});
     // Instagram tabs mark publication as "UP?" and have no separate post-link column.
@@ -109,7 +110,7 @@ export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
       const explicitDate=paymentDay(val(col['PAID DATE']?cell('PAID DATE'):col['PAYMENT DATE']?cell('PAYMENT DATE'):col['PAID AT']?cell('PAID AT'):null));
       const payment=paid&&!explicitDate?paymentDetailsDate(val(col['PAYMENT DETAILS']?cell('PAYMENT DETAILS'):null),cost):{};
       const format=instagram?(formatKey||'').toLowerCase()||null:(QUOTE_CAMPAIGNS.has(campaign)?'qrt':'original');
-      result.push({code,campaign,sourceRow:i,sourceTab:tab,sourceGid:gid,platform:instagram?'instagram':'x',format,
+      result.push({code,campaign,sourceRow:i,sourceTab:tab,sourceGid:gid,...metadata,platform:instagram?'instagram':'x',format,
         publisher:publisher.replace(/\s*\((?:TBC|TBD)\)/gi,'').trim(),publisherPending:!publisher,profileUrl:accountUrl||(!instagram&&/^\w{1,20}$/.test(publisher)?`https://x.com/${publisher}`:''),postUrl:xPost(postUrl)?postUrl:'',
         cost,paid,posted,trackingUrl,clicks:null,
         paidAt:explicitDate||payment.paidAt||'',...payment,

@@ -115,3 +115,21 @@ test('Every native report table can be sorted; stale weekly article drawer is re
   assert.match(ui,/aria-sort="'\+dir\+'"/);
   assert.match(ui,/data-sort="'\+esc\(c\.key\)\+'"/);
 });
+
+
+test('Both Guru RT batches are independent, sheet metadata controls weekly spend, and renamed tabs are accepted',async()=>{
+ const {applyPaymentDates}=await import('../netlify/lib/payment-dates.mjs');
+ const book=fixture(),old=book.worksheets[0];old.name='X Accounts 11 (Guru RTs)';
+ const tag=(s,id,start,cutoff)=>{['CAMPAIGN ID','WEEK START','WEEK CUTOFF'].forEach((k,i)=>{s.getCell('F'+(3+i)).value=k;s.getCell('G'+(3+i)).value=[id,start,cutoff][i];});};
+ tag(old,'GURU_RTS','2026-11-23','2026-11-29');
+ const next=book.addWorksheet('X Accounts 18 (Guru RTs V2)');next.getRow(7).values=old.getRow(7).values;next.getCell('Y7').value='PAID DATE';tag(next,'GURU_RTS_V2','2026-11-30','2026-12-06');
+ for(const [n,paid,date] of [[8,true,'2026-11-30'],[9,true,'2026-12-07'],[10,false,'']]){next.getCell('B'+n).value='RT Account A';next.getCell('C'+n).value='https://x.com/RTAccountA';next.getCell('S'+n).value=35;next.getCell('V'+n).value=paid;next.getCell('W'+n).value=false;next.getCell('X'+n).value=originalA;next.getCell('Y'+n).value=date;}
+ const rows=parseArticleRtWorkbook(book);assert.equal(rows.length,7);assert.equal(new Set(rows.map(r=>r.id)).size,7);
+ assert.equal(rows[0].sourceGid,1132065121);assert.equal(rows[4].sourceGid,1800113026);
+ assert.equal(rows[4].sourceBatchId,'GURU_RTS_V2');assert.equal(rows[4].paidAt,'2026-11-30');
+ const ov=applyPaymentDates(assembleCampaignOverview({articleRts:{data:{source:'GOOGLE_SHEETS_LIVE',rows}},boosts:{data:{ok:true,tweets:[]}}}));
+ const guru=ov.campaigns.find(c=>c.id==='guru-rts');assert.equal(guru.paidSpendKnown,180);assert.equal(guru.paidCount,6);
+ const p=guru.paidReposts;assert.equal(p[0].reportingWeekStart,'2026-11-23');assert.equal(p[4].reportingWeekStart,'2026-11-30');assert.equal(p[5].reportingWeekStart,undefined);assert.equal(p[5].paidAt,'2026-12-07');
+ next.getCell('G3').value='GURU_RTS';assert.throws(()=>parseArticleRtWorkbook(book),/Ambiguous Guru RT batch/);
+ next.getCell('G3').value='GURU_RTS_V2';next.getCell('G4').value='2026-12-01';assert.throws(()=>parseArticleRtWorkbook(book),/Invalid promotion reporting week/);
+});
