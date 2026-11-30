@@ -251,6 +251,7 @@ try{
   await page.locator('#fvReportYesterday').click();
   await page.waitForFunction(date=>document.querySelector('#fvShell').dataset.reportDate===date&&document.querySelector('.fv-report-note')?.textContent.includes('Saved report'),historic.date);
   const previous=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
+  assert.equal(await page.evaluate(()=>window.FanvueUI.getMeasure('home-chart','clicks').weekTo),historic.date,'daily chart stops on the selected historical day');
   await page.evaluate(()=>window.dispatchEvent(new Event('xtracker:campaign-overview')));
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),previous,'live updates cannot replace the selected archive');
   for(const [route,title] of [['home/overview','Dashboard'],...routes]){
@@ -303,6 +304,19 @@ try{
       await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
       assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),period);
+      const scopeAudit=await page.evaluate(period=>{
+        const C=window.FanvueCore,U=window.FanvueUI,clock=window.FanvueApp.reportingDate.now(),today=C.londonDay(clock),week=C.weekStart(today);
+        const from=period==='last-week'?C.addDays(week,-7):week,to=period==='last-week'?C.addDays(week,-1):today;
+        const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');
+        const select=document.querySelector('#fvPage>.fv-chart-panel select[data-chart-measure]');
+        const keys=select?[...select.options].map(o=>o.value):[host.dataset.measure];
+        return keys.filter(k=>U.getMeasure(host.id,k)?.period==='Day').map(k=>{
+          const m=U.getMeasure(host.id,k),points=U.chartPoints(m,clock);
+          return {key:k,ok:m.weekFrom===from&&m.weekTo===to&&m.series.every(p=>p.week==='assigned'||(p.week>=from&&p.week<=to))&&points.filter(p=>p.week!=='assigned'&&p.week>to).every(p=>p.value===null),from:m.weekFrom,to:m.weekTo};
+        });
+      },period);
+      assert.ok(scopeAudit.length&&scopeAudit.every(m=>m.ok),route+' '+period+' every daily measure uses selected bounds '+JSON.stringify(scopeAudit));
+      if(route.endsWith('/untracked'))assert.equal(await page.evaluate(()=>{const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');return (window.FanvueUI.getMeasure(host.id,'clicks')?.series||[]).some(p=>p.value>0)}),false,route+' does not inherit tracked click history');
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       if(trafficRoute(route)&&route!=='guru-promotion/overview')await reconcileHeadlineCpc(route+' '+period);
       if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views','Spend','Engagement Rate','RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}

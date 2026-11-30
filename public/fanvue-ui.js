@@ -182,7 +182,7 @@
   function chartPanel(opts,state){
     const today=C.londonDay(reportNow());
     const scoped=(opts.measures||[]).map(m=>{
-      if(m.period!=='Day')return m;
+      if(m.period!=='Day'||(!opts.dailyRange&&!m.weekFrom&&!m.weekTo))return m;
       const from=opts.dailyRange?.from||m.weekFrom||C.weekStart(today),to=opts.dailyRange?.to||m.weekTo||(C.addDays(from,6)<today?C.addDays(from,6):today);
       return {...m,weekFrom:from,weekTo:to,series:(m.series||[]).filter(p=>p.week==='assigned'||(p.week>=from&&p.week<=to))};
     });
