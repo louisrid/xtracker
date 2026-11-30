@@ -571,7 +571,7 @@ try{
   for(const period of ['this-week','last-week','all-time','this-week','all-time']){
    await page.locator('[data-period="'+period+'"]').click();
    await page.waitForFunction(period=>location.hash===(period==='all-time'?'#home/overview':'#home/overview/'+period),period);
-   await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-period="'+period+'"]')?.getAttribute('aria-pressed')==='true'&&m&&m.weekFrom===(period==='all-time'?undefined:period==='this-week'?week:C.addDays(week,-7));},period);
+   await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-period="'+period+'"]')?.getAttribute('aria-pressed')==='true'&&m&&m.weekFrom===(period==='last-week'?C.addDays(week,-7):week)&&m.weekTo===(period==='last-week'?C.addDays(week,-1):C.londonDay(Date.now()));},period);
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^-?\$\d/.test(s)&&! /^-?\$[\d,]+\.\d{2}$/.test(s))),[],'Dashboard '+period+' currency precision');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});const g=await geometry();assert.equal(g.heads,true,'Dashboard headings are contained');assert.equal(g.cards,5);assert.equal(g.slots,7);assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false);

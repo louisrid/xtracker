@@ -170,23 +170,30 @@
   const measureRegistry=new Map();
   const getMeasure=(id,key)=>measureRegistry.get(id+'|'+key)||null;
   // All daily charts use the same UK calendar week: Monday to Sunday.
-  function weekSlots(series,now=Date.now(),weekFrom){
-    const today=C.londonDay(now),start=weekFrom||C.weekStart(today),by=new Map((series||[]).map(p=>[p.week,p]));
-    const slots=Array.from({length:7},(_,i)=>{const date=C.addDays(start,i),p=by.get(date);return date<=today&&p?{...p,label:C.dayShort(date)}:{week:date,label:C.dayShort(date),range:C.dayLong(date),value:null,state:date>today?'Future date':'No verified data'};});
+  function weekSlots(series,now=Date.now(),weekFrom,weekTo){
+    const today=C.londonDay(now),start=weekFrom||C.weekStart(today),cutoff=weekTo&&weekTo<today?weekTo:today,by=new Map((series||[]).map(p=>[p.week,p]));
+    const slots=Array.from({length:7},(_,i)=>{const date=C.addDays(start,i),p=by.get(date);return date<=cutoff&&p?{...p,label:C.dayShort(date)}:{week:date,label:C.dayShort(date),range:C.dayLong(date),value:null,state:date>cutoff?'After reporting cutoff':'No verified data'};});
     // Post reports can carry a separate bucket for confirmed campaign-week
     // publications whose actual day is outside the week or unavailable.
     const assigned=by.get('assigned');if(assigned&&C.num(assigned.value)!==null&&C.num(assigned.value)!==0)slots.push(assigned);
     return slots;
   }
+  const chartPoints=(m,now=reportNow())=>m.period==='Day'?weekSlots(m.series||[],now,m.weekFrom,m.weekTo):m.series||m.categories||[];
   function chartPanel(opts,state){
-    const measures=(opts.measures||[]).filter(m=>(opts.allowEmptyWeek&&m.period==='Day')||(m.series&&new Set(m.series.filter(p=>C.num(p.value)!==null).map(p=>p.week)).size>=1)||(m.categories&&m.categories.length));
+    const today=C.londonDay(reportNow());
+    const scoped=(opts.measures||[]).map(m=>{
+      if(m.period!=='Day')return m;
+      const from=opts.dailyRange?.from||m.weekFrom||C.weekStart(today),to=opts.dailyRange?.to||m.weekTo||(C.addDays(from,6)<today?C.addDays(from,6):today);
+      return {...m,weekFrom:from,weekTo:to,series:(m.series||[]).filter(p=>p.week==='assigned'||(p.week>=from&&p.week<=to))};
+    });
+    const measures=scoped.filter(m=>(opts.allowEmptyWeek&&m.period==='Day')||(m.series&&new Set(m.series.filter(p=>C.num(p.value)!==null).map(p=>p.week)).size>=1)||(m.categories&&m.categories.length));
     for(const m of measures)measureRegistry.set(opts.id+'|'+m.key,m);
     if(!measures.length)return '';
     const sel=measures.find(m=>m.key===state.measure)||measures[0];
     const type='bar';
     const select=measures.length>1?'<label class="fv-select"><span class="fv-sr">Chart metric</span><select data-chart-measure="'+esc(opts.id)+'">'+
       measures.map(m=>'<option value="'+esc(m.key)+'"'+(m.key===sel.key?' selected':'')+'>'+esc(m.label)+'</option>').join('')+'</select>'+icon('select',14)+'</label>':'';
-    const today=C.londonDay(reportNow()),week=C.weekStart(today),from=sel.weekFrom||week;
+    const week=C.weekStart(today),from=sel.weekFrom||week;
     const scope=opts.headerNote||(sel.period==='Day'?{text:from===week?'This Week':from===C.addDays(week,-7)?'Last Week':C.dayShort(from),detail:C.dayShort(from)+' – '+C.dayShort(C.addDays(from,6))+' · Daily chart'}:null);
     const note=scope?'<span class="fv-chart-scope" title="'+esc(scope.detail||scope.text)+'" aria-label="'+esc(scope.detail||scope.text)+'">'+esc(scope.text)+'</span>':'';
     return '<section class="fv-panel fv-chart-panel" aria-labelledby="'+esc(opts.id)+'-t">'+panelHead(sel.title,'trend',select+note,opts.id+'-t')+
@@ -195,7 +202,7 @@
   }
   function chartBody(m,type){
     if(type==='table'){
-      const rows=m.series||m.categories;
+      const rows=chartPoints(m);
       return '<div class="fv-table-wrap fv-chart-table"><table data-no-sort><thead><tr><th scope="col" class="is-left">'+(m.series?(m.period||'Week'):'Group')+'</th><th scope="col">'+esc(m.unit||m.label)+'</th></tr></thead><tbody>'+
         rows.map(p=>'<tr><td class="is-left">'+esc(m.series?(p.range||p.label):p.label)+'</td><td>'+(p.value===null||p.value===undefined?reasonButton(p.state||'Not available',p.reason):esc(formatValue(p.value,m.format)))+'</td></tr>').join('')+'</tbody></table></div>';
     }
@@ -211,7 +218,7 @@
   function drawChart(host,m,type){
     const plot=host.querySelector('.fv-plot');if(!plot)return;
     const W=Math.max(180,plot.clientWidth||600),H=plot.clientHeight||190;
-    const allPoints=m.series||m.categories,pts=m.period==='Day'?weekSlots(allPoints,reportNow(),m.weekFrom):allPoints,cat=!m.series;
+    const pts=chartPoints(m),cat=!m.series;
     const vals=pts.map(p=>C.num(p.value)).filter(v=>v!==null);
     let lo=Math.min(0,...vals),hi=Math.max(0,...vals);
     const nm=niceMax(Math.max(Math.abs(lo),Math.abs(hi)));
@@ -441,6 +448,6 @@
     window.addEventListener('scroll',hideTip,{passive:true});
   }
 
-  window.FanvueUI=Object.freeze({icon,value,numericValue,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,detailGrid,status,extLink,marker,accountMark,
+  window.FanvueUI=Object.freeze({icon,value,numericValue,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,chartPoints,detailGrid,status,extLink,marker,accountMark,
     inlineMetrics,supportLine,supportPanel,typeTag,bindTips,hideTip,formatValue,ageText,refreshAges,ICONS:Object.keys(P)});
 })();
