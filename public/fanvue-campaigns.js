@@ -69,7 +69,9 @@
 
   /* ---------- added campaign page ---------- */
   function addedPage(slug){
-    const c=findView(slug);
+    // Keep existing campaign routes navigable when the date predates the saved registry.
+    // The historical data bridge still supplies only that day's source rows.
+    const c=findView(slug)||find(slug);
     if(!c&&!viewRegistry().loaded&&!window.FanvueApp?.reportingDate?.historical?.())return {title:'Campaign',refreshLabel:'',body:window.FanvueApp.customCampaignBody(slug,[],null,'Campaign')};
     if(!c)return null;
     const D=window.FanvueApp.data,ov=D.overview(),xa=D.campaign('x-articles');
@@ -298,7 +300,7 @@
     const A=window.FanvueApp;if(!A)return;
     const h=A.hooks;
     h.navAddButton=()=>window.FanvueApp?.reportingDate?.selectedHistory?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
-    h.navExtra=active=>(viewRegistry().campaigns||[]).map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
+    h.navExtra=active=>reg.campaigns.map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
     h.addedRoute=slug=>addedPage(slug);
     h.override=key=>{const b=viewRegistry().builtIns?.[key];return b?{icon:b.icon,color:b.color}:null;};
     h.extraBody=key=>{const o=viewRegistry().builtIns?.[key];return o&&(o.owner||o.objective||o.notes||o.links?.length||o.startDate||o.endDate||o.budget||o.status!=='Planned')?render.info(o):'';};
