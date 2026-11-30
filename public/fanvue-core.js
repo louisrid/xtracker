@@ -457,7 +457,7 @@
     const assumedBasis=row.reportingDateBasis||'First observed reporting week';
     const knownBefore=!gta&&validDay(row.reportingPaidBefore)?row.reportingPaidBefore:'';
     // Do not treat the date an old row was imported (or an unrelated original
-    // RT's publication date) as a non-GTA payment. GTA allocation rules stay intact.
+    // RT's publication date) as a non-GTA payment. Historical date evidence remains intact.
     const evidence=gta||!['First observed reporting week','Original post publication week (RT estimate)'].includes(assumedBasis);
     const assumedDay=evidence&&validDay(row.reportingAssumedDay)&&(!knownBefore||row.reportingAssumedDay<knownBefore)&&!row.reportingUndatedHistorical?row.reportingAssumedDay:'';
     const reportingWeek=validDay(row.reportingWeekStart)?row.reportingWeekStart:'';

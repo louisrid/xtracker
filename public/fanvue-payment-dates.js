@@ -78,12 +78,18 @@ const ownerWeeks=[
 ];
 function ownerWeekRule(row){
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
- return ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
+ const rule=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
+ // These are historical classifications, not a permanent assignment for new payments.
+ const paid=paymentDay(row?.paidAt),cutoff=rule?.gid===274433746?'2026-11-30':'2026-11-29';
+ return rule&&paid&&paid>cutoff?null:rule;
 }
 function ownerReportingWeek(row){return ownerWeekRule(row)?.week||'';}
 const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
 function reconcileRow(row,campaign,paidRepost=false){
- const r=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(r),week=rule?.week||'';
+ const source=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(source),week=rule?.week||'';
+ // Remove stale historical classification from cached rows when a later real payment is known.
+ const {reportingWeekStart,reportingWeekSource,...rest}=source;
+ const r=!week&&String(reportingWeekSource||'').startsWith('Owner-confirmed source sheet reporting week')?rest:source;
  // Owner confirmed the existing Guru RT batch belongs to 23–29 November.
  // Classify only sheet-paid repost bookings; preserve real original-post dates.
  if(campaign.id==='guru-rts'&&paidRepost&&(r.sourceTab==='X Accounts 11 (Article RTs)'||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))

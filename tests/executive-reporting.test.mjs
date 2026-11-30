@@ -911,3 +911,18 @@ test('X Accounts 12 fixed week applies to Dashboard, GTA VI and archived reporti
  }
  assert.equal(ov.campaigns[0].rows[0].reportingWeekStart,undefined);
 });
+
+
+test('new Mandy payments are counted on the real payment day, not the historical tab week',()=>{
+ const historical={code:'old-mandy',campaign:'GTAM',sourceGid:1700251126,sourceTab:'X Accounts 17 (Mandy QRTs)',sourceRow:34,cost:120,paid:true,paidAt:'2026-11-27'};
+ const newPayment={...historical,code:'new-mandy',sourceRow:42,cost:100,paidAt:'2026-11-30',posted:false,reportingWeekStart:'2026-11-23',reportingWeekSource:'Owner-confirmed source sheet reporting week (29 Nov 2026)'};
+ const ov={campaigns:[campaign('gta-mandy',[historical,newPayment])]};
+ for(const data of [applyPaymentDates(ov),assignReportingDates(ov,{},'2026-11-30').data]){
+ const entries=data.campaigns[0].rows.map(r=>C.financeEntry(r));
+ assert.equal(C.financeSpend(entries,{from:'2026-11-23',to:'2026-11-29'}).value,120);
+ assert.equal(C.financeSpend(entries,{from:'2026-11-30',to:'2026-11-30'}).value,100);
+ assert.equal(C.financeSpend(entries).value,220);
+ assert.equal(data.campaigns[0].rows[1].paidAt,'2026-11-30');
+ assert.equal(data.campaigns[0].rows[1].reportingWeekStart,undefined);
+ }
+});
