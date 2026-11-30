@@ -226,7 +226,10 @@ test('presentation layer reads existing adapters and only posts to start the dur
   assert.match(appJs,/const refreshEndpoint='\/\.netlify\/functions\/tracker-refresh'/);
   assert.equal((appJs.match(/fetch\(refreshEndpoint,/g)||[]).length,2);
   assert.equal((appJs.match(/method:\s*['"]POST['"]/g)||[]).length,1);
-  for(const src of [appJs.replace(/fetch\(refreshEndpoint,\{[^\n]*\}\)/g,''),uiJs,readFileSync('public/fanvue-core.js','utf8')]){
+  // The sole additional request is a read-only historical snapshot GET.
+  const historyGet=/fetch\('\/\.netlify\/functions\/reporting-history\?date='\+encodeURIComponent\(date\),\{cache:'no-store',signal:AbortSignal\.timeout\(30000\)\}\)/g;
+  assert.equal((appJs.match(historyGet)||[]).length,1);
+  for(const src of [appJs.replace(/fetch\(refreshEndpoint,\{[^\n]*\}\)/g,'').replace(historyGet,''),uiJs,readFileSync('public/fanvue-core.js','utf8')]){
     assert.doesNotMatch(src,/method:\s*['"]POST['"]/);
     assert.doesNotMatch(src,/fetch\(/);
     assert.doesNotMatch(src,/localStorage/);

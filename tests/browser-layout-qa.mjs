@@ -93,12 +93,23 @@ try{
   assert.equal(await page.locator('#fvRefresh').isVisible(),true);
   assert.equal(await page.locator('#fvRefresh').evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('#fvShell').evaluate(e=>{const probe=document.createElement('i');probe.style.color=getComputedStyle(e).getPropertyValue('--fv-theme-fill').trim();e.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}),'correct route theme from first visible frame');
   assert.equal(qaRefreshCalls,0,'cold start never starts a manual refresh');
+  const checkReportControl=async(route)=>{
+   const button=page.locator('#fvReportDateButton');
+   assert.equal(await button.isVisible(),true,route+' reporting date visible');
+   const bounds=await page.evaluate(()=>{
+    const b=document.querySelector('#fvReportDateButton').getBoundingClientRect(),r=document.querySelector('#fvRefresh').getBoundingClientRect(),h=document.querySelector('#fvHeader').getBoundingClientRect();
+    return {fits:b.width>=85&&b.height>=28&&b.left>=Math.max(0,h.left)-1&&b.right<=Math.min(innerWidth,h.right)+1&&b.top>=h.top-1&&b.bottom<=h.bottom+1,adjacent:b.right<=r.left+1&&r.left-b.right<=16&&Math.abs((b.top+b.bottom-r.top-r.bottom)/2)<=2};
+   });
+   assert.ok(bounds.fits&&bounds.adjacent,route+' date fits shared header beside refresh: '+JSON.stringify(bounds));
+   assert.equal(await button.locator('#fvReportDateLabel').isVisible(),true);
+  };
   const open=async(route,title)=>{
    await page.mouse.move(0,0);
    await page.evaluate(route=>{location.hash=route;},route);
    await page.waitForFunction(({route,title})=>location.hash.slice(1)===route&&document.getElementById('fvTitle')?.textContent===title&&document.querySelector('#fvPage .fv-chart .fv-hit'),{route,title});
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' currency precision');
+   await checkReportControl(route);
    assert.equal(await page.locator('#fvTitleChip svg').count(),0,route+' no page-title icon');
    assert.ok(await page.locator('#fvTitle').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=(innerWidth<768?30:44)),route+' larger title');
   };
@@ -204,6 +215,7 @@ try{
   await context.route('**/.netlify/functions/reporting-history?*',async route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(historic)}));
   const priorCalls=qaRefreshCalls;
   await page.locator('#fvReportDateButton').click();
+  assert.ok(await page.locator('#fvReportDatePopover').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>0;}),'date popover fits viewport');
   await page.locator('#fvReportYesterday').click();
   await page.waitForFunction(date=>document.querySelector('#fvShell').dataset.reportDate===date&&document.querySelector('.fv-report-note')?.textContent.includes('Saved report'),historic.date);
   const previous=await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents();
@@ -469,6 +481,7 @@ try{
   await page.evaluate(()=>location.hash='all-accounts');
   await page.waitForFunction(()=>document.querySelector('#acc-table .fv-account-plain'));
   assert.equal(await page.locator('#acc-table .fv-account-tag,#acc-table .fv-value-badge,#acc-table .is-best-value').count(),0);
+  await checkReportControl('Accounts');
   const accountBounds=await page.evaluate(()=>{const panel=document.querySelector('#acc-table'),head=panel.querySelector('.fv-panel-head'),title=head.querySelector('h2'),a=panel.getBoundingClientRect(),b=head.getBoundingClientRect(),c=title.getBoundingClientRect();return {contained:b.left>=a.left-1&&b.top>=a.top-1&&b.right<=a.right+1&&c.left>=a.left+(innerWidth<768?0:10)&&c.top>=b.top-1&&c.bottom<=b.bottom+1,title:[document.querySelector('#fvHeader .fv-title').getBoundingClientRect().x,document.querySelector('#fvHeader .fv-title').getBoundingClientRect().y+scrollY],header:[...['x','y','width','height'].map(k=>document.querySelector('#fvHeader').getBoundingClientRect()[k])]};});
   assert.ok(accountBounds.contained,'Accounts heading must stay inside its panel');
   assert.ok(await page.locator('#acc-table .fv-account-mark').count()>0,'account initials are present');

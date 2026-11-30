@@ -14,8 +14,9 @@ const C=globalThis.FanvueCore;
 const url=n=>'https://x.com/publisher/status/'+n;
 const campaign=(id,rows,extra={})=>({id,source:'CONNECTED',rows,paidCount:rows.filter(r=>r.paid&&!r.planned).length,paidSpendKnown:rows.filter(r=>r.paid&&!r.planned).reduce((n,r)=>n+(r.cost||0),0),unknownPaidCosts:0,...extra});
 function app(overview,extras={}){
+  const TestDate=extras.now?class extends Date{constructor(...args){super(...(args.length?args:[Date.parse(extras.now)]));}static now(){return Date.parse(extras.now);}}:Date;
   const window={FanvueCore:C,FanvuePaymentDates:globalThis.FanvuePaymentDates,FanvueDirectory:{state:{accounts:[]},load(){}},XTrackerCampaignReporting:{getData:()=>overview,status:()=>({}),ensure(){},discord:()=>extras.discord||{},refreshDiscord(){}},XTrackerApp:{dashboard:()=>extras.dashboard||null,gta:()=>({report:extras.gta||null}),of:()=>({report:extras.of}),loadGta(){},loadOf(){}}};
-  const context=vm.createContext({window,location:{hash:'#home'},document:{readyState:'loading',addEventListener(){}},URL,Intl,Date,Math,Map,Set,Number,String,Array,Object,JSON,console,setTimeout,clearTimeout});
+  const context=vm.createContext({window,location:{hash:'#home'},document:{readyState:'loading',addEventListener(){}},URL,Intl,Date:TestDate,Math,Map,Set,Number,String,Array,Object,JSON,console,setTimeout,clearTimeout});
   vm.runInContext(readFileSync('public/fanvue-ui.js','utf8'),context);
   vm.runInContext(readFileSync('public/fanvue-app.js','utf8'),context);
   return window.FanvueApp.reporting;
@@ -135,7 +136,7 @@ test('daily click bars report each day independently, including verified zero-ev
 test('Discord uses the latest dated count consistently without rewriting snapshots or mixing approximate sources',()=>{
   const members={history:[{date:'2026-11-23',memberCount:24168},{date:'2026-11-26',memberCount:24266}],latest:{date:'2026-11-26',memberCount:24288}};
   const readings=C.memberReadings(members);assert.equal(readings.at(-1).memberCount,24288);assert.equal(members.history.at(-1).memberCount,24266);
-  const a=app({campaigns:[]},{discord:{members,clicks:{total:171,days:{'2026-11-26':10}}}});
+  const a=app({campaigns:[]},{now:'2026-11-26T15:00:00Z',discord:{members,clicks:{total:171,days:{'2026-11-26':10}}}});
   assert.equal(a.discordStats('2026-11-23','2026-11-26','2026-11-16','2026-11-22').all.growth.value,120);
   const html=a.pages.discord({}).body;assert.match(html,/\+120/);assert.match(html,/>24,288</);assert.doesNotMatch(html,/>24,266</);
   assert.equal(C.memberReadings({...members,source:'DISCORD_INVITE_APPROXIMATE'}).at(-1).memberCount,24266);
@@ -240,7 +241,7 @@ test('old saved campaign data receives confirmed payment dates without losing al
  assert.equal(app(raw).periodTotals('2026-11-16','2026-11-22').spend.state,'value');
  const missing=app({campaigns:[campaign('x-articles',[{code:'null-date',paid:true,cost:100,paidAt:null}])]}).periodTotals('2026-11-23','2026-11-29').spend;
  assert.equal(missing.value,0);assert.equal(missing.unallocatedSpend,100);
- assert.match(app(raw).pages.home({view:'this-week'}).body,/\$655/);
+ assert.match(app(raw,{now:'2026-11-29T23:35:00Z'}).pages.home({view:'this-week'}).body,/\$655/);
 });
 
 test('GTA VI spend includes allocations once, retaining genuine paid flags',()=>{
@@ -249,7 +250,7 @@ test('GTA VI spend includes allocations once, retaining genuine paid flags',()=>
  const paid={code:'gta-paid',campaign:'GTAM',paid:true,cost:50,paidAt:'2026-11-25'};
  const nonGta={code:'non-gta',paid:false,planned:true,cost:900,plannedAt:'2026-11-24'};
  const ov={campaigns:[campaign('gta-qrts',[planned,committed],{plannedSpendKnown:150,committedUnpaidKnown:100}),campaign('gta-originals',[]),campaign('gta-mandy',[paid]),campaign('x-articles',[nonGta])]};
- const a=app(ov);
+ const a=app(ov,{now:'2026-11-29T23:35:00Z'});
  assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,300);
  const s=C.campaignSummary(ov,'gta-vi');assert.equal(s.spend.value,300);assert.equal(s.allocatedSpend.value,300);assert.equal(s.paidSpend.value,50);
  assert.match(a.pages.home({view:'this-week'}).body,/\$300/);

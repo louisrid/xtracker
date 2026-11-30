@@ -3196,7 +3196,7 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 
 /* One global reporting-date control. Reuse the existing header row and preserve
    the refresh-status gap, KPI card sizes and original page spacing. */
-#fvShell #fvHeader #fvReportDateControl{position:relative;flex:0 0 auto;min-width:0;z-index:8}
+#fvShell #fvHeader #fvReportDateControl{position:relative;flex:0 0 auto;min-width:0;margin-left:auto;z-index:8}
 #fvShell #fvHeader #fvReportDateButton{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:94px;padding-inline:10px;background:#000;color:#FFF;border:1px solid #494949;font-size:var(--fv-fs-s);font-weight:var(--fv-w);touch-action:manipulation}
 #fvShell #fvHeader #fvReportDateButton.is-historical{border-color:#FFF}
 #fvShell #fvReportDatePopover[hidden]{display:none!important}
@@ -3209,7 +3209,8 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 #fvShell #fvPage>.fv-report-note{margin:0 0 3px}
 #fvShell #fvPage :is(.fv-subnav,.fv-kpi-periods) button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:767px){
- #fvShell #fvHeader #fvReportDatePopover{left:0;right:auto}
+ #fvShell #fvHeader #fvReportDateControl{position:static}
+ #fvShell #fvHeader #fvReportDatePopover{left:auto;right:0;top:calc(100% + 8px)}
  #fvShell #fvHeader #fvReportDateButton{height:44px;min-height:44px;min-width:94px}
  #fvShell #fvHeader #fvHeaderExtra:not(:empty) .fv-control{max-width:92px;overflow:hidden;white-space:nowrap}
 }
