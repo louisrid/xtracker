@@ -11,10 +11,10 @@ test('durable job survives loss of its initiating client, joins concurrent reque
  const starter=makeCoordinator({store,uuid:()=>crypto.randomUUID(),dispatch:async id=>{dispatches.push(id);}});
  const [a,b]=await Promise.all([starter.start('all'),starter.start('gta')]);
  assert.equal(a.id,b.id);assert.equal(dispatches.length,1);assert.equal(a.scope,'all');
- const worker=makeCoordinator({store,execute:async(name)=>{seen.push(name);if(name==='overview')assert.ok(['x','gta','discord','of-read','boosts-read'].every(n=>seen.includes(n)));return {ok:true,...(name==='discord'?{snapshot:{members:{ok:true},clicks:{ok:true}}}:{})};}});
+ const worker=makeCoordinator({store,execute:async(name)=>{seen.push(name);if(name==='overview')assert.ok(['directory','x','gta','discord','of-read','boosts-read'].every(n=>seen.includes(n)));return {ok:true,...(name==='discord'?{snapshot:{members:{ok:true},clicks:{ok:true}}}:{})};}});
  await Promise.all([worker.run(a.id),worker.run(a.id)]);
  const reopened=makeCoordinator({store,dispatch:async()=>{throw Error('must not redispatch');}});
- const finished=await reopened.status();assert.equal(finished.id,a.id);assert.equal(finished.state,'complete');assert.equal(finished.completed,6);assert.equal(new Set(seen).size,6);assert.equal(seen.length,6);assert.ok(finished.snapshot.members.ok);
+ const finished=await reopened.status();assert.equal(finished.id,a.id);assert.equal(finished.state,'complete');assert.equal(finished.completed,7);assert.equal(new Set(seen).size,7);assert.equal(seen.length,7);assert.ok(finished.snapshot.members.ok);
 });
 test('every refresh scope is executable, partial failures preserve successful Discord snapshot',async()=>{
  const store=memory();let count=0;

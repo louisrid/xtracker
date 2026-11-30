@@ -66,7 +66,7 @@ export default async function handler(req){
       const results=await Promise.all([discord('discord-members',discordMembers,'members'),discord('discord-course-clicks',discordClicks,'clicks')]);
       return {ok:results.every(r=>r.ok),issue:results.filter(r=>!r.ok).map(r=>r.issue).join('; '),snapshot:Object.assign({},...results.map(r=>r.snapshot||{}))};
     }
-    if(name==='directory'){const data=await read(directory,'publisher-directory');return {ok:!data.stale};}
+    if(name==='directory'){const data=await read(directory,'publisher-directory?refresh=1');return {ok:!data.stale};}
     if(name==='registry'){await read(registry,'campaign-registry');return {ok:true};}
     if(name==='overview'){
       const data=await read(overview,'campaign-overview?refresh=1&reuse=1');

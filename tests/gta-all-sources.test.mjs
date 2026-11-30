@@ -287,7 +287,7 @@ test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly 
   assert.equal(C.efficiency([{source:'GOOGLE_SHEETS_LIVE',rows:[vrow]}]).cpm.state,'na');
   const shell=readFileSync('public/fanvue-app.js','utf8');
   // Site recommendations: filtering to Mandy updates the common KPIs; no separate Mandy panel.
-  assert.match(shell,/const gtaGroup=r=>r\.campaign==='GTAM'\?'Mandy'/);
+  assert.match(shell,/const gtaGroup=r=>hasTracking\(r\)\?'Tracked':'Untracked'/);
   assert.doesNotMatch(shell,/function mandyPanel/);
 });
 
@@ -317,11 +317,11 @@ test('Accounts page: one row per platform + handle across campaigns, from the sh
   const shell=readFileSync('public/fanvue-app.js','utf8');
   // Owner (26 Nov): Discord sits under Community and Accounts is the last menu item.
   assert.match(shell,/\{key:'discord',title:'Discord',icon:'discord',group:'community'\},\n\s*\{key:'all-accounts',title:'Accounts',icon:'users',group:'more'\}/);
-  assert.match(shell,/const all=ov\?\[\.\.\.xaRecords\(\),\.\.\.gtaRecords\(\),\.\.\.ofRecords\(\),\.\.\.guruRecords\(\)\]:\[\]/);
+  assert.match(shell,/const all=ov\?allPromotionRecords\(\):\[\]/);assert.match(shell,/const allPromotionRecords=\(\)=>\[\.\.\.xaRecords\(\),\.\.\.gtaRecords\(\),\.\.\.ofRecords\(\),\.\.\.guruRecords\(\)\]/);
   for(const label of ['Account','Platform','Campaigns','Posts','Spend','Views','Clicks','CPC'])assert.match(shell,new RegExp("label:'"+label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"'"));
   // Each campaign page builds its table from the same functions, so figures always agree.
-  assert.match(shell,/const records=xaRecords\(\);/);assert.match(shell,/const records=gtaRecords\(\);/);
-  assert.match(shell,/records=ofRecords\(\)/);assert.match(shell,/records=guruRecords\(\)/);
+  assert.match(shell,/const records=xaRecords\(\),tabs=trackingTabs\(records\)/);assert.match(shell,/const records=gtaRecords\(\);/);
+  assert.match(shell,/all=ofRecords\(\),tabs=trackingTabs\(all\)/);assert.match(shell,/all=guruRecords\(\),tabs=trackingTabs\(all\)/);
   assert.match(shell,/refreshScopes=\{'home':'all','all-accounts':'accounts'/);
   assert.match(readFileSync('netlify/lib/durable-refresh.mjs','utf8'),/accounts:\['directory','x','gta','discord','of-read','boosts-read','overview'\]/);
   // One summary row per account; the optional history is a single list, not repeated cards.

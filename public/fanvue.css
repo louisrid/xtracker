@@ -3233,3 +3233,13 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
 @media(max-width:767px){
  #fvShell #fvHeader #fvUpdated{white-space:normal;overflow-wrap:normal;line-height:1.25}
 }
+
+/* One shared Overview/Tracked/Untracked toolbar and one ordered period toolbar. */
+@media(min-width:768px){
+ #fvShell #fvPage.fv-dashboard-layout:has(>.fv-kpi-periods){grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px}
+ #fvShell #fvPage.fv-dashboard-layout:has(>.fv-kpi-periods)>*{grid-column:1/-1;min-width:0}
+ #fvShell #fvPage.fv-dashboard-layout:has(>.fv-kpi-periods)>.fv-subnav{grid-column:1;grid-row:1;justify-content:flex-start;width:100%;justify-self:stretch}
+ #fvShell #fvPage.fv-dashboard-layout:has(>.fv-kpi-periods)>.fv-kpi-periods{grid-column:2;grid-row:1;justify-content:flex-end}
+ #fvShell #fvPage.fv-dashboard-layout:has(>.fv-report-note)>.fv-subnav,#fvShell #fvPage.fv-dashboard-layout:has(>.fv-report-note)>.fv-kpi-periods{grid-row:2}
+}
+@media(max-width:767px){#fvShell #fvPage.fv-dashboard-layout>.fv-subnav,#fvShell #fvPage.fv-dashboard-layout>.fv-kpi-periods{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
