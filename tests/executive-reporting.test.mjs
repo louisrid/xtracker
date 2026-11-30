@@ -1042,7 +1042,7 @@ test('campaign daily click and view scopes use renderer period and tracking clas
  for(const [period,from,to,clicks] of [['last-week',prior,'2026-11-29',4],['this-week',day,day,9],['all-time',day,day,9]]){
    for(const view of ['overview','tracked','untracked']){
     a.pages['gta-vi']({view,period});
-    for(const key of ['clicks','gained','posts','published']){
+    for(const key of ['clicks','gained','posts']){
       const m=a.ui.getMeasure('gta-chart',key);assert.equal(m.weekFrom,from);assert.equal(m.weekTo,to);
       assert.ok(m.series.every(p=>p.week==='assigned'||(p.week>=from&&p.week<=to)));
     }
@@ -1050,4 +1050,17 @@ test('campaign daily click and view scopes use renderer period and tracking clas
     assert.equal(m.series.reduce((sum,p)=>sum+p.value,0),view==='untracked'?0:clicks);
    }
  }
+});
+
+test('paid posts are the sole visible post-count measure, including accounts with pending paid bookings',()=>{
+ const a=app({campaigns:[]},{now:'2026-11-30T12:00:00Z'});
+ for(const page of ['home','gta-vi','x-articles','of-terms','viral-qrts','guru-promotion']){
+   for(const view of ['overview','tracked','untracked']){
+     const html=a.pages[page]({view,period:'this-week'}).body;
+     assert.doesNotMatch(html,/Published Posts|option value="published"/,page+' '+view);
+   }
+ }
+ const make=(id,paid,posted,qty=1)=>({raw:{code:'book-'+id,paid,posted,purchasedPosts:qty,cost:100,publisher:'Example'},account:'Example',platform:'X',parent:'GTA VI',type:'QRT',live:posted,clicks:C.M.na('No clicks')});
+ const records=[make(1,true,false,2),make(2,true,true),make(3,false,true)];
+ assert.equal(a.accountRows(records)[0].posts,3);
 });
