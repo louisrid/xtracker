@@ -45,7 +45,7 @@ test('owner direction: planned X Accounts 16 costs remain outside paid spend',()
   const qrts=rows.filter(p=>inGroup(p,'qrts'));
   // Tab 15 paid 150 + tab 16 250 (Beta paid 100, planned 50 + 40 + 60).
   assert.equal(summarisePlacements(qrts).paidSpend,250);
-  // Only tab 15's unpaid Gamma is still "committed"; planned rows are already in spend.
+  // Only tab 15's unpaid Gamma is committed; neither planned nor committed rows count as spend.
   assert.equal(qrts.filter(p=>!p.paid&&!p.planned&&p.cost>0).reduce((n,p)=>n+p.cost,0),40);
   assert.deepEqual(publishedQrts(rows).map(p=>p.publisher),['Alpha','Gamma']);
   // Other tabs are never treated as planned.
@@ -85,8 +85,8 @@ test('campaign feed adds an Instagram group, committed spend and the GTA VI budg
   assert.equal(find('gta-instagram').committedUnpaidKnown,0);
   assert.deepEqual(find('gta-qrts').budget,{amount:10000,currency:'USD'});
   const s=C.campaignSummary(ov,'gta-vi');
-  assert.equal(s.paidSpend.value,690);assert.equal(s.spend.value,880);assert.equal(s.allocatedSpend.value,880);assert.equal(s.planned,150); // owner (26 Nov): no trailing .00
-  assert.equal(s.budget.remaining.value,10000-690-150-40);
+  assert.equal(s.paidSpend.value,690);assert.equal(s.spend.value,690);assert.equal(s.allocatedSpend.value,690);assert.equal(s.planned,150); // owner (26 Nov): no trailing .00
+  assert.equal(s.budget.remaining.value,10000-690);
 });
 
 const ctx={console};ctx.globalThis=ctx;ctx.window=ctx;
@@ -130,10 +130,10 @@ test('GTA VI totals include Instagram; budget shows spend, committed and remaini
   const ov={campaigns:[obj('gta-qrts',1840,100,{budget:{amount:10000,currency:'USD'}}),obj('gta-originals',2600.85,0),obj('gta-instagram',1140,0)]};
   const s=C.campaignSummary(ov,'gta-vi');
   assert.equal(Math.round(s.paidSpend.value*100)/100,5580.85);
-  assert.equal(Math.round(s.spend.value*100)/100,5680.85);assert.equal(Math.round(s.allocatedSpend.value*100)/100,5680.85);
+  assert.equal(Math.round(s.spend.value*100)/100,5580.85);assert.equal(Math.round(s.allocatedSpend.value*100)/100,5580.85);
   assert.equal(s.committed,100);
   assert.equal(s.budget.budget.value,10000);
-  assert.equal(Math.round(s.budget.remaining.value*100)/100,4319.15);
+  assert.equal(Math.round(s.budget.remaining.value*100)/100,4419.15);
   assert.ok(C.CAMPAIGNS.find(c=>c.key==='gta-vi').ids.includes('gta-instagram'));
 });
 
@@ -177,7 +177,7 @@ test('Instagram needs no link or tracking columns; two priced formats are "both"
   assert.ok(ig.every(p=>p.trackingUrl===''));
 });
 
-test('planned spend also applies to rows cached before the change, and only once',()=>{
+test('planned status remains idempotent in cached rows without counting them as paid',()=>{
   const cached=[{campaign:'GTAQ2',sourceTab:Q16,sourceRow:8,publisher:'Alpha',cost:50,paid:false,posted:false,duplicateOf:{tab:Q15,row:8}},
     {campaign:'GTAQ',sourceTab:Q15,sourceRow:10,publisher:'Gamma',cost:40,paid:false,posted:false}];
   const once=countPlannedAsPaid(cached),twice=countPlannedAsPaid(once);
@@ -193,12 +193,12 @@ test('a GTA report from before Instagram, or a group with no paid rows, never ma
   assert.equal(ov.campaigns.some(c=>c.id==='gta-instagram'),false);
   const s=C.campaignSummary(ov,'gta-vi');
   assert.equal(s.spend.state,'value');
-  assert.equal(s.paidSpend.value,350);assert.equal(s.spend.value,540);assert.equal(s.allocatedSpend.value,540);
+  assert.equal(s.paidSpend.value,350);assert.equal(s.spend.value,350);assert.equal(s.allocatedSpend.value,350);
   // A connected Instagram group with nothing paid adds $0 rather than a gap.
   const withEmpty=assembleCampaignOverview({gta:{data:{...old,instagram:group(['GTAIG'])}},of:{error:'x'},boosts:{error:'x'},dashboard:{error:'x'},articleRts:{error:'x'}});
   const s2=C.campaignSummary(withEmpty,'gta-vi');
   assert.equal(s2.spend.state,'value');
-  assert.equal(s2.paidSpend.value,350);assert.equal(s2.spend.value,540);assert.equal(s2.allocatedSpend.value,540);
+  assert.equal(s2.paidSpend.value,350);assert.equal(s2.spend.value,350);assert.equal(s2.allocatedSpend.value,350);
 });
 
 const uctx=vm.createContext({window:{FanvueCore:C},Intl,Date,Math,Number,String,Object,Array,Map,Set,JSON,RegExp,URL});
@@ -263,7 +263,7 @@ test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly 
   assert.deepEqual(mandy.map(p=>[p.publisher,p.purchasedPosts,!!p.planned]),[['Kyro',2,false],['Amna',1,false],['Later',null,true],['Reuse',1,false]]);
   // One payment, two posts: spend counted once, both posts kept for metrics.
   assert.equal(mandy[0].cost,180);assert.equal(mandy[0].postUrls.length,2);
-  // Owner direction: tab 17's unpaid priced row (Later, $100) counts as planned spend.
+  // Tab 17's unpaid priced row remains planned and does not count as spend.
   assert.equal(summarisePlacements(mandy).paidSpend,250);
   assert.ok(mandy.every(p=>p.format==='qrt'));
   // Never part of the other QRT group.
@@ -279,7 +279,7 @@ test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly 
   assert.equal(mq.paidSpendKnown,250);assert.equal(mq.purchasedPosts,4);assert.equal(mq.committedUnpaidKnown,0);assert.equal(mq.plannedSpendKnown,100);
   const s=C.campaignSummary(ov,'gta-vi');
   assert.equal(s.paidSpend.value,250+100+340+250);
-  assert.equal(s.spend.value,250+100+340+250+150+40+100);assert.equal(s.allocatedSpend.value,250+100+340+250+150+40+100);
+  assert.equal(s.spend.value,250+100+340+250);assert.equal(s.allocatedSpend.value,250+100+340+250);
   // Two posts on one row each count once for views; CPM waits for both readings.
   const vrow={paid:true,posted:true,cost:180,postUrl:'https://x.com/kyro/status/2124900000000000001',views:300,postViews:{'2124900000000000001':300,'2124900000000000002':null}};
   assert.equal(C.viewsOf([{source:'GOOGLE_SHEETS_LIVE',rows:[vrow]}]).state,'partial');

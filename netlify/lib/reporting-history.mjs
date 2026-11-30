@@ -121,6 +121,7 @@ export function reconstructOverview(source,date){
    budget:null,quotedOriginals:null,boostSpendKnown:null,articleRtGroups:[],articleRtUnlinked:[],articleRtSummary:null,
    sourceVerifiedAt:before(c.sourceVerifiedAt,date)?c.sourceVerifiedAt:null,
    clickHistoryCheckedAt:c.clickHistoryCheckedAt||null,sourceStale:false,dataWarning:null};
+  if(C.isGtaSource(c))result.spendKnown=result.paidSpendKnown;
   if(Array.isArray(c.sourceCampaigns))result.sourceCampaigns=c.sourceCampaigns.filter(s=>rows.some(r=>r.campaignId===s.id)).map(s=>{const rs=rows.filter(r=>r.campaignId===s.id);return {...s,placements:rs.length,published:rs.filter(r=>r.posted).length,paidSpendKnown:sum(rs.filter(r=>r.paid===true),'cost'),xViews:null,trackedClicks:null};});
   return result;
  });

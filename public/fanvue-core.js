@@ -442,15 +442,15 @@
   }
   const isGtaSource=c=>['gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c?.id);
   const isGtaRow=r=>['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(r?.campaign);
-  // Shared financial ledger. GTA VI allocations are recorded on the allocation date,
-  // including after payment; undated amounts use the separately persisted reporting day.
+  // Shared paid-only financial ledger. Preserve verified historical reporting weeks
+  // and source payment dates; a planned or committed placement is never spend.
   function financeEntry(row,gta=isGtaRow(row)){
     const paid=row?.paid===true&&row?.planned!==true,cost=num(row?.cost);
     const valid=cost!==null&&cost>=0;
-    if(!paid&&!(gta&&valid&&cost>0))return null;
-    const allocation=gta&&(row.plannedAt||row.bookedAt),date=allocation||(paid?row.paidAt:'');
+    if(!paid)return null;
+    const date=row.paidAt||'';
     const day=validDay(date)?String(date):date?londonDay(date):'';
-    const recorded=num(allocation?row.datedPlannedAmount:row.datedPaidAmount);
+    const recorded=num(row.datedPaidAmount);
     const amount=valid?(recorded===null?cost:Math.max(0,Math.min(cost,recorded))):null;
     const key=row.campaign==='GTAM'&&row.trackingUrl?'GTAM|'+row.trackingUrl:
       row.sourceTab&&row.sourceRow?'sheet|'+row.sourceTab+'|'+row.sourceRow:row.code?'code|'+row.code:row.id?'id|'+row.id:null;
@@ -493,23 +493,13 @@
       }
     }
     total=Math.round(total*100)/100;
-    if(scoped&&!dated&&unknown&&!unallocated)return M.na('Payment dates are not recorded for these payments or allocations. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
+    if(scoped&&!dated&&unknown&&!unallocated)return M.na('Payment dates are not recorded for these payments. Weekly spend cannot be inferred from publication dates.',{displayDash:true});
     if(!scoped&&!known&&unknown)return M.na('No recorded costs for eligible placements.',{displayDash:true});
-    const reason='Recorded payments and GTA VI allocations; other unpaid bookings are excluded.'+(classified>0?' '+money(classified)+' follows the owner-confirmed source sheet reporting weeks.':'')+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
+    const reason='Recorded payments only; unpaid bookings and allocations are excluded.'+(classified>0?' '+money(classified)+' follows the owner-confirmed source sheet reporting weeks.':'')+(assumed>0?' Includes '+money(assumed)+' assigned to an assumed reporting week using '+[...assumedByBasis].map(([basis,amount])=>basis.toLowerCase()+' ('+money(amount)+')').join(', ')+'. Actual payment dates are unconfirmed.':'');
     return unknown?M.partial(total,reason+(unallocated>0?' '+money(unallocated)+' of undated recorded costs remain in All Time only; they are not assigned to any week without evidence.':' Some costs or dates are unknown.'),{assumedSpend:assumed,unallocatedSpend:unallocated}):M.value(total,{reason,assumedSpend:assumed});
   }
-  function allocatedGtaSpend(c){
-    const paid=spendOf(c);
-    if(notConnected(c)||unavailable(c))return paid;
-    const rows=c.rows||[];
-    if(rows.length)return financeSpend(rows.map(r=>financeEntry(r,true)));
-    const planned=num(c.plannedSpendKnown)??rows.filter(r=>r.planned===true).reduce((n,r)=>n+(num(r.cost)||0),0);
-    const committed=num(c.committedUnpaidKnown)??rows.filter(r=>r.paid!==true&&r.planned!==true).reduce((n,r)=>n+(num(r.cost)||0),0);
-    if(!planned&&!committed)return paid;
-    const total=Math.round(((hasValue(paid)?paid.value:0)+planned+committed)*100)/100;
-    const reason='Includes '+money(planned)+' planned and '+money(committed)+' committed unpaid GTA VI allocations, plus recorded payments. Not all allocated costs have been paid.';
-    return (!hasValue(paid)&&!paid.noSpend)||paid.state==='partial'?M.partial(total,reason+' '+(paid.reason||'')):M.value(total,{reason});
-  }
+  // Compatibility for older consumers: reported GTA spend now means paid spend.
+  function allocatedGtaSpend(c){return spendOf(c);}
   function addSpend(parts,label){
     const all=parts.filter(Boolean),valid=all.filter(p=>!p.noSpend);
     if(!valid.length||valid.every(p=>!hasValue(p)))return (valid.length?valid:all).find(p=>p.reason)||M.na('No spend recorded.');
@@ -684,8 +674,8 @@
       const parts=[o['gta-qrts'],o['gta-originals'],o['gta-mandy']].filter((c,i)=>c||i<2);
       const financeParts=[...parts,...(o['gta-instagram']?[o['gta-instagram']]:[])];
       out.paidSpend=addSpend(financeParts.map(c=>spendOf(c)),'Recorded payments');
-      out.allocatedSpend=addSpend(financeParts.map(allocatedGtaSpend),'GTA VI paid, planned and committed costs');
-      out.spend=out.allocatedSpend;
+      out.spend=out.paidSpend;
+      out.allocatedSpend=out.paidSpend; // Legacy field, no unpaid allocations.
       out.views=viewsOf([o['gta-qrts'],o['gta-originals'],o['gta-mandy']]);
       const pp=parts.map(c=>num(c?.postPublicationClicks)).filter(v=>v!==null);
       const all=parts.map(c=>num(c?.allTimeHumanClicks)).filter(v=>v!==null);
@@ -702,10 +692,10 @@
       out.published=parts.every(unavailable)?null:parts.reduce((n,c)=>n+(num(c?.published)||0),0);
       out.paidCount=parts.reduce((n,c)=>n+(num(c?.paidCount)||0),0);
       out.committed=financeParts.every(unavailable)?null:Math.round(financeParts.reduce((n,c)=>n+(num(c?.committedUnpaidKnown)||0),0)*100)/100;
-      // GTA VI alone includes allocations in displayed spend; paid flags are unchanged.
+      // Unpaid plans and commitments are retained as separate source metadata only.
       out.planned=Math.round(financeParts.reduce((n,c)=>n+(num(c?.plannedSpendKnown)||0),0)*100)/100;
 
-      out.budget=budgetOf(out.allocatedSpend,0,o['gta-qrts']?.budget);
+      out.budget=budgetOf(out.paidSpend,0,o['gta-qrts']?.budget);
       if(out.budget)out.budget.committed=M.value(out.committed||0);
       Object.assign(out,efficiency(parts));
     }else if(key==='of-terms'){
@@ -762,7 +752,7 @@
     else{
       const known=parts.filter(hasValue).reduce((a,p)=>a+p.value,0);
       const gaps=summaries.filter(s=>!hasValue(s.spend)||s.spend.state==='partial').map(s=>CAMPAIGNS.find(c=>c.key===s.key)?.name);
-      spend=gaps.length?M.partial(known,'Known subtotal of recorded payments and GTA VI allocations. Not included or incomplete: '+gaps.join(', ')+'.',{chip:'Known subtotal'}):M.value(known,{reason:'Recorded payments plus GTA VI allocations, counted once.',chip:'Campaign costs'});
+      spend=gaps.length?M.partial(known,'Known subtotal of recorded payments. Not included or incomplete: '+gaps.join(', ')+'.',{chip:'Known subtotal'}):M.value(known,{reason:'Recorded payments only, counted once.',chip:'Campaign costs'});
     }
     const placementObjects=['x-articles','article-rts','gta-qrts','gta-originals','gta-mandy','of-terms','guru-rts'].map(id=>overview?.campaigns?.find(c=>c.id===id)).filter(Boolean);
     const views=viewsOf(placementObjects);

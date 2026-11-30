@@ -33,7 +33,7 @@ test('paid, committed, planned and remaining are separate amounts in the reporti
   const group={ready:true,source:'CONNECTED',publishers:rows,shortIo:{}};
   const ov=assembleCampaignOverview({gta:{data:{...group,budget:{amount:1000,currency:'USD'},originals:{...group,publishers:[]},instagram:{...group,publishers:[]},mandy:{...group,publishers:[]}}}});
   const s=C.campaignSummary(ov,'gta-vi');
-  assert.equal(s.paidSpend.value,180);assert.equal(s.spend.value,320);assert.equal(s.allocatedSpend.value,320);assert.equal(s.committed,40);assert.equal(s.planned,100);assert.equal(s.budget.remaining.value,680);
+  assert.equal(s.paidSpend.value,180);assert.equal(s.spend.value,180);assert.equal(s.allocatedSpend.value,180);assert.equal(s.committed,40);assert.equal(s.planned,100);assert.equal(s.budget.remaining.value,820);
 });
 test('CPC and clicks per dollar use matched paid traffic and exclude planned and shared counters',()=>{
   const rows=[{paid:true,posted:true,cost:100,clicks:25,trackingUrl:'https://example.com/a',postUrl:url(1)},{paid:true,planned:true,posted:true,cost:500,clicks:1000,trackingUrl:'https://example.com/b',postUrl:url(2)},{paid:true,posted:true,cost:1000,clicks:500,sharedTracking:true,trackingUrl:'https://example.com/c',postUrl:url(3)}];
@@ -244,30 +244,30 @@ test('old saved campaign data receives confirmed payment dates without losing al
  assert.match(app(raw,{now:'2026-11-29T23:35:00Z'}).pages.home({view:'this-week'}).body,/\$655/);
 });
 
-test('GTA VI spend includes allocations once, retaining genuine paid flags',()=>{
+test('GTA VI spend excludes all unpaid allocations, retaining genuine paid flags',()=>{
  const planned={code:'gta-plan',campaign:'GTAQ2',publisher:'arkavx',paid:false,planned:true,cost:150};
  const committed={code:'gta-book',campaign:'GTAQ',paid:false,cost:100,plannedAt:'2026-11-24'};
  const paid={code:'gta-paid',campaign:'GTAM',paid:true,cost:50,paidAt:'2026-11-25'};
  const nonGta={code:'non-gta',paid:false,planned:true,cost:900,plannedAt:'2026-11-24'};
  const ov={campaigns:[campaign('gta-qrts',[planned,committed],{plannedSpendKnown:150,committedUnpaidKnown:100}),campaign('gta-originals',[]),campaign('gta-mandy',[paid]),campaign('x-articles',[nonGta])]};
  const a=app(ov,{now:'2026-11-29T23:35:00Z'});
- assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,300);
- const s=C.campaignSummary(ov,'gta-vi');assert.equal(s.spend.value,300);assert.equal(s.allocatedSpend.value,300);assert.equal(s.paidSpend.value,50);
- assert.match(a.pages.home({view:'this-week'}).body,/\$300/);
+ assert.equal(a.periodTotals('2026-11-23','2026-11-29').spend.value,50);
+ const s=C.campaignSummary(ov,'gta-vi');assert.equal(s.spend.value,50);assert.equal(s.allocatedSpend.value,50);assert.equal(s.paidSpend.value,50);
+ assert.match(a.pages.home({view:'this-week'}).body,/\$50/);
  const converted={...planned,paid:true,planned:false,paidAt:'2026-11-25'};
  const next={campaigns:[campaign('gta-qrts',[converted,committed],{plannedSpendKnown:0,committedUnpaidKnown:100}),campaign('gta-originals',[]),campaign('gta-mandy',[paid]),campaign('x-articles',[nonGta])]};
- assert.equal(app(next).periodTotals('2026-11-23','2026-11-29').spend.value,300);
- assert.equal(C.campaignSummary(next,'gta-vi').spend.value,300);assert.equal(C.campaignSummary(next,'gta-vi').allocatedSpend.value,300);
+ assert.equal(app(next).periodTotals('2026-11-23','2026-11-29').spend.value,200);
+ assert.equal(C.campaignSummary(next,'gta-vi').spend.value,200);assert.equal(C.campaignSummary(next,'gta-vi').allocatedSpend.value,200);
  assert.equal(C.campaignSummary(next,'gta-vi').paidSpend.value,200);
 });
 
-test('every campaign KPI group has the same period controls; GTA VI period spend uses dated payments and allocations',()=>{
+test('every campaign KPI group has the same period controls; GTA VI period spend uses dated payments only',()=>{
  const now=C.londonDay(Date.now()),ws=C.weekStart(now),prior=C.addDays(ws,-7);
  const rows=[{code:'current',campaign:'GTAM',publisher:'Current',paid:true,paidAt:now,cost:50},{code:'last',campaign:'GTAM',publisher:'Last',paid:true,paidAt:prior,cost:120},{code:'plan',campaign:'GTAM',publisher:'Future',paid:false,planned:true,plannedAt:now,cost:70}];
  const ov={campaigns:[campaign('gta-mandy',rows,{plannedSpendKnown:70}),campaign('gta-qrts',[]),campaign('gta-originals',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
  const a=app(ov),pages=['gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','discord'];
  for(const key of pages){const html=a.pages[key]({}).body;assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['this-week','last-week','all-time'],key);assert.match(html,/data-period="this-week" aria-pressed="true"/);}
- for(const key of ['gta-vi','viral-qrts']){for(const [period,amount] of [['this-week',120],['last-week',120],['all-time',240]]){const html=a.pages[key]({period}).body;assert.match(html,new RegExp('data-period="'+period+'" aria-pressed="true"'));const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),key+' '+period+' '+amount);}}
+ for(const key of ['gta-vi','viral-qrts']){for(const [period,amount] of [['this-week',50],['last-week',120],['all-time',170]]){const html=a.pages[key]({period}).body;assert.match(html,new RegExp('data-period="'+period+'" aria-pressed="true"'));const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),key+' '+period+' '+amount);}}
 });
 
 test('Discord period scope is visible and both pages use identical verified member snapshots',()=>{
@@ -279,7 +279,7 @@ test('Discord period scope is visible and both pages use identical verified memb
  const noWeek=app({campaigns:[]},{discord:{members:{history:[{date:C.addDays(prior,-1),memberCount:80}],latest:{date:C.addDays(prior,-1),memberCount:80}}}}).discordStats(ws,today,prior,last);assert.equal(noWeek.last.members.value,null);assert.equal(noWeek.week.growth.value,null);
 });
 
-test('allocation stays in its original week after payment, uses current source cost and excludes unrelated unpaid rows',()=>{const r={campaign:'GTAQ2',publisher:'arkavx',code:'p',cost:155,paid:false,planned:true,plannedAt:'2026-11-24'};const paid={...r,paid:true,planned:false,paidAt:'2026-12-02'};for(const row of [r,paid]){const entry=C.financeEntry(row);assert.equal(C.financeSpend([entry,entry]).value,155);assert.equal(C.financeSpend([entry],{from:'2026-11-23',to:'2026-11-29'}).value,155);assert.equal(C.financeSpend([entry],{from:'2026-11-30',to:'2026-12-06'}).value,0);}assert.equal(C.financeEntry({...r,campaign:'OTHER'}),null);assert.equal(C.weekStart(C.londonDay('2026-07-05T23:00:00Z')),'2026-07-06');assert.equal(C.weekStart(C.londonDay('2026-07-05T22:59:59Z')),'2026-06-29');});
+test('an allocation is not spend until paid; payment date controls unclassified rows',()=>{const r={campaign:'GTAQ2',publisher:'arkavx',code:'p',cost:155,paid:false,planned:true,plannedAt:'2026-11-24'};const paid={...r,paid:true,planned:false,paidAt:'2026-12-02'};assert.equal(C.financeEntry(r),null);const entry=C.financeEntry(paid);assert.equal(C.financeSpend([entry,entry]).value,155);assert.equal(C.financeSpend([entry],{from:'2026-11-23',to:'2026-11-29'}).value,0);assert.equal(C.financeSpend([entry],{from:'2026-11-30',to:'2026-12-06'}).value,155);assert.equal(C.financeEntry({...r,campaign:'OTHER'}),null);assert.equal(C.weekStart(C.londonDay('2026-07-05T23:00:00Z')),'2026-07-06');assert.equal(C.weekStart(C.londonDay('2026-07-05T22:59:59Z')),'2026-06-29');});
 
 test('daily clicks reconcile stale adapter with fresh overview by link and day, without duplicates',()=>{
  const date='2026-11-27',post='https://x.com/publisher/status/'+String((BigInt(Date.parse(date+'T10:00:00Z')-1288834974657)<<22n)+1n),link='https://createmyai.app/test';
@@ -571,11 +571,11 @@ test('owner-confirmed seven source tabs control spend in every reporting scope w
  const scopes=[{from:'2026-11-23',to:'2026-11-29'},{from:'2026-11-16',to:'2026-11-22'},{from:'2026-11-30',to:'2026-12-06'}];
  for(const data of [first.data,applyPaymentDates(ov),assignReportingDates(ov,first.ledger,'2026-12-01').data]){
   const entries=data.campaigns.flatMap(c=>c.rows.map(r=>C.financeEntry(r,C.isGtaSource(c))));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[6130,3430,0]);
-  assert.equal(C.financeSpend(entries).value,9560);
-  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[6130,3430,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(entries,p).value),[4330,3430,0]);
+  assert.equal(C.financeSpend(entries).value,7760);
+  const a=app(data);assert.deepEqual(scopes.map(p=>a.periodTotals(p.from,p.to).spend.value),[4330,3430,0]);
   const gta=data.campaigns.filter(C.isGtaSource).flatMap(c=>c.rows.map(r=>C.financeEntry(r,true)));
-  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[6130,1780,0]);
+  assert.deepEqual(scopes.map(p=>C.financeSpend(gta,p).value),[4330,1780,0]);
   const mandy=data.campaigns.find(c=>c.id==='gta-mandy').rows.map(r=>C.financeEntry(r,true));
   assert.equal(C.financeSpend(mandy,scopes[0]).value,1350);
   const ofEntries=data.campaigns.find(c=>c.id==='of-terms').rows.map(r=>C.financeEntry(r,false));
@@ -610,15 +610,16 @@ test('confirmed zero article spend applies to the two weeks without losing histo
   assert.equal(data.campaigns[0].rows[0].paidAt,'2026-11-25');
  }
 });
-test('GTA VI and Viral QRTs both include unpaid Mandy allocations without dashboard double count',()=>{
+test('GTA VI and Viral QRTs exclude unpaid allocations and count a paid Mandy placement once',()=>{
  const day=C.londonDay(Date.now()),ws=C.weekStart(day);
  const mandy={code:'mandy-planned',campaign:'GTAM',publisher:'Mandy',trackingUrl:'https://example.com/mandyplan',cost:1350,paid:false,planned:true,plannedAt:day};
  const lucia={code:'lucia-planned',campaign:'GTAQ',publisher:'Lucia',cost:3640,paid:false,planned:true,plannedAt:day};
  const ig={code:'ig-planned',campaign:'GTAIG',publisher:'IG',cost:1140,paid:false,planned:true,plannedAt:C.addDays(ws,-7)};
- const ov={campaigns:[campaign('gta-qrts',[lucia]),campaign('gta-originals',[]),campaign('gta-mandy',[mandy]),campaign('gta-instagram',[ig]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
- const a=app(ov);assert.equal(a.periodTotals(ws,day).spend.value,4990);
- for(const [page,amount] of [['gta-vi',4990],['viral-qrts',1350]]){const html=a.pages[page]({period:'this-week'}).body;const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),page);}
- assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,6130);
+ const paid={code:'mandy-paid',campaign:'GTAM',publisher:'Paid',trackingUrl:'https://example.com/paid',cost:660,paid:true,paidAt:day};
+ const ov={campaigns:[campaign('gta-qrts',[lucia]),campaign('gta-originals',[]),campaign('gta-mandy',[mandy,paid]),campaign('gta-instagram',[ig]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
+ const a=app(ov);assert.equal(a.periodTotals(ws,day).spend.value,660);
+ for(const page of ['gta-vi','viral-qrts']){const html=a.pages[page]({period:'this-week'}).body;const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(660)),page);}
+ assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,660);
 });
 test('X Accounts 12 legacy payments are assigned to 16–22 November, including unpublished paid rows',()=>{
  const row={code:'GTA1-undated',campaign:'GTA1',sourceGid:274433746,sourceTab:'X Accounts 12 (GTA)',sourceRow:12,paid:true,posted:false,cost:134,reportingAssumedDay:'2026-11-28',reportingUndatedHistorical:true};
