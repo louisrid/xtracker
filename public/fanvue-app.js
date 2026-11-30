@@ -193,7 +193,7 @@
       sel('type','Type',present(x=>x.type,['Post','Article','RT','QRT']));
   }
   // Verified content groups only; unverified records stay under their parent campaign.
-  const GROUPS_VERIFIED=new Set(['Mandy','LADbible','Lucia','Partner Articles','Classic Articles']);
+  const GROUPS_VERIFIED=new Set(['Mandy','Lucia','Partner Articles','Classic Articles','LADbible']);
   const X_COLUMNS=[
     {key:'campaign',label:'Campaign',type:'text',keep:true,html:x=>esc(x.campaign),sort:x=>x.campaign},
     {key:'platform',label:'Platform',type:'text',keep:true,nosort:true,html:x=>esc(x.platform||'X')},
