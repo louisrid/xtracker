@@ -56,15 +56,11 @@ function confirmedPayment(row){
  return {...row,paidAt:p[0],datedPaidAmount:p[1],paymentDateSource:'Owner-confirmed payment'};
 }
 
-// Owner confirmed the separate $1,700 tab-16 allocation on 24 November 2026.
- // The rows are a reservation, not an additional completed payment. Match the
- // exact recorded batch, not arbitrary future rows or their publication dates.
-const approvedQrtPlan=new Set(["yashal ai","elise perry","iluv_papi","inshrah_ali_","ai doctor","alexa_cooper3","seharshinwari","obsrvate","alzina3691","zahra4sure","alinadavy20","heytoha","zoraiz ai","quam","netklips","theepicstreamer","nusratsid1","wealthempirehq","lexibamo","arkavx","insomnia_vip","riley11_ai","itx_hazel_","aaliyah | ai"]);
+// Remove the legacy synthetic allocation date without changing genuine source dates.
 function confirmedPlan(row){
- if(row.campaign!=='GTAQ2'||paymentDay(row.plannedAt)||paymentDay(row.bookedAt)||row.identityAmbiguous)return row;
- const key=String(row.publisher||'').trim().replace(/^@/,'').toLowerCase();
- if(!approvedQrtPlan.has(key)||typeof row.cost!=='number'||row.cost<0)return row;
- return {...row,plannedAt:'2026-11-24',datedPlannedAmount:row.cost,planDateSource:'Owner-confirmed separate QRT allocation'};
+ if(row.planDateSource!=='Owner-confirmed separate QRT allocation')return row;
+ const {plannedAt,datedPlannedAmount,planDateSource,...source}=row;
+ return source;
 }
 // Owner confirmed on 28 Nov that no existing OF Terms payment was made
 // in the reporting week starting 23 Nov. This is an upper bound, NOT a date.
@@ -82,12 +78,18 @@ const ownerWeeks=[
 ];
 function ownerWeekRule(row){
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
- return ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
+ const rule=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
+ // These are historical classifications, not a permanent assignment for new payments.
+ const paid=paymentDay(row?.paidAt),cutoff=rule?.gid===274433746?'2026-11-30':'2026-11-29';
+ return rule&&paid&&paid>cutoff?null:rule;
 }
 function ownerReportingWeek(row){return ownerWeekRule(row)?.week||'';}
 const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
 function reconcileRow(row,campaign,paidRepost=false){
- const r=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(r),week=rule?.week||'';
+ const source=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(source),week=rule?.week||'';
+ // Remove stale historical classification from cached rows when a later real payment is known.
+ const {reportingWeekStart,reportingWeekSource,...rest}=source;
+ const r=!week&&String(reportingWeekSource||'').startsWith('Owner-confirmed source sheet reporting week')?rest:source;
  // Owner confirmed the existing Guru RT batch belongs to 23–29 November.
  // Classify only sheet-paid repost bookings; preserve real original-post dates.
  if(campaign.id==='guru-rts'&&paidRepost&&(r.sourceTab==='X Accounts 11 (Article RTs)'||Number(r.sourceGid)===1132065121)&&r.paid===true&&(!paymentDay(r.paidAt)||paymentDay(r.paidAt)<='2026-11-29'))
@@ -109,7 +111,7 @@ function applyPaymentDates(overview){
  return {...overview,campaigns:overview.campaigns.map(c=>({...c,...(Array.isArray(c.rows)?{rows:c.rows.map(r=>reconcileRow(r,c))}:{}),...(Array.isArray(c.paidReposts)?{paidReposts:c.paidReposts.map(r=>reconcileRow(r,c,true))}:{})}))};
 }
 // Retain first-observed dates as provenance only for non-GTA financial records.
-// GTA's owner-approved allocation rules remain unchanged. Never change source paidAt.
+// Existing owner-confirmed historical week classifications remain unchanged. Never change source paidAt.
 const POLICY_DAY='2026-11-28';
 const ukDay=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return POLICY_DAY;const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
 const normal=v=>String(v??'').trim().toLowerCase();
@@ -164,7 +166,7 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
     const base=reportingIdentity(row,c.id),observationKey='unpaid-observation|'+base;
     // A paid checkbox changing from false to true inside the same week is
     // real evidence of that week's payment, unlike a legacy import date.
-    if(!paid&&!(gta&&Number.isFinite(cost)&&cost>0)){
+    if(!paid){
       if(!gta&&row.paid===false&&Number.isFinite(cost)&&cost>0&&identities.get(base)===1)ledger[observationKey]={day:today,basis:'Observed unpaid',rank:0};
       return row;
     }
@@ -177,9 +179,8 @@ function assignReportingDates(overview,existing={},day=POLICY_DAY){
       const {reportingAssumedDay,reportingDateSource,reportingDateBasis,reportingDateRank,...classified}=row;
       return classified;
     }
-    const allocation=gta&&(paymentDay(row.plannedAt)||paymentDay(row.bookedAt));
-    const confirmed=allocation||(paid?paymentDay(row.paidAt):'');
-    const recorded=allocation?row.datedPlannedAmount:row.datedPaidAmount;
+    const confirmed=paymentDay(row.paidAt);
+    const recorded=row.datedPaidAmount;
     const knownAmount=recorded===null||recorded===undefined||recorded===''?cost:Number(recorded);
     const remainder=Number.isFinite(cost)&&Number.isFinite(knownAmount)&&knownAmount<cost;
     // Upgrade old blanket assumptions when historical placement evidence exists.

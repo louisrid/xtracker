@@ -258,7 +258,7 @@
     const entry=financeEntry(x);
     if(!entry)return M.na('Not paid.');
     const cost=entry.cost;
-    return cost===null?M.na('Cost missing.'):M.value(cost,{reason:actualPaid(x)?'Recorded payment.':'Included in GTA VI allocated spend; not yet paid.'});
+    return cost===null?M.na('Cost missing.'):M.value(cost,{reason:'Recorded payment.'});
   }
   function recordClickTotal(records){
     const links=new Map();
@@ -698,7 +698,7 @@
     const addRecord=(r,account,original=false)=>{
       if(r.posted!==true)return;
       const reportingWeek=original?'':window.FanvuePaymentDates?.ownerReportingWeek(r)||'';
-      const eligible=!original&&(r.paid===true&&r.planned!==true||C.isGtaRow(r)&&!!C.financeEntry(r,true));
+      const eligible=!original&&r.paid===true&&r.planned!==true;
       const urls=original?[r.sourcePostUrl||r.postUrl]:(r.postUrls?.length?r.postUrls:[r.postUrl]);
       let identified=false;
       for(const url of urls){
@@ -877,9 +877,6 @@
     const budget=tab==='overview'&&b?U.supportPanel('All-Time Budget','wallet',U.inlineMetrics([
       ['Budget',U.numericValue(b.budget,'money')],
       ['Paid',U.numericValue(s.paidSpend,'money')],
-      ['Allocated',U.numericValue(s.allocatedSpend,'money')],
-      ['Committed',U.numericValue(M.value(s.committed||0),'money')],
-      ['Planned',U.numericValue(M.value(s.planned||0),'money')],
       ['Remaining',U.numericValue(b.remaining,'money')],
     ].filter(Boolean))):'';
     // Views chart for the posts in this tab (every post, including extra posts on a booking); Spend by group on the Overview.

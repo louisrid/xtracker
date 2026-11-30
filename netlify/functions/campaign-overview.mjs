@@ -267,7 +267,7 @@ function gtaCampaign(data,group='qrts'){
     purchasedPosts:rows.some(r=>r.purchasedPosts!==undefined)?rows.filter(r=>r.paid===true).reduce((n,r)=>n+(Number(r.purchasedPosts)||1),0):null,
     ...(group==='qrts'?{budget:data.budget||null,missingTabs:data.missingTabs||[]}:{})
   });
-  return {...report,spendKnown:Finance.allocatedGtaSpend(report).value};
+  return {...report,spendKnown:Finance.spendOf(report).value};
 }
 function ofCampaign(data){
   if(!data?.ready)return {...normalCampaign('of-terms','OF Terms','article',[],{source:'UNAVAILABLE',error:'OF Terms report unavailable'}),unavailable:true};
@@ -448,7 +448,7 @@ export async function readReportParts(origin,{fetcher=fetch,readRts=readArticleR
 // Use the same ledger for live and cached API responses.
 function withReportedSpend(overview){
   const data=applyPaymentDates(overview);
-  return {...data,campaigns:(data.campaigns||[]).map(c=>Finance.isGtaSource(c)?{...c,spendKnown:Finance.allocatedGtaSpend(c).value}:c)};
+  return {...data,campaigns:(data.campaigns||[]).map(c=>Finance.isGtaSource(c)?{...c,spendKnown:Finance.spendOf(c).value}:c)};
 }
 export default async function handler(request){
   if(!['GET','HEAD'].includes(request.method))return Response.json({ok:false,error:'METHOD_NOT_ALLOWED'},{status:405});

@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261128-fresh-exposure-v69');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.16-paid-only');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -34,16 +34,14 @@ const sheetPaid=name=>{const s=book.getWorksheet(name);assert.ok(s,name);const h
  return Math.round(total*100)/100;
 };
 const expectedGroups=Object.fromEntries(Object.entries(groupTabs).map(([id,tabs])=>[id,tabs.reduce((n,t)=>n+sheetPaid(t),0)]));
-const sheetAllocated=name=>{const s=book.getWorksheet(name);const total=Number(v(s.getCell('C2')));assert.ok(Number.isFinite(total),name+' source total');return total;};
-const expectedAllocated=Object.fromEntries(Object.entries(groupTabs).filter(([id])=>id.startsWith('gta-')).map(([id,tabs])=>[id,tabs.reduce((n,t)=>n+sheetAllocated(t),0)]));
-const gtaExpected=Object.values(expectedAllocated).reduce((n,v)=>n+v,0),planTab='X Accounts 16 (GTA VI QRTs)',planAmount=sheetAllocated(planTab);
+const gtaExpected=Object.entries(expectedGroups).filter(([id])=>id.startsWith('gta-')).reduce((n,[,v])=>n+v,0);
 const eqMoney=(a,b,msg)=>assert.ok(typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<.011,msg+': '+a+' vs '+b);
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const add=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const monday=add(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7)),lastMonday=add(monday,-7),lastSunday=add(monday,-1);
 const periods={'this-week':[monday,today],'last-week':[lastMonday,lastSunday],'all-time':null};
 // Independently sum each canonical source row using only recorded dates, no app financial helper.
-function rowSpend(rows,period,gta){const seen=new Set();let dated=0,eligible=0;const total=rows.reduce((sum,r)=>{const paid=r.paid===true&&r.planned!==true,cost=Number(r.cost);if(r.cost==null||!Number.isFinite(cost)||cost<0||(!paid&&!(gta&&cost>0)))return sum;const key=r.campaign==='GTAM'&&r.trackingUrl?'GTAM|'+r.trackingUrl:r.sourceTab&&r.sourceRow?r.sourceTab+'#'+r.sourceRow:r.code||r.id;if(key&&seen.has(key))return sum;if(key)seen.add(key);eligible++;if(!period)return sum+cost;const allocation=gta&&(r.plannedAt||r.bookedAt),date=allocation||(paid?r.paidAt:'');if(!date)return sum;dated++;if(date.slice(0,10)<period[0]||date.slice(0,10)>period[1])return sum;const amount=allocation?r.datedPlannedAmount:r.datedPaidAmount;return sum+(amount==null?cost:Math.min(cost,Number(amount)));},0);return period&&eligible&&!dated?null:total;}
+function rowSpend(rows,period,gta){const seen=new Set();let dated=0,eligible=0;const total=rows.reduce((sum,r)=>{const paid=r.paid===true&&r.planned!==true,cost=Number(r.cost);if(!paid||r.cost==null||!Number.isFinite(cost)||cost<0)return sum;const key=r.campaign==='GTAM'&&r.trackingUrl?'GTAM|'+r.trackingUrl:r.sourceTab&&r.sourceRow?r.sourceTab+'#'+r.sourceRow:r.code||r.id;if(key&&seen.has(key))return sum;if(key)seen.add(key);eligible++;if(!period)return sum+cost;const excluded=d=>Array.isArray(r.reportingNoSpendWeeks)&&r.reportingNoSpendWeeks.includes(add(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)));const inside=d=>d&&d>=period[0]&&d<=period[1]&&!excluded(d);if(r.reportingWeekStart){dated++;return sum+(inside(r.reportingWeekStart)?cost:0);}const date=(r.paidAt||'').slice(0,10),amount=date?(r.datedPaidAmount==null?cost:Math.max(0,Math.min(cost,Number(r.datedPaidAmount)))):0;const basis=r.reportingDateBasis||'First observed reporting week',assumed=(gta||!['First observed reporting week','Original post publication week (RT estimate)'].includes(basis))&&!r.reportingUndatedHistorical?r.reportingAssumedDay:'';if(date||assumed||r.reportingPaidBefore&&period[0]>=r.reportingPaidBefore||excluded(period[0])&&excluded(period[1]))dated++;return sum+(inside(date)?amount:0)+(inside(assumed)?cost-amount:0);},0);return Math.round(total*100)/100;}
 
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 try{
@@ -62,7 +60,7 @@ try{
  const check=async(label)=>{
   await page.waitForFunction(()=>!window.XTrackerCampaignReporting.status().loading&&window.XTrackerCampaignReporting.getData()?.campaigns?.filter(c=>c.id.startsWith('gta-')).every(c=>typeof c.spendKnown==='number'),{},{timeout:100000});
   const data=await page.evaluate(([monday,today,lastMonday,lastSunday])=>{const a=window.FanvueApp.reporting;return {week:a.periodTotals(monday,today).spend.value,last:a.periodTotals(lastMonday,lastSunday).spend.value};},[monday,today,lastMonday,lastSunday]);
-  assert.ok(data.week>=planAmount,label+' this week includes Mandy payments and allocated QRTs');
+  assert.ok(data.week>=0,label+' non-negative paid-only weekly spend');
   const week=await read('this-week'),last=await read('last-week'),all=await read('all-time');
   assert.equal(week,await page.evaluate(v=>window.FanvueCore.moneyShort(v),data.week));
   assert.equal(last,await page.evaluate(v=>window.FanvueCore.moneyShort(v),data.last));
@@ -74,11 +72,11 @@ try{
   assert.equal(all,await page.evaluate(v=>window.FanvueCore.moneyShort(v),summary.total));
   console.log('LIVE campaign paid '+JSON.stringify({groups,summary}));
   const gta=await page.evaluate(()=>{const ov=window.FanvuePaymentDates.applyPaymentDates(window.XTrackerCampaignReporting.getData());const s=window.FanvueCore.campaignSummary(ov,'gta-vi');return {spend:s.spend.value,allocated:s.allocatedSpend.value,paid:s.paidSpend.value,planned:s.planned,committed:s.committed};});
-  eqMoney(gta.spend,gtaExpected,label+' GTA headline matches source sheet allocations');eqMoney(gta.allocated,gtaExpected,label+' GTA allocation matches source');
+  eqMoney(gta.spend,gtaExpected,label+' GTA headline matches paid source rows');eqMoney(gta.paid,gtaExpected,label+' GTA paid matches source');
   const ov=await page.evaluate(()=>window.FanvuePaymentDates.applyPaymentDates(window.XTrackerCampaignReporting.getData()));
-  const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedAllocated[c.id],label+' API group '+c.id);
+  const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedGroups[c.id],label+' API group '+c.id);
   const allocatedRows=gs.flatMap(c=>c.rows),plannedRows=allocatedRows.filter(r=>r.campaign==='GTAQ2');
-  eqMoney(plannedRows.reduce((n,r)=>n+(r.cost||0),0),planAmount,'tab 16 amount from source');
+  eqMoney(plannedRows.filter(r=>r.paid===true&&r.planned!==true).reduce((n,r)=>n+(r.cost||0),0),sheetPaid('X Accounts 16 (GTA VI QRTs)'),'tab 16 paid amount from source');
   for(const r of plannedRows)if(r.planned===true)assert.equal(r.paid,false);
   const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
   const rowsFor=(key)=>groupsForKey[key].flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:c.rows||[]);
@@ -103,7 +101,7 @@ try{
   }
   console.log('LIVE independently reconciled '+label+' '+JSON.stringify(expectedByPeriod));
   await page.evaluate(()=>{location.hash='home'});await page.waitForSelector('#fvPage.fv-dashboard-layout');
-  assert.ok(Math.abs(gta.allocated-gta.paid-gta.planned-gta.committed)<.011,label+' GTA VI allocation reconciliation');
+  eqMoney(gta.spend,gta.paid,label+' unpaid allocations excluded');
   const mandy=await page.evaluate(()=>{const c=window.XTrackerCampaignReporting.getData().campaigns.find(x=>x.id==='gta-mandy');const pending=c.rows.filter(r=>r.paid===true&&!r.posted&&r.trackingUrl?.startsWith('https://createmyai.app/'));return {paid:c.paidSpendKnown,planned:c.plannedSpendKnown,committed:c.committedUnpaidKnown,pending:pending.length,pendingCost:pending.reduce((n,r)=>n+r.cost,0),unique:new Set(pending.map(r=>r.code)).size,dated:pending.filter(r=>r.paidAt==='2026-11-27').length,links:pending.map(r=>r.trackingUrl).sort()};});
   assert.equal(mandy.paid,expected.paid,label+' Mandy paid');assert.equal(mandy.planned+mandy.committed,expected.total-expected.paid,label+' Mandy unpaid');assert.equal(mandy.pending,expected.pending);assert.equal(mandy.pendingCost,expected.pendingCost);assert.equal(mandy.unique,expected.pending);assert.deepEqual(mandy.links,expected.links.slice().sort());
   console.log('LIVE Mandy '+label+' '+JSON.stringify({...mandy,links:undefined}));
