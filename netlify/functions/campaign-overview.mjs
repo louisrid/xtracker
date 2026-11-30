@@ -2,7 +2,7 @@
 // It composes the *existing* independently tracked campaigns, never redirects tracking URLs,
 // never writes to operational sheets and never represents missing conversions as zero.
 import ExcelJS from 'exceljs';
-import {readPromotionSheetMetadata} from '../lib/promotion-sheet-metadata.mjs';
+import {readPromotionSheetMetadata,promotionBatchId} from '../lib/promotion-sheet-metadata.mjs';
 import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
 import {saveDailyReport} from '../lib/reporting-history.mjs';
@@ -38,13 +38,16 @@ export function parseArticleRtWorkbook(workbook){
   const rows=[];
   for(const batch of RT_BATCHES){
     // Match a known batch ID even after a rename; reject copied/ambiguous IDs.
-    const tagged=workbook.worksheets.filter(s=>cellText(s.getCell('F3'))==='CAMPAIGN ID'&&cellText(s.getCell('G3'))===batch.id);
+    const tagged=workbook.worksheets.filter(s=>promotionBatchId(s)===batch.id);
     const named=workbook.worksheets.filter(s=>batch.names.includes(s.name));
     const matches=[...new Set([...tagged,...named])];
     if(matches.length>1)throw Error('Ambiguous Guru RT batch '+batch.id);
     const sheet=matches[0];
     if(!sheet){if(batch.required)throw Error('Article RT tab missing');continue;}
     const metadata=readPromotionSheetMetadata(sheet,batch.id);
+    const targetCell=sheet.getCell('D6'),targetText=cellText(targetCell);
+    const sharedCandidate=targetText.startsWith('RT TARGET: ')?goodUrl(targetCell.hyperlink||targetCell.value?.hyperlink||targetText.slice('RT TARGET: '.length)):'';
+    const sharedSource=xPost(sharedCandidate)?sharedCandidate:'';
     const cols={},linkColumns=[];
   sheet.getRow(7).eachCell((c,i)=>{
     const k=cellText(c).toUpperCase();
@@ -59,7 +62,7 @@ export function parseArticleRtWorkbook(workbook){
     if(publisher.length>100||(!publisher&&!yes(cellValue(get('PAID?')))&&!yes(cellValue(get('POSTED?')))))continue;
     // C is the publisher's profile, while the final LINK/X column is the
     // original post being retweeted. They must never be conflated.
-    const postUrl=goodUrl(cellLink(sheet.getRow(i).getCell(linkColumns.at(-1)||cols['LINK'])));
+    const postUrl=sharedSource||goodUrl(cellLink(sheet.getRow(i).getCell(linkColumns.at(-1)||cols['LINK'])));
     const profile=goodUrl(cellLink(sheet.getRow(i).getCell(linkColumns[0]||cols['ACCOUNT']+1)));
     const cost=num(cellText(get('ACCOUNT SUM')).replace(/[$,\s]/g,''));
     const explicitDate=paymentDay(cellValue(cols['PAID DATE']?get('PAID DATE'):cols['PAYMENT DATE']?get('PAYMENT DATE'):cols['PAID AT']?get('PAID AT'):null));
@@ -79,7 +82,7 @@ export function parseArticleRtWorkbook(workbook){
 export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue-campaign-reporting-v1',consistency:'strong'}),now=Date.now(),force=false}={}){
   let saved=null;
   try{saved=await store.get('article-rts-last-good',{type:'json'});}catch{}
-  if(!force&&saved?.schema===2&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
+  if(!force&&saved?.schema===3&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
   try{
     const url='https://docs.google.com/spreadsheets/d/'+SHEET+'/export?format=xlsx';
     const res=await fetcher(url,{cache:'no-store',signal:AbortSignal.timeout(19000)});
@@ -87,7 +90,7 @@ export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue
     const bytes=await res.arrayBuffer();
     if(bytes.byteLength>13_000_000)throw Error('Article RT workbook exceeds size limit');
     const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(bytes));
-    const result={schema:2,rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
+    const result={schema:3,rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
     try{await store.setJSON('article-rts-last-good',result);}catch{}
     return {...result,cached:false,stale:false};
   }catch(e){
@@ -477,7 +480,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===3&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -487,7 +490,7 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:3};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&Object.values(parts).some(part=>part.error)){
