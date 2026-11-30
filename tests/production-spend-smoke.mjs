@@ -6,7 +6,7 @@ const base='https://elegant-swan-98c20a.netlify.app';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ready=false;
 for(let i=0;i<25;i++){
- try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.19-viral-qrt-scope');if(ready)break;}catch{}
+ try{const r=await fetch(base+'/?qa='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});ready=r.ok&&(await r.text()).includes('20261130-v1.20-tracking-views');if(ready)break;}catch{}
  await sleep(3000);
 }
 assert.ok(ready,'Latest production HTML must be published before checking spend');
@@ -34,6 +34,8 @@ const sheetPaid=name=>{const s=book.getWorksheet(name);assert.ok(s,name);const h
  return Math.round(total*100)/100;
 };
 const expectedGroups=Object.fromEntries(Object.entries(groupTabs).map(([id,tabs])=>[id,tabs.reduce((n,t)=>n+sheetPaid(t),0)]));
+const sourceBookings=[];
+for(const [id,tabs] of Object.entries(groupTabs))if(id.startsWith('gta-'))for(const tab of tabs){const s=book.getWorksheet(tab),h={};s.getRow(7).eachCell((c,i)=>{h[String(v(c)).trim()]=i;});for(let row=8;row<=s.rowCount;row++){const cell=k=>h[k]?v(s.getRow(row).getCell(h[k])):null;const name=cell('ACCOUNT'),url=cell('UTM LINK'),cost=cell('ACCOUNT SUM'),paid=String(cell('PAID?')).toLowerCase()==='true',posted=String(cell('POSTED?')??cell('UP?')).toLowerCase()==='true';if(!name&&!paid&&!posted&&!url)continue;if(cost===null||cost===undefined||cost===''){if(!paid&&!posted&&!url)continue;}sourceBookings.push({tab,row,name:String(name||''),tracked:!!url});}}
 const gtaExpected=Object.entries(expectedGroups).filter(([id])=>id.startsWith('gta-')).reduce((n,[,v])=>n+v,0);
 const eqMoney=(a,b,msg)=>assert.ok(typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<.011,msg+': '+a+' vs '+b);
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -51,8 +53,8 @@ try{
  await page.goto(base+'/#home',{waitUntil:'domcontentloaded',timeout:30000});
  await page.waitForFunction(()=>window.FanvueApp?.reporting&&window.XTrackerCampaignReporting?.getData?.()?.campaigns?.length,{},{timeout:100000});
  const read=async(period)=>{
-  await page.locator('[data-view="'+period+'"]').click();
-  await page.waitForFunction(p=>document.querySelector('[data-view="'+p+'"]')?.getAttribute('aria-pressed')==='true',period);
+  await page.locator('[data-period="'+period+'"]').click();
+  await page.waitForFunction(p=>document.querySelector('[data-period="'+p+'"]')?.getAttribute('aria-pressed')==='true',period);
   const number=page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value .fv-num');
   await page.waitForFunction(()=>!document.querySelector('#fvPage').classList.contains('is-kpi-refreshing')&&[...document.querySelectorAll('#fvPage>.fv-strip .fv-metric')].some(e=>e.querySelector('.fv-metric-label')?.textContent.trim()==='Spend'&&/^\$[\d,.]+[KM]?$/.test(e.querySelector('.fv-metric-value .fv-num')?.innerText||'')),{},{timeout:240000});
   return number.innerText({timeout:15000});
@@ -76,6 +78,10 @@ try{
   const ov=await page.evaluate(()=>window.FanvuePaymentDates.applyPaymentDates(window.XTrackerCampaignReporting.getData()));
   const gs=ov.campaigns.filter(c=>c.id.startsWith('gta-'));for(const c of gs)eqMoney(c.spendKnown,expectedGroups[c.id],label+' API group '+c.id);
   const allocatedRows=gs.flatMap(c=>c.rows),plannedRows=allocatedRows.filter(r=>r.campaign==='GTAQ2');
+  for(const r of sourceBookings)assert.ok(allocatedRows.some(x=>x.sourceTab===r.tab&&x.sourceRow===r.row),label+' missing source booking '+r.tab+' row '+r.row);
+  await page.evaluate(()=>{location.hash='gta-vi';});await page.waitForSelector('#gta-overview');
+  assert.equal(await page.locator('#gta-overview tbody>tr.fv-row').count(),sourceBookings.length,label+' every GTA booking visible');
+  for(const scope of ['tracked','untracked']){await page.locator('#fvPage>.fv-subnav [data-view="'+scope+'"]').click();await page.waitForSelector('#gta-'+scope);assert.equal(await page.locator('#gta-'+scope+' tbody>tr.fv-row').count(),sourceBookings.filter(r=>r.tracked===(scope==='tracked')).length,label+' '+scope+' complete listings');}
   for(const r of allocatedRows.filter(r=>r.paid===true&&r.planned!==true&&(!r.paidAt||r.paidAt<='2026-11-30'))){
     const expectedWeek={GTA1:'2026-11-16',GTA2:'2026-11-16',GTAIG:'2026-11-16',GTAQ:'2026-11-23',GTAM:'2026-11-23',GTAQ2:'2026-11-30'}[r.campaign];
     assert.equal(r.reportingWeekStart,expectedWeek,label+' source reporting week '+r.campaign);
@@ -84,7 +90,7 @@ try{
   for(const r of plannedRows)if(r.planned===true)assert.equal(r.paid,false);
   const groupsForKey={'gta-vi':gs,'viral-qrts':gs.filter(c=>c.id==='gta-mandy'||c.id==='gta-qrts'),'x-articles':ov.campaigns.filter(c=>['x-articles','article-rts'].includes(c.id)),'of-terms':ov.campaigns.filter(c=>c.id==='of-terms'),'guru-promotion':ov.campaigns.filter(c=>c.id==='guru-rts')};
   const rowsFor=(key)=>groupsForKey[key].flatMap(c=>c.id==='guru-rts'?c.paidReposts||[]:key==='viral-qrts'&&c.id==='gta-qrts'?(c.rows||[]).filter(r=>r.campaign==='GTAQ2'):c.rows||[]);
-  const expectedByPeriod={};for(const [key,p] of Object.entries(periods)){const totals=Object.fromEntries(Object.keys(groupsForKey).map(k=>[k,rowSpend(rowsFor(k),p,k==='gta-vi'||k==='viral-qrts')]));totals.dashboard=totals['gta-vi']+totals['x-articles']+totals['of-terms']+totals['guru-promotion'];totals.lucia=rowSpend(allocatedRows.filter(r=>['GTA1','GTA2','GTAQ','GTAQ2'].includes(r.campaign)),p,true);totals.mandy=rowSpend(gs.filter(c=>c.id==='gta-mandy').flatMap(c=>c.rows||[]),p,true);expectedByPeriod[key]=totals;}
+  const expectedByPeriod={};for(const [key,p] of Object.entries(periods)){const totals=Object.fromEntries(Object.keys(groupsForKey).map(k=>[k,rowSpend(rowsFor(k),p,k==='gta-vi'||k==='viral-qrts')]));totals.dashboard=totals['gta-vi']+totals['x-articles']+totals['of-terms']+totals['guru-promotion'];const allRows=['gta-vi','x-articles','of-terms','guru-promotion'].flatMap(k=>rowsFor(k));const tracked=r=>{try{return new URL(r.trackingUrl).protocol==='https:';}catch{return false;}};totals['gta-tracked']=rowSpend(allocatedRows.filter(tracked),p,true);totals['gta-untracked']=rowSpend(allocatedRows.filter(r=>!tracked(r)),p,true);totals['home-tracked']=rowSpend(allRows.filter(tracked),p);totals['home-untracked']=rowSpend(allRows.filter(r=>!tracked(r)),p);for(const k of ['x-articles','of-terms','guru-promotion']){totals[k+'-tracked']=rowSpend(rowsFor(k).filter(tracked),p);totals[k+'-untracked']=rowSpend(rowsFor(k).filter(r=>!tracked(r)),p);}expectedByPeriod[key]=totals;}
   eqMoney(expectedByPeriod['all-time']['viral-qrts'],sheetPaid('X Accounts 16 (Mandy QRTs)')+sheetPaid('X Accounts 17 (GTA VI QRTs V2)'),label+' both viral QRT source tabs included');
   eqMoney(data.week,expectedByPeriod['this-week'].dashboard,label+' independent dated dashboard total');eqMoney(data.last,expectedByPeriod['last-week'].dashboard,label+' independent last week total');eqMoney(summary.total,expectedByPeriod['all-time'].dashboard,label+' independent lifetime dashboard');
   const readSpend=()=>page.locator('#fvPage>.fv-strip .fv-metric').filter({has:page.locator('.fv-metric-label',{hasText:'Spend'})}).locator('.fv-metric-value :is(.fv-num,.fv-dash)').innerText({timeout:15000});
@@ -94,7 +100,7 @@ try{
     const actual=await read(period),value=expectedByPeriod[period].dashboard;
     assert.equal(actual,await page.evaluate(v=>window.FanvueCore.moneyShort(v),value),label+' dashboard '+period);
   }
-  for(const [route,key] of [['gta-vi','gta-vi'],['gta-vi/lucia','lucia'],['gta-vi/mandy','mandy'],['viral-qrts','viral-qrts'],['x-articles','x-articles'],['of-terms','of-terms'],['guru-promotion','guru-promotion']]){
+  for(const [route,key] of [['gta-vi','gta-vi'],['gta-vi/tracked','gta-tracked'],['gta-vi/untracked','gta-untracked'],['home/tracked','home-tracked'],['home/untracked','home-untracked'],...['x-articles','of-terms','guru-promotion'].flatMap(k=>[[k,k],[k+'/tracked',k+'-tracked'],[k+'/untracked',k+'-untracked']])]){
     await page.evaluate(route=>{location.hash=route},route);
     await page.waitForFunction(route=>location.hash==='#'+route&&document.querySelectorAll('#fvPage>.fv-kpi-periods [data-period]').length===3,route);
     for(const period of Object.keys(periods)){
@@ -105,6 +111,7 @@ try{
       assert.equal(await readSpend(),expectedDisplay,label+' '+route+' '+period);
     }
   }
+  assert.equal(await page.locator('#fvNav a[href="#viral-qrts"]').count(),0,'Viral QRTs remains hidden');
   console.log('LIVE independently reconciled '+label+' '+JSON.stringify(expectedByPeriod));
   await page.evaluate(()=>{location.hash='home'});await page.waitForSelector('#fvPage.fv-dashboard-layout');
   eqMoney(gta.spend,gta.paid,label+' unpaid allocations excluded');
@@ -118,7 +125,7 @@ try{
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.XTrackerCampaignReporting?.getData?.()?.campaigns?.find(c=>c.id==='gta-mandy')?.rows?.filter(r=>r.paid&&r.trackingUrl?.startsWith('https://createmyai.app/')).length>0,{},{timeout:100000});
  await check('before refresh');
- await page.locator('[data-view="this-week"]').click();
+ await page.locator('[data-period="this-week"]').click();
  await page.locator('#fvRefresh').click();
  await page.waitForFunction(()=>document.querySelector('#fvPage').classList.contains('is-kpi-refreshing'),{},{timeout:15000});
  console.log('Actual Refresh All request started');
@@ -131,7 +138,7 @@ try{
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.FanvueApp?.reporting&&window.XTrackerCampaignReporting?.getData?.()?.campaigns?.length,{},{timeout:100000});
  await check('after browser reload');
- for(const route of ['gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','discord']){
+ for(const route of ['gta-vi','x-articles','of-terms','guru-promotion','discord']){
   await page.evaluate(route=>{location.hash=route;},route);
   await page.waitForFunction(()=>document.querySelectorAll('#fvPage>.fv-kpi-periods [data-period]').length===3);
   for(const period of ['this-week','last-week','all-time']){

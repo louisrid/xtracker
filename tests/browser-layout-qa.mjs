@@ -9,7 +9,7 @@ const fixture=String.raw`
 const qaToday=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const qaNow=Date.now(),qaPost=(i)=>String((BigInt(qaNow-86400000-i*3600000-1288834974657)<<22n)+BigInt(i));
 const qaRow=(i,c,type='post')=>({code:'QA'+i,campaign:c,campaignId:'qa-linked',type,publisher:'@qa'+i,paid:true,posted:true,cost:30+i,clicks:8+i*3,views:1000+i*500,sourceTab:c,sourceRow:i+5,trackingUrl:'https://example.com/qa'+i,postUrl:'https://x.com/qa'+i+'/status/'+qaPost(i),postedAt:qaToday,paidAt:qaToday,articleLabel:'Synthetic headline '+i,articleTitle:'Synthetic headline '+i});
-const qaA=qaRow(1,'XA','article'),qaB=qaRow(2,'XA','article'),qaO=qaRow(3,'GTAQ'),qaQ=qaRow(4,'GTAQ','qrt'),qaM=qaRow(5,'GTAM','qrt'),qaF=qaRow(6,'OF'),qaR={...qaRow(7,'XA','rt'),sourcePostUrl:qaA.postUrl},qaG={...qaRow(8,'GURU','rt'),sourcePostUrl:qaB.postUrl};
+const qaA=qaRow(1,'XA','article'),qaB=qaRow(2,'XA','article'),qaO={...qaRow(3,'GTA1'),trackingUrl:'',clicks:null},qaQ=qaRow(4,'GTAQ','qrt'),qaM=qaRow(5,'GTAM','qrt'),qaF=qaRow(6,'OF'),qaR={...qaRow(7,'XA','rt'),trackingUrl:'',clicks:null,sourcePostUrl:qaA.postUrl},qaG={...qaRow(8,'GURU','rt'),trackingUrl:'',clicks:null,sourcePostUrl:qaB.postUrl};
 const qaCampaign=(id,name,rows,extra={})=>({id,name,source:'CONNECTED',rows,paidSpendKnown:rows.reduce((s,r)=>s+r.cost,0),paidCount:rows.length,unknownPaidCosts:0,...extra});
 const qaOverview={checkedAt:new Date().toISOString(),campaigns:[
  qaCampaign('x-articles','X Articles',[qaA,qaB],{sourceCampaigns:[{id:'qa-linked',name:'QA source',placements:2,paidSpendKnown:63,xViews:3500,trackedClicks:25}]}),
@@ -17,7 +17,7 @@ const qaOverview={checkedAt:new Date().toISOString(),campaigns:[
  qaCampaign('gta-originals','Original Posts',[qaO]),
  qaCampaign('gta-qrts','GTA QRTs',[qaQ]),
  qaCampaign('gta-mandy','Mandy',[qaM],{quotedOriginals:{rows:[{originalPostId:qaPost(20),originalUrl:'https://x.com/qa/status/'+qaPost(20),handle:'qa',views:1000000,qrts:[{postUrl:qaM.postUrl}]}]}}),
- qaCampaign('gta-instagram','Hidden',[],{paidSpendKnown:99}),
+ qaCampaign('gta-instagram','Instagram',[{...qaRow(9,'GTAIG','story'),publisher:'@qa_ig',platform:'instagram',format:'story',trackingUrl:'',postUrl:'',clicks:null,views:null,posted:false,cost:99}]),
  qaCampaign('of-terms','OF Terms',[qaF]),
  qaCampaign('guru-rts','Guru RTs',[],{paidReposts:[qaG],rows:[{id:qaPost(2),publisher:'@qa2',postUrl:qaB.postUrl,views:2000,history:[]}]})
 ]};
@@ -40,7 +40,7 @@ const server=http.createServer(async(req,res)=>{
      const {scope}=JSON.parse(raw);
      if(!qaJob||!['queued','running'].includes(qaJob.state)){
        qaRefreshCalls++;
-       qaJob={id:'qa-job-'+qaRefreshCalls,scope,state:'running',completed:0,total:scope==='all'?6:scope==='accounts'?7:scope==='summary'?1:2,label:'Refreshing sources…',issues:[],startedAt:new Date().toISOString(),expiresAt:Date.now()+16*60_000};
+       qaJob={id:'qa-job-'+qaRefreshCalls,scope,state:'running',completed:0,total:scope==='all'||scope==='accounts'?7:scope==='summary'?1:2,label:'Refreshing sources…',issues:[],startedAt:new Date().toISOString(),expiresAt:Date.now()+16*60_000};
      }
    }
    return res.end(JSON.stringify({ok:true,deployment:qaDeployment,refresh:qaJob}));
@@ -54,7 +54,7 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
-const routes=[['gta-vi','GTA VI'],['gta-vi/lucia','GTA VI'],['gta-vi/mandy','GTA VI'],['viral-qrts','Viral QRTs'],['x-articles','X Articles'],['x-articles/articles','X Articles'],['x-articles/rts','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord'],['campaign/qa-campaign','QA Campaign']];
+const routes=[['gta-vi','GTA VI'],['gta-vi/tracked','GTA VI'],['gta-vi/untracked','GTA VI'],['x-articles','X Articles'],['x-articles/tracked','X Articles'],['x-articles/untracked','X Articles'],['of-terms','OF Terms'],['guru-promotion','Guru RTs'],['discord','Discord'],['campaign/qa-campaign','QA Campaign']];
 const dir='artifacts/browser-layout';mkdirSync(dir,{recursive:true});
 const preview=dir+'/preview';mkdirSync(preview,{recursive:true});
 for(const name of ['fanvue.css','fanvue-records.css','fanvue-core.js','fanvue-ui.js','fanvue-app.js','fanvue-campaigns.js'])copyFileSync(path.join(publicDir,name),path.join(preview,name));
@@ -163,7 +163,7 @@ try{
   }
   // A stuck report download must not keep a completed server job at 6/6.
   await page.evaluate(()=>{window.XTrackerApp.syncVerifiedRefresh=()=>new Promise(()=>{});});
-  qaJob={...qaJob,state:'complete',completed:6,label:'Updated',finishedAt:new Date().toISOString()};
+  qaJob={...qaJob,state:'complete',completed:7,label:'Updated',finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
   assert.equal(await page.locator('#fvPage').evaluate(e=>e.classList.contains('is-kpi-refreshing')),false);
   assert.equal(await page.locator('#fvRefreshTrack').getAttribute('aria-valuenow'),'0');
@@ -186,14 +186,14 @@ try{
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
   await page.waitForFunction(()=>document.querySelector('#fvPage').classList.contains('is-kpi-refreshing'));
   await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='0');
-  qaJob={...qaJob,state:'failed',completed:6,label:'Latest available data',issues:['Saved readings retained'],finishedAt:new Date().toISOString()};
+  qaJob={...qaJob,state:'failed',completed:7,label:'Latest available data',issues:['Saved readings retained'],finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
   assert.equal(await page.locator('#fvRefreshStatus').innerText(),'Latest available data');
   assert.ok(await page.evaluate(()=>{const status=document.querySelector('#fvRefreshStatus'),r=status.getBoundingClientRect(),b=document.querySelector('#fvRefresh').getBoundingClientRect(),p=document.querySelector('#fvPage').getBoundingClientRect(),s=getComputedStyle(status);return Number(s.fontWeight)<=500&&r.top>=b.bottom+5&&r.bottom<=p.top+1;}),'light refresh status stays below button and above content');
   assert.equal(await page.locator('#fvPage').evaluate(e=>e.classList.contains('is-kpi-refreshing')),false,'failure restores numbers');
   assert.equal(qaRefreshCalls,2);
   if(viewport.width===430){
-    for(const [route,title,scope] of [['gta-vi','GTA VI','gta'],['viral-qrts','Viral QRTs','gta'],['x-articles','X Articles','x'],['of-terms','OF Terms','of'],['guru-promotion','Guru RTs','boosts'],['discord','Discord','discord'],['campaign/qa-campaign','QA Campaign','registry']]){
+    for(const [route,title,scope] of [['gta-vi','GTA VI','gta'],['x-articles','X Articles','x'],['of-terms','OF Terms','of'],['guru-promotion','Guru RTs','boosts'],['discord','Discord','discord'],['campaign/qa-campaign','QA Campaign','registry']]){
       await open(route,title);const calls=qaRefreshCalls;
       await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);await page.waitForFunction(()=>!document.querySelector('#fvRefreshProgress').hidden);
       assert.equal(qaJob.scope,scope);assert.equal(qaRefreshCalls,calls+1);
@@ -213,7 +213,7 @@ try{
   // date. Use a deliberately different historical fixture to catch leakage.
   for(const [route,title] of [['home','Dashboard'],...routes]){
     await open(route,title);
-    const selector=route==='home'?'[data-view="all-time"]':'[data-period="all-time"]';
+    const selector='[data-period="all-time"]';
     await page.locator('#fvPage '+selector).click();
     await page.waitForFunction(sel=>document.querySelector('#fvPage '+sel)?.getAttribute('aria-pressed')==='true',selector);
     liveAllTimeCards[route]=await readCards();
@@ -237,7 +237,7 @@ try{
   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-value').allTextContents(),previous,'live updates cannot replace the selected archive');
   for(const [route,title] of [['home','Dashboard'],...routes]){
     await open(route,title);
-    const selector=route==='home'?'[data-view="all-time"]':'[data-period="all-time"]';
+    const selector='[data-period="all-time"]';
     await page.locator('#fvPage '+selector).click();
     await page.waitForFunction(sel=>document.querySelector('#fvPage '+sel)?.getAttribute('aria-pressed')==='true'&&document.querySelector('#fvShell').dataset.reportScope==='all-time',selector);
     assert.deepEqual(await readCards(),liveAllTimeCards[route],route+' All Time independent of reporting date');
@@ -248,7 +248,7 @@ try{
   assert.equal(qaRefreshCalls,priorCalls,'history selection never starts provider work');
   await page.locator('#fvPage>.fv-kpi-periods [data-period="last-week"]').click();
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/tracker-refresh')&&r.request().method()==='POST'),page.locator('#fvRefresh').click()]);
-  await page.waitForFunction(()=>document.querySelector('#fvShell').dataset.reportDate==='today'&&document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period==='this-week');
+  await page.waitForFunction(()=>document.querySelector('#fvShell').dataset.reportDate==='today'&&document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period==='all-time');
   assert.equal(await page.locator('#fvReportDateLabel').innerText(),'Today');
   assert.equal(qaRefreshCalls,priorCalls+1);
   qaJob={...qaJob,state:'complete',completed:qaJob.total,label:'Updated',finishedAt:new Date().toISOString()};
@@ -260,16 +260,17 @@ try{
   await page.locator('#fvReportDateButton').click();
   await page.locator('#fvReportDateInput').fill(earlier);
   await page.waitForFunction(()=>document.querySelector('.fv-report-note')?.textContent.includes('No saved report'));
-  await page.locator('#fvPage [data-view="all-time"]').click();
+  await page.locator('#fvPage [data-period="all-time"]').click();
   await page.waitForFunction(()=>document.querySelector('#fvShell').dataset.reportScope==='all-time');
   assert.deepEqual(await readCards(),liveAllTimeCards.home,'All Time remains available even if weekly history is missing');
   await page.locator('#fvReportDateButton').click();await page.locator('#fvReportToday').click();
   assert.equal(await page.locator('#fvReportDateLabel').innerText(),'Today');
   await open('gta-vi','GTA VI');
-  const trafficRoute=route=>!['discord','x-articles/rts'].includes(route);
+  const trafficRoute=route=>route!=='discord';
   const reconcileHeadlineCpc=async(label)=>{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
-    for(const key of ['Spend','Clicks','CPC'])assert.ok(cards[key]!==undefined,label+' '+key+' exists');
+    assert.ok(cards.Spend!==undefined,label+' Spend exists');
+    if(cards.Clicks===undefined||cards.CPC===undefined)return; // Untracked or unmeasured traffic uses N/A, never a fabricated click count.
     const numeric=v=>Number(v.replace(/[$,]/g,''));
     const spend=numeric(cards.Spend),clicks=numeric(cards.Clicks),cpc=numeric(cards.CPC);
     assert.ok([spend,clicks,cpc].every(Number.isFinite),label+' numeric KPI values');
@@ -279,7 +280,7 @@ try{
   for(const [route,title] of routes){
     await open(route,title);
     const controls=page.locator('#fvPage>.fv-kpi-periods button');
-    assert.deepEqual(await controls.evaluateAll(es=>es.map(e=>e.dataset.period)),['this-week','last-week','all-time'],route+' period order');
+    assert.deepEqual(await controls.evaluateAll(es=>es.map(e=>e.dataset.period)),['all-time','this-week','last-week'],route+' period order');
     for(const period of ['last-week','all-time','this-week']){
       await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
       await page.waitForFunction(period=>document.querySelector('#fvPage>.fv-kpi-periods [aria-pressed="true"]')?.dataset.period===period,period);
@@ -304,8 +305,8 @@ try{
    await page.screenshot({path:dir+'/sweep-'+viewport.width+'-accounts.png',fullPage:true});
    await open('home','Dashboard');
    for(const period of ['this-week','last-week','all-time']){
-    await page.locator('[data-view="'+period+'"]').click();
-    await page.waitForFunction(p=>document.querySelector('[data-view="'+p+'"]')?.getAttribute('aria-current')==='page',period);
+    await page.locator('[data-period="'+period+'"]').click();
+    await page.waitForFunction(p=>document.querySelector('[data-period="'+p+'"]')?.getAttribute('aria-pressed')==='true',period);
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     await page.screenshot({path:dir+'/sweep-'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});
    }
@@ -352,7 +353,7 @@ try{
   await page.locator('#fvPage>.fv-kpi-periods [data-period="this-week"]').click();
   await page.waitForFunction(()=>document.querySelector('#xa-chart-posts-t')?.textContent.includes('This Week'));
   await postChoice.selectOption('clicks');await page.waitForFunction(()=>!document.querySelector('#xa-chart-posts'));
-  await open('viral-qrts','Viral QRTs');
+  await open('gta-vi/tracked','GTA VI');
   assert.equal(await page.locator('#fvBack svg path').getAttribute('d'),'M19 12H5m6-6-6 6 6 6');
   await page.locator('#fvBack').click();
   await page.waitForFunction(()=>location.hash==='#home'&&document.querySelector('#fvTitle')?.textContent==='Dashboard');
@@ -404,7 +405,7 @@ try{
    assert.ok(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.every(e=>getComputedStyle(e).fontVariantNumeric.includes('tabular-nums'))),route+' consistent numeric alignment');
    if(viewport.width<768)assert.ok(await page.locator('#fvPage :is(.fv-subnav button,.fv-kpi-periods button,.fv-home-discord-link)').evaluateAll(es=>es.every(e=>getComputedStyle(e).touchAction==='manipulation')),route+' phone controls respond to taps');
    if(viewport.width>=768){
-    assert.ok(await page.locator('#fvPage>.fv-kpi-periods,#fvPage.fv-dashboard-layout>.fv-subnav').evaluateAll(es=>es.every(e=>{const last=e.lastElementChild;return last&&Math.abs(last.getBoundingClientRect().right-e.closest('#fvPage').getBoundingClientRect().right)<=1.1;})),route+' right-aligned desktop period selectors (visible button geometry)');
+    assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluateAll(es=>es.every(e=>{const last=e.lastElementChild;return last&&Math.abs(last.getBoundingClientRect().right-e.closest('#fvPage').getBoundingClientRect().right)<=1.1;})),route+' right-aligned desktop period selectors (visible button geometry)');
     assert.ok(await page.evaluate(()=>{const p=document.querySelector('#fvPage'),r=p.querySelector(':scope > .fv-kpi-periods'),l=p.querySelector(':scope > .fv-subnav,:scope > .fv-view-slot');if(!r||!l)return true;const a=l.getBoundingClientRect(),b=r.getBoundingClientRect(),c=p.getBoundingClientRect();const f=l.firstElementChild?.getBoundingClientRect(),z=r.lastElementChild?.getBoundingClientRect();return !!f&&!!z&&Math.abs(f.top+f.height/2-z.top-z.height/2)<=2&&f.right<=z.left&&Math.abs(f.left-c.left)<=2&&Math.abs(z.right-c.right)<=2;}),route+' shared left/right desktop toolbar (button geometry)');
     assert.equal(await page.locator('#fvBack').evaluate(e=>getComputedStyle(e).height),'34px',route+' compact desktop Back slot');
     assert.equal(await page.locator('#fvHeader').evaluate(e=>getComputedStyle(e).marginBottom),'32px',route+' compact shared desktop header');
@@ -455,16 +456,12 @@ try{
    await open(route,title);await page.screenshot({path:dir+'/'+viewport.width+'-'+route.replaceAll('/','-')+'.png',fullPage:true});const g=await geometry();
    const visual=await page.evaluate(()=>{const panel=document.querySelector('#fvPage>.fv-table-panel'),rows=[...panel.querySelectorAll('tbody>tr.fv-row')],bounds=panel.getBoundingClientRect();return {yellow:panel.querySelectorAll('th.is-user-sorted,td.is-highlighted-number,[data-user-sort]').length,clipped:rows.some(row=>{const r=row.getBoundingClientRect();return r.left<bounds.left-1||r.right>bounds.right+1||[...row.children].some(cell=>{const b=cell.getBoundingClientRect();return getComputedStyle(cell).display!=='none'&&(b.right>r.right+1||b.left<r.left-1);});})};});
    assert.equal(visual.yellow,0,route+' default sort must be neutral');
-   if(route==='viral-qrts'){
-    assert.equal(await page.locator('#fvPage h2').filter({hasText:/^Viral Posts$/}).count(),0,'Viral Posts summary removed');
-    const expand=page.locator('#viral-results [data-expand]').first();
-    await expand.click();
-    assert.match(await page.locator('#viral-results .fv-detail-inner').innerText(),/Quoted post views/,'quoted original context remains in the expanded record');
-    assert.match(await page.locator('#viral-results .fv-detail-inner').innerText(),/1,000,000|1M/);
-    await page.locator('#viral-results [data-expand]').first().click();
-    await page.mouse.move(0,0);
-    await page.evaluate(()=>window.scrollTo(0,0));
+   if(route==='gta-vi/tracked'){
+    assert.equal(await page.locator('#fvNav a[href="#viral-qrts"]').count(),0,'redundant Viral QRTs navigation hidden');
+    assert.ok(await page.locator('#gta-tracked .fv-row').filter({hasText:'@qa5'}).count()>0,'Mandy remains in tracked listings');
+    assert.equal(await page.locator('#gta-tracked .fv-row').filter({hasText:'@qa_ig'}).count(),0,'untracked Instagram excluded');
    }
+   if(route==='gta-vi/untracked')assert.ok(await page.locator('#gta-untracked .fv-row').filter({hasText:'@qa_ig'}).count()>0,'Instagram included in Untracked');
    if(viewport.width>=768)assert.ok(await page.locator('#fvPage>.fv-table-panel tbody>tr.fv-row').evaluateAll(rows=>rows.every(r=>r.getBoundingClientRect().height<=40)),'compact desktop campaign rows');
    assert.equal(await page.locator('#fvPage .fv-list-headline').count(),0,'no captions in listings');
    if(viewport.width<768)assert.equal(visual.clipped,false,route+' mobile rows must fit');
@@ -549,13 +546,14 @@ try{
    await usedRow.locator('[data-expand]').click();
   }
   await open('home','Dashboard');
-  assert.deepEqual(await page.locator('#fvPage>.fv-subnav [data-view]').evaluateAll(buttons=>buttons.map(b=>b.dataset.view)),['this-week','last-week','all-time'],'period order');
-  assert.equal(await page.locator('#fvPage>.fv-subnav [aria-current="page"]').getAttribute('data-view'),'this-week','Dashboard defaults to This Week');
+  assert.deepEqual(await page.locator('#fvPage>.fv-subnav [data-view]').evaluateAll(buttons=>buttons.map(b=>b.dataset.view)),['overview','tracked','untracked'],'Dashboard tracking scopes');
+  assert.deepEqual(await page.locator('#fvPage>.fv-kpi-periods [data-period]').evaluateAll(buttons=>buttons.map(b=>b.dataset.period)),['all-time','this-week','last-week'],'period order');
+  assert.equal(await page.locator('#fvPage>.fv-kpi-periods [aria-pressed="true"]').getAttribute('data-period'),'this-week','Dashboard defaults to This Week');
   let homeReference;
   for(const period of ['this-week','last-week','all-time','this-week','all-time']){
-   await page.locator('[data-view="'+period+'"]').click();
+   await page.locator('[data-period="'+period+'"]').click();
    await page.waitForFunction(period=>location.hash===(period==='this-week'?'#home':'#home/'+period),period);
-   await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-view="'+period+'"]')?.getAttribute('aria-current')==='page'&&m&&m.weekFrom===(period==='all-time'?undefined:period==='this-week'?week:C.addDays(week,-7));},period);
+   await page.waitForFunction(period=>{const C=window.FanvueCore,m=window.FanvueUI.getMeasure('home-chart','clicks'),week=C.weekStart(C.londonDay(Date.now()));return document.querySelector('[data-period="'+period+'"]')?.getAttribute('aria-pressed')==='true'&&m&&m.weekFrom===(period==='all-time'?undefined:period==='this-week'?week:C.addDays(week,-7));},period);
    assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^-?\$\d/.test(s)&&! /^-?\$[\d,]+\.\d{2}$/.test(s))),[],'Dashboard '+period+' currency precision');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    await page.screenshot({path:dir+'/'+viewport.width+'-dashboard-'+period+'.png',fullPage:true});const g=await geometry();assert.equal(g.heads,true,'Dashboard headings are contained');assert.equal(g.cards,5);assert.equal(g.slots,7);assert.ok(g.bars<=7);assert.equal(g.labels,0);assert.equal(g.overflow,false);

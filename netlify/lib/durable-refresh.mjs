@@ -2,14 +2,14 @@ import {randomUUID} from 'node:crypto';
 const KEY='latest-v1', TTL=16*60_000, RESULT_TTL=5*60_000;
 export const active=job=>!!job&&['queued','running'].includes(job.state);
 const tasks={
- all:['x','gta','discord','of-read','boosts-read','overview'],
+ all:['directory','x','gta','discord','of-read','boosts-read','overview'],
  accounts:['directory','x','gta','discord','of-read','boosts-read','overview'],
  x:['x','overview'],gta:['gta','overview'],of:['of','overview'],
  boosts:['boosts','overview'],discord:['discord-members','discord-clicks'],
  registry:['registry','overview'],summary:['overview']
 };
 export const scopes=Object.keys(tasks);
-const labels={x:'Refreshing X metrics…',gta:'Refreshing GTA VI and Viral QRTs…',discord:'Refreshing Discord sources…','discord-members':'Refreshing Discord members…','discord-clicks':'Refreshing course clicks…',of:'Refreshing OF Terms…','of-read':'Checking OF Terms…',boosts:'Refreshing Guru RTs…','boosts-read':'Checking Guru RTs…',overview:'Updating campaign summary…',directory:'Refreshing publisher directory…',registry:'Refreshing campaign details…'};
+const labels={x:'Refreshing X metrics…',gta:'Refreshing GTA VI…',discord:'Refreshing Discord sources…','discord-members':'Refreshing Discord members…','discord-clicks':'Refreshing course clicks…',of:'Refreshing OF Terms…','of-read':'Checking OF Terms…',boosts:'Refreshing Guru RTs…','boosts-read':'Checking Guru RTs…',overview:'Updating campaign summary…',directory:'Refreshing publisher directory…',registry:'Refreshing campaign details…'};
 export function makeCoordinator({store,dispatch,execute,clock=Date.now,uuid=randomUUID}){
   const now=()=>new Date(clock()).toISOString();
   async function status(){

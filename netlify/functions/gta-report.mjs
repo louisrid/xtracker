@@ -101,9 +101,9 @@ export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
       // Posts bought with this payment: a "N posts" note on the row, otherwise one per paid row.
       const noted=Number(txt(col['NOTES']?cell('NOTES'):null).match(/\b(\d{1,2})\s*(?:x\s*)?posts?\b/i)?.[1]);
       const accountUrl=safeUrl(link(r.getCell(col['ACCOUNT']+1)),hosts);
-      const trackingUrl=col['UTM LINK']?trackingLink(link(r.getCell(col['UTM LINK'])))?.url||'':'';
+      const trackingUrl=col['UTM LINK']?safeUrl(link(r.getCell(col['UTM LINK']))):'';
       // Paid bookings survive missing handles and publication URLs; blank template rows do not qualify.
-      if(!publisher&&!paid&&!posted&&!(trackingUrl&&cost!==null))continue;
+      if(!publisher&&!accountUrl&&!paid&&!posted&&!trackingUrl)continue;
       const identity=trackingUrl||accountUrl||publisher.toLowerCase()||('row:'+gid+':'+i);
       const code=campaign+'-'+createHash('sha256').update(trackingUrl?identity:identity+'|'+publisher.toLowerCase()).digest('hex').slice(0,20);
       const explicitDate=paymentDay(val(col['PAID DATE']?cell('PAID DATE'):col['PAYMENT DATE']?cell('PAYMENT DATE'):col['PAID AT']?cell('PAID AT'):null));
@@ -192,8 +192,8 @@ async function readWorkbook(){
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===3&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:3,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped};
+  if(!force&&cache?.schema===4&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:4,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
@@ -284,7 +284,7 @@ export async function getReport(options={}){
     campaignSummary:summarisePlacements(source.rows),
     budget:GTA_BUDGET,
     // Optional tabs that could not be read (or Instagram missing) are flagged, never silently dropped.
-    missingTabs:source.source==='GOOGLE_SHEETS_LIVE'?SOURCE_TABS.filter(def=>OPTIONAL_TABS.has(def.id)&&(skipped.some(n=>tabMatches(def,n))||(['GTAIG','GTAM'].includes(def.id)&&!readIds.includes(def.id)))).map(def=>def.name):[]};
+    missingTabs:source.source==='GOOGLE_SHEETS_LIVE'?SOURCE_TABS.filter(def=>OPTIONAL_TABS.has(def.id)&&(skipped.some(n=>tabMatches(def,n))||!readIds.includes(def.id))).map(def=>def.name):[]};
 }
 
 export async function refreshGtaMetrics({manual=false,fetcher=fetch,storage=metricStore(),readSource=sourceRows,readReport=getReport}={}){

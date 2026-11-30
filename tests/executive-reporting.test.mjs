@@ -8,7 +8,7 @@ import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../n
 import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
 import {latestMetricPostDays} from '../netlify/lib/metrics.mjs';
 import {mergeGtaViewHistory} from '../netlify/lib/gta-x-metrics.mjs';
-import {parseDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
+import {parseDirectory,parsePromotionDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
 await import('../public/fanvue-core.js');
 const C=globalThis.FanvueCore;
 const url=n=>'https://x.com/publisher/status/'+n;
@@ -72,7 +72,7 @@ test('publisher directory exposes only identities and merges duplicate platform 
 test('OF Terms has one publisher results page; Accounts has history, filters and no graph',()=>{
   const a=app({campaigns:[campaign('of-terms',[])]});
   const of=a.pages['of-terms']({}).body,accounts=a.pages['all-accounts']({}).body;
-  assert.doesNotMatch(of,/fv-subnav/);assert.match(of,/fv-view-slot/);assert.doesNotMatch(accounts,/acc-chart/);
+  assert.match(of,/fv-subnav/);assert.match(of,/data-view="tracked"/);assert.match(of,/data-view="untracked"/);assert.doesNotMatch(accounts,/acc-chart/);
 });
 
 test('directory returns a safe dated snapshot even when storage and source are unavailable',async()=>{
@@ -109,15 +109,15 @@ test('Dashboard uses one selected period and one click figure; the Viral view is
   const a=app(ov),all=a.pages.home({view:'all-time'}).body;
   assert.equal((all.match(/aria-label="Key metrics"/g)||[]).length,1);assert.match(all,/>85</);
   assert.doesNotMatch(all,/fv-period-card|fv-click-breakdown|fv-coverage/);
-  for(const p of ['this-week','last-week','all-time'])assert.match(all,new RegExp('data-view="'+p+'"'));
-  const week=a.pages.home({view:'this-week'}).body;assert.match(week,/data-view="this-week" aria-pressed="true"/);
+  for(const p of ['all-time','this-week','last-week'])assert.match(all,new RegExp('data-period="'+p+'"'));
+  const week=a.pages.home({view:'this-week'}).body;assert.match(week,/data-period="this-week" aria-pressed="true"/);
   const initial=a.pages.home({view:''}).body;
-  assert.match(initial,/data-view="this-week" aria-pressed="true"/,'This Week is selected by default');
-  assert.match(initial,/data-view="last-week" aria-pressed="false"/);
-  assert.match(initial,/data-view="all-time" aria-pressed="false"/);
-  assert.deepEqual([...initial.matchAll(/data-view="(this-week|last-week|all-time)"/g)].map(m=>m[1]),['this-week','last-week','all-time']);
-  assert.match(a.pages.home({view:'last-week'}).body,/data-view="last-week" aria-pressed="true"/);
-  assert.match(all,/data-view="all-time" aria-pressed="true"/);
+  assert.match(initial,/data-period="this-week" aria-pressed="true"/,'This Week is selected by default');
+  assert.match(initial,/data-period="last-week" aria-pressed="false"/);
+  assert.match(initial,/data-period="all-time" aria-pressed="false"/);
+  assert.deepEqual([...initial.matchAll(/data-period="(all-time|this-week|last-week)"/g)].map(m=>m[1]),['all-time','this-week','last-week']);
+  assert.match(a.pages.home({view:'last-week'}).body,/data-period="last-week" aria-pressed="true"/);
+  assert.match(all,/data-period="all-time" aria-pressed="true"/);
   assert.doesNotMatch(week,/fv-period-card/);
 });
 test('published headlines remain tied to the verified post identity',async()=>{
@@ -174,9 +174,9 @@ test('seven UK dates retain gaps and suppress future values; historical weeks st
 });
 test('campaign views reserve five traffic cards or four RT and Discord cards even without data',()=>{
  const A=app({campaigns:[]});let columns;
- for(const [key,view] of [['gta-vi','overview'],['gta-vi','lucia'],['gta-vi','mandy'],['viral-qrts','overview'],['x-articles','overview'],['x-articles','articles'],['x-articles','rts'],['of-terms','overview'],['guru-promotion','overview'],['discord','overview']]){
+ for(const [key,view] of [['gta-vi','overview'],['gta-vi','tracked'],['gta-vi','untracked'],['viral-qrts','overview'],['x-articles','overview'],['x-articles','tracked'],['x-articles','untracked'],['of-terms','overview'],['guru-promotion','overview'],['discord','overview']]){
   const html=A.pages[key]({view}).body;
-  assert.equal((html.match(/class="fv-metric"/g)||[]).length,key==='discord'||view==='rts'?4:5,key+'/'+view);
+  assert.equal((html.match(/class="fv-metric"/g)||[]).length,key==='discord'?4:5,key+'/'+view);
   const k=html.indexOf('fv-strip'),g=html.indexOf('fv-chart-panel'),l=html.indexOf('fv-table-panel');assert.ok(k>=0&&k<g&&g<l,key+'/'+view);
   if(key!=='discord'){const col=html.match(/<colgroup>.*?<\/colgroup>/)?.[0];assert.ok(col);if(!columns)columns=col;assert.equal(col,columns,key+'/'+view);}
  }
@@ -266,7 +266,7 @@ test('every campaign KPI group has the same period controls; GTA VI period spend
  const rows=[{code:'current',campaign:'GTAM',publisher:'Current',paid:true,paidAt:now,cost:50},{code:'last',campaign:'GTAM',publisher:'Last',paid:true,paidAt:prior,cost:120},{code:'plan',campaign:'GTAM',publisher:'Future',paid:false,planned:true,plannedAt:now,cost:70}];
  const ov={campaigns:[campaign('gta-mandy',rows,{plannedSpendKnown:70}),campaign('gta-qrts',[]),campaign('gta-originals',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[])]};
  const a=app(ov),pages=['gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','discord'];
- for(const key of pages){const html=a.pages[key]({}).body;assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['this-week','last-week','all-time'],key);assert.match(html,/data-period="this-week" aria-pressed="true"/);}
+ for(const key of pages){const html=a.pages[key]({}).body;assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['all-time','this-week','last-week'],key);assert.match(html,/data-period="all-time" aria-pressed="true"/);}
  for(const key of ['gta-vi','viral-qrts']){for(const [period,amount] of [['this-week',50],['last-week',120],['all-time',170]]){const html=a.pages[key]({period}).body;assert.match(html,new RegExp('data-period="'+period+'" aria-pressed="true"'));const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||html;assert.ok(strip.includes(C.money(amount)),key+' '+period+' '+amount);}}
 });
 
@@ -963,4 +963,36 @@ test('Viral QRTs includes tab 17 and tab 16 but not older QRTs; paid costs appea
  assert.equal(a.periodTotals('2026-11-30','2026-11-30').spend.value,500);
  assert.equal(C.campaignSummary(ov,'gta-vi').spend.value,4520);
  assert.ok(!C.CAMPAIGNS.some(c=>c.key==='viral-qrts'));
+});
+
+
+test('all paid campaign views use explicit tracking links only, include Instagram and pending bookings, and reconcile with Dashboard',()=>{
+ const current={code:'new',campaign:'GTAQ2',sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceGid:697482283,sourceRow:8,publisher:'New QRT',paid:true,posted:false,cost:500,paidAt:'2026-11-30',trackingUrl:'https://example.com/new'};
+ const tagged={...current,code:'tagged',campaign:'GTAM',sourceTab:'X Accounts 16 (Mandy QRTs)',sourceGid:1700251126,publisher:'Tracked Mandy',cost:2180,trackingUrl:'https://example.com/mandy'};
+ const original={...current,code:'original',campaign:'GTA1',sourceTab:'X Accounts 12 (GTA)',sourceGid:274433746,publisher:'Untracked X',cost:2600.85,posted:true,postUrl:'https://x.com/p/status/2122351628162641901',trackingUrl:''};
+ const instagram={...original,code:'ig',campaign:'GTAIG',sourceTab:'IG Accounts 3 (GTA VI)',sourceGid:1589347864,publisher:'Untracked Instagram',platform:'instagram',format:'story',cost:1140,postUrl:''};
+ const legacy={...current,code:'legacy',campaign:'GTAQ',sourceTab:'X Accounts 15 (GTA VI QRTs)',sourceGid:1636113127,publisher:'Legacy QRT',cost:1840,trackingUrl:'https://example.com/legacy'};
+ const unpaid={...legacy,code:'unpaid',sourceRow:9,publisher:'Unpaid QRT',cost:100,paid:false,trackingUrl:''};
+ const pending={...current,code:'pending',sourceRow:10,publisher:'Link only',cost:null,paid:false,trackingUrl:'https://example.com/pending'};
+ const ov=assignReportingDates({campaigns:[campaign('gta-qrts',[current,legacy,unpaid,pending]),campaign('gta-originals',[original]),campaign('gta-mandy',[tagged]),campaign('gta-instagram',[instagram]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[]})]},{},'2026-11-30').data;
+ const a=app(ov,{now:'2026-11-30T14:00:00Z'});
+ for(const page of ['home','gta-vi','x-articles','of-terms','guru-promotion']){
+   const html=a.pages[page]({}).body;
+   assert.deepEqual([...html.matchAll(/data-view="(overview|tracked|untracked)"/g)].map(m=>m[1]),['overview','tracked','untracked'],page);
+   assert.deepEqual([...html.matchAll(/data-period="([^"]+)"/g)].map(m=>m[1]),['all-time','this-week','last-week'],page);
+   assert.match(html,new RegExp('data-period="'+(page==='home'?'this-week':'all-time')+'" aria-pressed="true"'));
+ }
+ const spend=(page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+ for(const page of ['home','gta-vi'])for(const [scope,all,week,last] of [['overview',8260.85,500,4020],['tracked',4520,500,4020],['untracked',3740.85,0,0]]){
+   for(const [period,value] of [['all-time',all],['this-week',week],['last-week',last]])assert.ok(spend(page,scope,period).includes(C.money(value)),page+' '+scope+' '+period+' '+value);
+ }
+ const tracked=a.pages['gta-vi']({view:'tracked'}).body,untracked=a.pages['gta-vi']({view:'untracked'}).body;
+ for(const name of ['New QRT','Tracked Mandy','Legacy QRT','Link only'])assert.ok(tracked.includes(name),name);
+ for(const name of ['Untracked X','Untracked Instagram','Unpaid QRT']){assert.ok(untracked.includes(name),name);assert.ok(!tracked.includes(name));}
+ assert.ok(!untracked.includes('New QRT'));
+ assert.equal(a.periodTotals('2026-11-16','2026-11-22').spend.value,3740.85);
+});
+test('promotion directory merges only public handles across master tabs',()=>{
+ const w=new ExcelJS.Workbook();for(const name of ['X Accounts 17 (GTA VI QRTs V2)','IG Accounts 3 (GTA VI)']){const s=w.addWorksheet(name);s.getRow(7).values=['','ACCOUNT','LINK','PRIVATE'];s.getRow(8).values=['','NewAccount',name.startsWith('IG')?'https://www.instagram.com/NewAccount/':'https://x.com/NewAccount','SECRET'];}
+ const rows=parsePromotionDirectory(w);assert.equal(rows.length,2);assert.ok(rows.some(r=>r.platform==='Instagram'));assert.ok(rows.some(r=>r.platform==='X'));assert.ok(!JSON.stringify(rows).includes('SECRET'));
 });

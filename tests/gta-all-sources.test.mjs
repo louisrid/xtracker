@@ -287,7 +287,7 @@ test('Mandy QRTs (tab 17) is its own campaign inside GTA VI and counted exactly 
   assert.equal(C.efficiency([{source:'GOOGLE_SHEETS_LIVE',rows:[vrow]}]).cpm.state,'na');
   const shell=readFileSync('public/fanvue-app.js','utf8');
   // Site recommendations: filtering to Mandy updates the common KPIs; no separate Mandy panel.
-  assert.match(shell,/const gtaGroup=r=>r\.campaign==='GTAM'\?'Mandy'/);
+  assert.match(shell,/const gtaGroup=r=>hasTracking\(r\)\?'Tracked':'Untracked'/);
   assert.doesNotMatch(shell,/function mandyPanel/);
 });
 
