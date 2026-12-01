@@ -274,8 +274,8 @@ test('Discord period scope is visible and both pages use identical verified memb
  const today=C.londonDay(Date.now()),ws=C.weekStart(today),last=C.addDays(ws,-1),prior=C.addDays(ws,-7);
  const members={history:[{date:prior,memberCount:100},{date:last,memberCount:110},{date:today,memberCount:125}],latest:{date:today,memberCount:125}};
  const x=app({campaigns:[]},{discord:{members,clicks:{total:40,last7Days:25,daysTotal:40,days:{[last]:15,[today]:25}}}});
- const d=x.discordStats(ws,today,prior,last);assert.equal(d.week.growth.value,15);assert.equal(d.week.startingMembers.value,110);assert.equal(d.last.members.value,110);assert.equal(d.all.growth.value,25);
- for(const [view,label,growth] of [['this-week','This Week',15],['last-week','Last Week',10],['all-time','All Time',25]]){const html=x.pages.home({view}).body;assert.match(html,new RegExp('fv-discord-scope" title="[^"]*">'+label+'</span>'));assert.doesNotMatch(html,/class="fv-discord-scope"[^>]*><div/);assert.ok(html.includes('href="#discord/'+view+'"'));assert.ok(html.includes(view==='all-time'?'Total Growth':'Weekly Growth'));const page=x.pages.discord({period:view}).body;assert.ok(page.includes(view==='all-time'?'Total Growth':'Weekly Growth'));assert.ok(page.includes('Daily Growth'));assert.doesNotMatch(page,/fv-period-date|fv-discord-periods/);assert.match(page,/data-period="this-week"[^>]*>This Week<\/button>/);assert.doesNotMatch(page,/7d Course Clicks/);assert.ok(page.includes('+'+growth));}
+ const d=x.discordStats(ws,today,prior,last);assert.equal(d.week.growth.value,15);assert.equal(d.week.startingMembers.value,110);assert.equal(d.last.members.value,110);assert.equal(d.all.growth.value,today.slice(0,7)===prior.slice(0,7)?25:today.slice(0,7)===last.slice(0,7)?15:last===C.addDays(today.slice(0,7)+'-01',-1)?15:null);
+ for(const [view,label,growth] of [['this-week','This Week',15],['last-week','Last Week',10],['all-time','All Time',d.all.growth.value]]){const html=x.pages.home({view}).body;assert.match(html,new RegExp('fv-discord-scope" title="[^"]*">'+label+'</span>'));assert.doesNotMatch(html,/class="fv-discord-scope"[^>]*><div/);assert.ok(html.includes('href="#discord/'+view+'"'));assert.ok(html.includes(view==='all-time'?'Monthly Growth':'Weekly Growth'));const page=x.pages.discord({period:view}).body;assert.ok(page.includes(view==='all-time'?'Monthly Growth':'Weekly Growth'));assert.ok(page.includes('Daily Growth'));assert.doesNotMatch(page,/fv-period-date|fv-discord-periods/);assert.match(page,/data-period="this-week"[^>]*>This Week<\/button>/);assert.doesNotMatch(page,/7d Course Clicks/);if(growth!==null)assert.ok(page.includes('+'+growth));}
  const noWeek=app({campaigns:[]},{discord:{members:{history:[{date:C.addDays(prior,-1),memberCount:80}],latest:{date:C.addDays(prior,-1),memberCount:80}}}}).discordStats(ws,today,prior,last);assert.equal(noWeek.last.members.value,null);assert.equal(noWeek.week.growth.value,null);
 });
 
@@ -1109,4 +1109,25 @@ test('weekly Dashboard and GTA VI CPC share paid reporting-week cohort and real 
  const t=a.periodTotals(week,day);assert.equal(t.clicks.value,35);assert.equal(t.spend.value,900);
  assert.equal(numbers('of-terms','tracked','this-week').Clicks,'0');
  assert.equal(numbers('x-articles','tracked','this-week').Clicks,'0');
+});
+
+
+test('Discord monthly growth resets at the calendar month boundary and preserves weekly reports',()=>{
+ const history=[{date:'2026-11-20',memberCount:24000},{date:'2026-11-29',memberCount:24400},{date:'2026-11-30',memberCount:24474},{date:'2026-12-01',memberCount:24668}];
+ const now='2026-12-01T18:00:00Z',members={history,latest:history.at(-1)};
+ const x=app({campaigns:[]},{now,discord:{members,clicks:{total:483,days:{'2026-12-01':12}}}});
+ const d=x.discordStats('2026-11-30','2026-12-01','2026-11-23','2026-11-29');
+ assert.equal(d.all.growth.value,194);assert.equal(d.all.growth.state,'value');assert.equal(d.all.growthFrom,'2026-11-30');assert.equal(d.week.growth.value,268);
+ for(const page of ['home','discord']){
+  const h=x.pages[page]({view:'tracked',period:'all-time'}).body;
+  assert.match(h,/Monthly Growth/);assert.doesNotMatch(h,/>Total Growth</);
+  assert.match(h,/\+194/);
+  assert.match(x.pages[page]({view:'tracked',period:'this-week'}).body,/Weekly Growth/);
+ }
+ const missing=app({campaigns:[]},{now,discord:{members:{history:history.filter(h=>h.date!=='2026-11-30'),latest:history.at(-1)}}}).discordStats('2026-11-30','2026-12-01','2026-11-23','2026-11-29');
+ assert.equal(missing.all.growth.value,null);assert.equal(missing.all.growth.strictMissing,true);
+ const partial=app({campaigns:[]},{now:'2026-12-03T18:00:00Z',discord:{members:{history:[{date:'2026-12-01',memberCount:100},{date:'2026-12-03',memberCount:97}]}}}).discordStats('2026-11-30','2026-12-03','2026-11-23','2026-11-29');
+ assert.equal(partial.all.growth.value,-3);assert.equal(partial.all.growth.state,'partial');
+ const noCurrent=app({campaigns:[]},{now,discord:{members:{history:history.slice(0,3)}}}).discordStats('2026-11-30','2026-12-01','2026-11-23','2026-11-29');
+ assert.equal(noCurrent.all.growth.value,null);
 });
