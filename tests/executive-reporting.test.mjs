@@ -218,9 +218,9 @@ test('reported CPC preserves scope and coverage; unknown spend and zero clicks d
 test('dashboard weekly clicks include scoped Short.io readings exactly once, not lifetime totals',()=>{
  const day=C.londonDay(Date.now());
  const post='https://x.com/test/status/'+String(BigInt(Date.now()-86400000-1288834974657)<<22n);
- const row={code:'G1',campaign:'GTAM',publisher:'Test',paid:true,posted:true,postUrl:post,trackingUrl:'https://example.com/g1',cost:20,clicks:999};
- const ar={code:'A1',publisher:'Article',paid:true,posted:true,postUrl:url(1),trackingUrl:'https://example.com/a1',cost:20,clicks:888};
- const of={code:'O1',publisher:'OF',paid:true,posted:true,postUrl:url(2),trackingUrl:'https://example.com/o1',cost:20,clicks:777};
+ const row={code:'G1',campaign:'GTAM',publisher:'Test',paid:true,posted:true,postUrl:post,trackingUrl:'https://example.com/g1',cost:20,clicks:999,paidAt:day};
+ const ar={code:'A1',publisher:'Article',paid:true,posted:true,postUrl:url(1),trackingUrl:'https://example.com/a1',cost:20,clicks:888,paidAt:day};
+ const of={code:'O1',publisher:'OF',paid:true,posted:true,postUrl:url(2),trackingUrl:'https://example.com/o1',cost:20,clicks:777,paidAt:day};
  const ov={campaigns:[campaign('gta-mandy',[row]),campaign('x-articles',[ar]),campaign('of-terms',[of])]};
  const a=app(ov,{gta:{mandy:{activity:[{code:'G1',date:day,clicks:7},{code:'G1',date:day,clicks:7}]}},dashboard:{activityReady:true,activity:[{code:'A1',date:day,clicks:3},{code:'UNRELATED',date:day,clicks:1000}]},of:{ready:true,activity:[{code:'O1',date:day,clicks:2}]}});
  assert.equal(a.periodTotals(day,day).clicks.value,12);
@@ -283,7 +283,7 @@ test('an allocation is not spend until paid; payment date controls unclassified 
 
 test('daily clicks reconcile stale adapter with fresh overview by link and day, without duplicates',()=>{
  const date='2026-11-27',post='https://x.com/publisher/status/'+String((BigInt(Date.parse(date+'T10:00:00Z')-1288834974657)<<22n)+1n),link='https://createmyai.app/test';
- const r={code:'new-code',campaign:'GTAM',publisher:'Publisher',paid:true,posted:true,postUrl:post,trackingUrl:link,cost:35,clicks:16};
+ const r={code:'new-code',campaign:'GTAM',publisher:'Publisher',paid:true,posted:true,postUrl:post,trackingUrl:link,cost:35,clicks:16,paidAt:date};
  const old={code:'old-code',trackingUrl:link,date,clicks:4,end:date+'T12:00:00.000Z',at:date+'T12:01:00.000Z'};
  const fresh={...old,clicks:16,end:date+'T23:59:59.999Z',at:'2026-11-28T00:03:00.000Z'};
  const ov={campaigns:[campaign('gta-mandy',[r],{clickHistory:[fresh],clickHistoryReady:true,clickHistoryCheckedAt:fresh.at})]};
@@ -457,7 +457,8 @@ test('recorded spend is exact and never fabricated from clicks; CPC retains two 
  const row={code,publisher:'Old',paid:true,posted:true,paidAt:prior,cost:100,postUrl:url(1),trackingUrl:'https://example.com/old',clicks:13};
  const a=app({campaigns:[campaign('x-articles',[row],{trackedClicks:13})]},{dashboard:{activityReady:true,activity:[{code,date:day,clicks:3}]}});
  assert.equal(a.periodTotals(day,day).spend.value,0);
- assert.equal(a.dashboardCpc({from:day,to:day}).value,0);
+ assert.equal(a.periodTotals(day,day).clicks.value,0);
+  assert.equal(a.dashboardCpc({from:day,to:day}).value,null);
  const page=a.pages['x-articles']({period:'this-week'}).body;
  assert.match(page,/>Spend</);assert.match(page,/>\$0\.00</);assert.doesNotMatch(page,/\$23\.08|Est\. Cost|Est\. CPC/);
 });
@@ -1034,12 +1035,12 @@ test('every daily measure and its table use the same selected week and reporting
 test('campaign daily click and view scopes use renderer period and tracking classification',()=>{
  const day='2026-11-30',prior='2026-11-23',now=day+'T12:00:00Z';
  const pid=n=>String((BigInt(Date.parse(prior+'T12:00:00Z')-1288834974657)<<22n)+BigInt(n));
- const tracked={code:'T',campaign:'GTAQ',publisher:'Tracked',trackingUrl:'https://example.com/t',postUrl:url(pid(1)),paid:true,posted:true,cost:100};
+ const tracked={code:'T',campaign:'GTAQ',publisher:'Tracked',trackingUrl:'https://example.com/t',postUrl:url(pid(1)),paid:true,posted:true,cost:100,paidAt:prior};
  const untracked={...tracked,code:'U',publisher:'Untracked',trackingUrl:'',postUrl:url(pid(2))};
  const history=[{id:pid(1),at:prior+'T20:00:00Z',views:10},{id:pid(1),at:day+'T10:00:00Z',views:25},{id:pid(2),at:prior+'T20:00:00Z',views:70},{id:pid(2),at:day+'T10:00:00Z',views:80}];
  const clickHistory=[{code:'T',trackingUrl:tracked.trackingUrl,date:prior,clicks:4},{code:'T',trackingUrl:tracked.trackingUrl,date:day,clicks:9},{code:'U',date:day,clicks:100}];
  const a=app({campaigns:[campaign('gta-qrts',[tracked,untracked],{history,clickHistory,clickHistoryReady:true})]},{now});
- for(const [period,from,to,clicks] of [['last-week',prior,'2026-11-29',4],['this-week',day,day,9],['all-time',day,day,9]]){
+ for(const [period,from,to,clicks] of [['last-week',prior,'2026-11-29',4],['this-week',day,day,0],['all-time',day,day,0]]){
    for(const view of ['overview','tracked','untracked']){
     a.pages['gta-vi']({view,period});
     for(const key of ['clicks','gained','posts']){
@@ -1083,4 +1084,29 @@ test('assigned campaign sheets control tracked weekly spend across rollover and 
  const missing=spendTile(app(stale,{now:'2026-12-01T12:00:00Z'}),'tracked','this-week');
  assert.doesNotMatch(missing,/\$0\.00/);
  assert.ok(missing.includes('–'),'unverified spend is not zero');
+});
+
+
+test('weekly Dashboard and GTA VI CPC share paid reporting-week cohort and real click dates',()=>{
+ const now='2026-12-01T12:00:00Z',week='2026-11-30',last='2026-11-23',day='2026-12-01';
+ const meta=(start,cutoff)=>({sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:start,sourceReportingWeekCutoff:cutoff});
+ const make=(i,extra={})=>({code:'Q2-'+i,campaign:'GTAQ2',sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceRow:i+8,publisher:'Current '+i,paid:true,posted:i<5,cost:100,paidAt:week,trackingUrl:'https://example.com/q2-'+i,postUrl:i<5?url(String((BigInt(Date.parse(week+'T10:00:00Z')-1288834974657)<<22n)+BigInt(i))):'',...meta(week,'2026-12-06'),...extra});
+ const q=Array.from({length:7},(_,i)=>make(i)),old=make(7,{code:'OLD',campaign:'GTAM',sourceTab:'X Accounts 16 (Mandy QRTs)',paidAt:week,posted:true,cost:1980,trackingUrl:'https://example.com/old',postUrl:url(String(BigInt(Date.parse(last+'T10:00:00Z')-1288834974657)<<22n)),...meta(last,week)}),unpaid=make(8,{paid:false,posted:true,postUrl:url(2127400000000000000n)});
+ const of={code:'OF1',paid:true,posted:true,cost:1650,trackingUrl:'https://example.com/of',paidAt:'2026-11-16',...meta('2026-11-16','2026-11-29')};
+ const art={code:'A1',paid:true,posted:true,cost:250,trackingUrl:'https://example.com/article',paidAt:'2026-11-16'};
+ const guru={id:'guru',paid:true,cost:200,posted:false,...meta(week,'2026-12-06')};
+ const events=[{code:q[0].code,date:week,clicks:14},{code:q[0].code,date:day,clicks:6},{code:q[1].code,date:day,clicks:15},{code:unpaid.code,date:day,clicks:90},{code:old.code,date:day,clicks:55},{code:old.code,date:last,clicks:20}];
+ const ov={campaigns:[campaign('gta-qrts',[...q,unpaid],{clickHistory:events}),campaign('gta-mandy',[old],{clickHistory:events}),campaign('gta-originals',[]),campaign('gta-instagram',[]),campaign('x-articles',[art],{clickHistoryReady:true,clickHistory:[{code:'A1',date:day,clicks:40}],clickHistoryCheckedAt:now}),campaign('of-terms',[of],{clickHistoryReady:true,clickHistory:[{code:'OF1',date:day,clicks:60}],clickHistoryCheckedAt:now}),campaign('article-rts',[]),campaign('guru-rts',[],{paidReposts:[guru]})]};
+ const a=app(ov,{now,gta:{activity:[...events]}});
+ function numbers(page,view,period){const section=a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];return Object.fromEntries(section.split('class="fv-metric"').slice(1).map(card=>[card.match(/class="fv-metric-label"[^>]*>.*?<span>([^<]+)<\/span>/s)?.[1],card.match(/class="fv-num"[^>]*>([^<]+)</)?.[1]]));}
+ for(const page of ['home','gta-vi','viral-qrts']){
+   const n=numbers(page,'tracked','this-week');assert.equal(n.Spend,'$700.00',page);assert.equal(n.Clicks,'35',page);assert.equal(n.CPC,'$20.00',page);
+   const chart=a.ui.getMeasure(page==='home'?'home-chart':page==='gta-vi'?'gta-chart':'viral-chart','clicks');
+   assert.equal(chart.series.reduce((n,p)=>n+p.value,0),35,page+' chart');
+ }
+ const total=numbers('home','overview','this-week');assert.equal(total.Spend,'$900.00');assert.equal(total.Clicks,'35');assert.equal(total.CPC,'$25.71');
+ const prior=numbers('gta-vi','tracked','last-week');assert.equal(prior.Spend,'$1,980.00');assert.equal(prior.Clicks,'20');assert.equal(prior.CPC,'$99.00');
+ const t=a.periodTotals(week,day);assert.equal(t.clicks.value,35);assert.equal(t.spend.value,900);
+ assert.equal(numbers('of-terms','tracked','this-week').Clicks,'0');
+ assert.equal(numbers('x-articles','tracked','this-week').Clicks,'0');
 });
