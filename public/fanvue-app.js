@@ -366,7 +366,7 @@
     const header=subTabs(tabs,scope)+periodControls('home',{period:active},false);
     const figures=kpiStrip(paid,{page:'home',period:active,chartId:'home-chart'});
     const discordHeading=U.panelHead('Discord','discord','<a class="fv-control fv-home-discord-link" href="#discord/'+active+'">'+U.icon('discord',15)+'View Discord</a>').replace('<span>Discord</span>','<span class="fv-discord-heading">Discord <span class="fv-discord-scope" title="'+esc(discordScope(active,community))+'">'+esc(KPI_PERIODS.find(([k])=>k===active)[1])+'</span></span>');
-    const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+U.strip(discordMetrics(community,active),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
+    const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+U.strip(discordMetrics(community,active,true),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
     const chart=dashboardChart(period,selected);
     const lower=dashboardLayout==='8'?discord+chart:chart+discord;
     return {title:'Dashboard',refreshLabel:'Refresh All',chipHtml:'<span class="fv-campaign-chip" aria-hidden="true">'+U.icon('home',15)+'</span>',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:header+figures+lower+overviewNotice()};
@@ -394,7 +394,8 @@
     const ready=articles?source?.activityReady:source?.ready;
     const campaign=D.campaign(articles?'x-articles':'of-terms');
     // Event history is a complete snapshot, not a cumulative list to append.
-    const candidates=[...(ready&&Array.isArray(source.activity)?[{rows:source.activity,at:source.checkedAt||source.raw?.checkedAt||'',rank:1}]:[]),
+    const canonical=D.overview()?.clickHistoryVersion>=2;
+    const candidates=[...(!canonical&&ready&&Array.isArray(source.activity)?[{rows:source.activity,at:source.checkedAt||source.raw?.checkedAt||'',rank:1}]:[]),
       ...(campaign?.clickHistoryReady&&Array.isArray(campaign.clickHistory)?[{rows:campaign.clickHistory,at:campaign.clickHistoryCheckedAt||'',rank:0}]:[])];
     const best=candidates.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||b.rank-a.rank)[0];
     if(!best)return [];
@@ -466,9 +467,14 @@
   }
 
   /* ---------- Home: Discord performance by period (This Week, Last Week, All Time) ---------- */
-  // One presentation and one calculation for the Dashboard and dedicated Discord page.
-  function discordMetrics(stats,period){
-    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Monthly Growth':'Weekly Growth','trend',stats.growth,'signed'),metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)];
+  // Dashboard shows three calendar click windows; the dedicated page keeps its existing scope.
+  function discordMetrics(stats,period,dashboard=false){
+    const memberMetrics=[metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Monthly Growth':'Weekly Growth','trend',stats.growth,'signed')];
+    return [...memberMetrics,...(dashboard?[
+      metric('Daily Course Clicks','graduation',stats.dailyCourseClicks),
+      metric('Weekly Course Clicks','graduation',stats.weeklyCourseClicks),
+      metric('Monthly Course Clicks','graduation',stats.monthlyCourseClicks)
+    ]:[metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)])];
   }
   function discordStats(ws,today,lws,lwe){
     const dd=D.discord(),members=dd.members,clicks=dd.clicks;
@@ -510,12 +516,24 @@
       if(!clicks)return dd.error?M.na('Course click counter is temporarily unavailable.'):M.loading();
       if(!days)return M.na('Daily course clicks are not available yet.');
       // Do not backfill the time before click tracking began.
-      const firstDay=Object.keys(days).sort()[0];
+      const entries=Object.entries(days).filter(([d,v])=>C.validDay(d)&&Number.isSafeInteger(v)&&v>=0).sort(([a],[b])=>a.localeCompare(b));
+      const firstDay=entries[0]?.[0],checkedDay=clicks.checkedAt?C.londonDay(clicks.checkedAt):null;
+      if(checkedDay&&from>checkedDay)return M.na('No course-click snapshot for this period yet.');
       if(!firstDay||to<firstDay)return M.na('No dated course click history in this period.');
-      const n=Object.entries(days).filter(([d])=>d>=from&&d<=to).reduce((a,[,v])=>a+(Number(v)||0),0);
-      const covered=C.num(clicks.daysTotal),gap=covered!==null&&covered<clicks.total;
-      return historical()&&C.num(clicks.total)===null?M.partial(n,'Dated course button beacons only; the historical bot lifetime counter was not saved.'):gap?M.partial(n,'Course button clicks with a recorded time ('+C.full(covered)+' of '+C.full(clicks.total)+' clicks have one).'):M.value(n,{reason:'Course button clicks recorded in this period.'});
+      const end=checkedDay&&checkedDay<to?checkedDay:to;
+      const n=entries.filter(([d])=>d>=from&&d<=end).reduce((a,[,v])=>a+v,0);
+      const covered=C.num(clicks.daysTotal),total=C.num(clicks.total),gap=covered!==null&&total!==null&&covered<total;
+      const range=C.dayLong(from)+' to '+C.dayLong(end)+'.';
+      const reason='Course button clicks recorded '+range+' Not signups or enrolments.';
+      const incomplete=(historical()&&total===null)||gap||firstDay>from||end<to||dd.error;
+      return incomplete?M.partial(n,reason+' Only recorded dated clicks are included; complete period coverage is not verified.'):M.value(n,{reason});
     };
+    // All three windows end at the selected period's last day, not a rolling 7/30 days.
+    const clickWindows=end=>({
+      dailyCourseClicks:clicksIn(end,end),
+      weeklyCourseClicks:clicksIn(C.weekStart(end),end),
+      monthlyCourseClicks:clicksIn(end.slice(0,7)+'-01',end)
+    });
     // Calendar month in Europe/London, measured from the last day of the previous
     // month. Never pass lifetime growth off as monthly growth.
     const monthStart=today.slice(0,7)+'-01',monthBoundary=C.addDays(monthStart,-1);
@@ -526,9 +544,9 @@
     const monthlyGrowth=monthHasPair?(monthPartial?M.partial(latest.memberCount-monthBase.memberCount,monthReason+' Full month-to-date coverage is not verified.'):M.value(latest.memberCount-monthBase.memberCount,{reason:monthReason})):M.na('Monthly growth needs a previous-month closing snapshot and a current-month reading, or two readings within this month.',{strictMissing:true,displayDash:true});
     const recent=C.num(clicks?.last7Days);
     return {
-      week:{...period(ws,today,true),clicks:clicksIn(ws,today)},
-      last:{...period(lws,lwe,false),clicks:clicksIn(lws,lwe)},
-      all:{members:latest?M.value(latest.memberCount,{reason:'Latest verified member count ('+C.dayLong(latest.date)+').'}):naM('Member count unavailable.'),growth:monthlyGrowth,
+      week:{...period(ws,today,true),...clickWindows(today),clicks:clicksIn(ws,today)},
+      last:{...period(lws,lwe,false),...clickWindows(lwe),clicks:clicksIn(lws,lwe)},
+      all:{...clickWindows(today),members:latest?M.value(latest.memberCount,{reason:'Latest verified member count ('+C.dayLong(latest.date)+').'}):naM('Member count unavailable.'),growth:monthlyGrowth,
         dailyGrowth:dailyFor(latest),startingMembers:monthBase?M.value(monthBase.memberCount,{reason:'Monthly baseline: '+C.dayLong(monthBase.date)+'.'}):naM('No monthly baseline.'),
         growthFrom:C.hasValue(monthlyGrowth)?monthBase.date:'',growthTo:C.hasValue(monthlyGrowth)?latest.date:'',memberDate:latest?.date||'',
         clicks:clicks?M.value(clicks.total,{reason:'All course button clicks since the counter was enabled. Not signups or enrolments.'+(recent!==null?' Last 7 days: '+C.full(recent)+'.':'')}):clicksIn('','')}
@@ -982,7 +1000,7 @@
     const selected=new Map();
     // Merge duplicate link/day readings, never sum snapshots of the same interval.
     // Prefer a complete interval over a partial one, then the newest verification.
-    for(const r of [...overview,...(report?.activity||[])]){
+    for(const r of [...overview,...(D.overview()?.clickHistoryVersion>=2?[]:(report?.activity||[]))]){
       const key=links.has(r.trackingUrl)?r.trackingUrl:(r.trackingUrl&&String(r.code||'').startsWith('LOUIS_EXPERIMENTS-')?null:byCode.get(String(r.code)));
       if(!key||C.num(r.clicks)===null||!C.validDay(r.date)||r.date>reportDay())continue;
       const x=links.get(key),postId=C.postId(x.raw.postUrl);
@@ -1728,13 +1746,19 @@
       if((refreshHiddenAt&&now-refreshHiddenAt>=REFRESH_RESET_MS)||(lastRefreshRead&&now-lastRefreshRead>=REFRESH_RESET_MS))resetRefreshState();
       refreshHiddenAt=0;
       void pullRefreshStatus();
+      // Refresh the shared directory after a suspended tab wakes.
+      if(ensured.has('directory')&&!historical()&&now-lastDirectorySync>=60000){
+        lastDirectorySync=now;void loadDirectory();
+      }
     };
+    let lastDirectorySync=0;
     document.addEventListener('visibilitychange',wakeRefresh);
     window.addEventListener('pagehide',()=>{refreshHiddenAt=Date.now();});
     window.addEventListener('pageshow',wakeRefresh);window.addEventListener('focus',wakeRefresh);window.addEventListener('online',wakeRefresh);
     window.setInterval(()=>{
       if(document.hidden){if(!refreshHiddenAt)refreshHiddenAt=Date.now();return;}
       checkLiveRollover();
+      if(ensured.has('directory')&&!historical()&&Date.now()-lastDirectorySync>=60000){lastDirectorySync=Date.now();void loadDirectory();}
       if((refreshHiddenAt&&Date.now()-refreshHiddenAt>=REFRESH_RESET_MS)||(lastRefreshRead&&Date.now()-lastRefreshRead>=REFRESH_RESET_MS)){wakeRefresh();return;}
       if(activeRefresh&&!busyJob(activeRefresh)&&activeRefresh.finishedAt&&!finishedRecently(activeRefresh)){activeRefresh=null;syncRefreshUI();}
       if(Date.now()-lastRefreshRead>=(busyJob(activeRefresh)?2000:12000))void pullRefreshStatus();
