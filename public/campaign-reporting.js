@@ -425,18 +425,16 @@
         button.removeAttribute('aria-busy');
       }
     });
-    document.addEventListener('visibilitychange',()=>{
+    const wakeReports=()=>{
       if(document.hidden)return;
-      if(state.data||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
+      if(state.data||state.lastLoadAt||state.error||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
       if(state.discordVisited)void refreshDiscordMetrics();
-    });
+    };
+    document.addEventListener('visibilitychange',wakeReports);
+    for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeReports);
     // Refresh all previously loaded campaign results, not just the visible category.
     // GET only; the live providers and paid refresh actions are not invoked.
-    setInterval(()=>{
-      if(document.hidden)return;
-      if(state.data||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
-      if(state.discordVisited)void refreshDiscordMetrics();
-    },90000);
+    setInterval(wakeReports,90000);
     // app.js runs before this deferred module, so deep links need a first render here.
     // Without this, direct campaign URLs can remain stuck on the loading placeholder.
     const direct=location.hash.match(/^#report-(article-rt|guru|articles)$/);
