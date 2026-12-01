@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {makeCoordinator,scopes} from '../netlify/lib/durable-refresh.mjs';
 function memory(){
  let data=null,version=0;
@@ -42,4 +43,39 @@ test('finished and expired jobs age out without deleting saved data, and old ful
  const another=await c.start('discord');assert.notEqual(another.id,next.id);
  now=another.expiresAt+1000;const expired=await c.status();assert.equal(expired.state,'failed');
  now+=5*60_000;assert.equal(await c.status(),null);
+});
+
+test('visible mobile and desktop clients converge on shared registry and directory data without starting refresh jobs',async()=>{
+ const sources=['public/fanvue-directory.js','public/fanvue-campaigns.js'].map(p=>readFileSync(p,'utf8'));
+ let now=Date.parse('2026-12-01T21:05:00Z'),fail=false;
+ class TestDate extends Date{static now(){return now;}}
+ const docs={hidden:false},requests=[];
+ let accounts=[{key:'a',platform:'X'}],registry={ok:true,campaigns:[{slug:'one'}],builtIns:{}};
+ const fetcher=async(url,options)=>{
+   requests.push({url,options});
+   if(fail)throw Error('Offline');
+   const data=url.includes('publisher-directory')?{ok:true,accounts}:registry;
+   return {ok:true,json:async()=>JSON.parse(JSON.stringify(data))};
+ };
+ const clients=Array.from({length:2},()=>{
+   const window={FanvueCore:{escapeHtml:String,M:{}},FanvueUI:{},FanvueApp:null};
+   for(const source of sources)new Function('window','document','fetch','Date','AbortSignal',source)(window,docs,fetcher,TestDate,{timeout:()=>null});
+   return window;
+ });
+ const initial=()=>Promise.all(clients.flatMap(w=>[w.FanvueDirectory.load(),w.FanvueCampaigns.load()]));
+ const sync=()=>Promise.all(clients.flatMap(w=>[w.FanvueDirectory.syncIfDue(),w.FanvueDirectory.syncIfDue(),w.FanvueCampaigns.syncIfDue(),w.FanvueCampaigns.syncIfDue()]));
+ const sizes=(n)=>clients.every(w=>w.FanvueDirectory.state.accounts.length===n&&w.FanvueCampaigns.state.campaigns.length===n);
+ await initial();assert.ok(sizes(1));
+ accounts=[...accounts,{key:'b',platform:'Instagram'}];registry={...registry,campaigns:[...registry.campaigns,{slug:'two'}]};
+ now+=60_001;const before=requests.length;await sync();
+ assert.equal(requests.length-before,4);assert.ok(sizes(2));
+ const after=requests.length;await sync();assert.equal(requests.length,after);
+ now+=60_001;docs.hidden=true;await sync();assert.equal(requests.length,after);
+ docs.hidden=false;fail=true;await sync();assert.ok(sizes(2));
+ now+=60_001;fail=false;accounts=accounts.slice(1);registry={...registry,campaigns:registry.campaigns.slice(1)};
+ await sync();assert.ok(sizes(1));assert.ok(clients.every(w=>w.FanvueCampaigns.state.campaigns[0].slug==='two'));
+ assert.ok(requests.every(r=>r.options.cache==='no-store'&&!r.options.method&&!r.url.includes('refresh=')));
+ const shell=readFileSync('public/fanvue-app.js','utf8');
+ assert.match(shell,/if\(hydrationFailed&&!retry\)/);assert.match(shell,/job\.id!==retriedRefreshId/);
+ assert.match(shell,/document\.hidden\|\|historical\(\)\|\|refreshStarting\|\|currentJob\(activeRefresh\)/);
 });
