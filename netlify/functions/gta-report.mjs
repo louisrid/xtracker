@@ -187,14 +187,18 @@ async function readWorkbook(){
   const resolved=await resolveRenamedTabs(workbook);
   for(const def of SOURCE_TABS)if(!OPTIONAL_TABS.has(def.id)&&!findSheet(workbook,def,resolved))throw new Error('GTA source tab missing: '+def.name);
   const report={read:[],skipped:[]};
-  return {rows:parseRows(workbook,report,resolved),report};
+  const rows=parseRows(workbook,report,resolved);
+  // A partial live workbook must not erase the last verified campaign ledger.
+  const missing=SOURCE_TABS.filter(def=>!report.readIds.includes(def.id));
+  if(missing.length)throw Error('Incomplete live GTA source: '+missing.map(def=>def.id).join(', '));
+  return {rows,report};
 }
 
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===4&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:4,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped};
+  if(!force&&cache?.schema===5&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:5,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
