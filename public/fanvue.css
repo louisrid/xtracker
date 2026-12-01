@@ -3284,3 +3284,18 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 /* The two bright campaign swatches use black icon ink on every page. */
 .fv-marker[style="background:#EFFF00"],.fv-marker[style="background:#39FF14"]{color:#000}
 #fvShell .fv-table .fv-dash,#fvShell .fv-panel .fv-dash{color:#FFF;font-variant-numeric:tabular-nums}
+
+/* Permanent Dashboard navigation colour: never inherit a campaign accent. */
+#fvShell .fv-sidebar .fv-nav-item[href="#home"],
+#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"],
+#fvShell #mainContent #fvBack:not([hidden]),
+#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]){background:#C71667;border-color:#F0357C;color:#FFF;box-shadow:inset 0 0 0 1px #F0357C;--fv-icon:#FFF}
+#fvShell .fv-sidebar .fv-nav-item[href="#home"] .fv-icon,
+#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon,
+#fvShell #mainContent #fvBack .fv-icon{color:#FFF}
+#fvShell .fv-sidebar .fv-nav-item[href="#home"]:hover,
+#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]:hover,
+#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:not([aria-current="page"]):hover,
+#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]):hover{background:#E1297D;border-color:#FF8CBD;color:#FFF;box-shadow:inset 0 0 0 1px #FF8CBD;transform:none}
+#fvShell .fv-sidebar .fv-nav-item[href="#home"]:focus-visible,
+#fvShell #mainContent #fvBack:focus-visible{outline-color:#FF8CBD}
