@@ -386,12 +386,12 @@
   // credentials are included. Mandy is not added separately to Dashboard.
   function campaignViewHistory(overview){
     const byId=new Map((overview?.campaigns||[]).map(c=>[c.id,c]));
-    return ['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'].flatMap(id=>byId.get(id)?.history||[]).concat((byId.get('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id}))));
+    return ['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts','louis-experiments'].flatMap(id=>byId.get(id)?.history||[]).concat((byId.get('guru-rts')?.rows||[]).flatMap(r=>(r.history||[]).map(h=>({...h,id:r.id}))));
   }
   function campaignViewAudit(overview,{through=londonDay(Date.now()),detail=false}={}){
     const cs=overview?.campaigns||[],byId=new Map(cs.map(c=>[c.id,c]));
-    const ids=['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts'];
-    const groups={dashboard:ids,'gta-vi':ids.slice(0,3),'gta-qrts':['gta-qrts'],'gta-originals':['gta-originals'],'viral-qrts':['gta-mandy','gta-qrts'],'x-articles':['x-articles','article-rts'],'of-terms':['of-terms'],'guru-rts':['guru-rts']};
+    const ids=['gta-qrts','gta-originals','gta-mandy','x-articles','article-rts','of-terms','guru-rts','louis-experiments'];
+    const groups={dashboard:ids,'gta-vi':ids.slice(0,3),'gta-qrts':['gta-qrts'],'gta-originals':['gta-originals'],'viral-qrts':['gta-mandy','gta-qrts'],'x-articles':['x-articles','article-rts'],'of-terms':['of-terms'],'guru-rts':['guru-rts'],'louis-experiments':['louis-experiments']};
     const snapshots=campaignViewHistory(overview);
     const ws=weekStart(through),periods=[{from:addDays(ws,-7),to:addDays(ws,-1)},{from:ws,to:through}];
     const results={};
@@ -570,14 +570,15 @@
     {key:'x-articles',name:'X Articles',icon:'x',color:'white',ids:['x-articles','article-rts']},
     {key:'gta-vi',name:'GTA VI',icon:'gamepad',color:'violet',ids:['gta-qrts','gta-originals','gta-instagram','gta-mandy']},
     {key:'of-terms',name:'OF Terms',icon:'layers',color:'blue',ids:['of-terms']},
-    {key:'guru-promotion',name:'Guru RTs',icon:'megaphone',color:'pink',ids:['guru-rts']}
+    {key:'guru-promotion',name:'Guru RTs',icon:'megaphone',color:'pink',ids:['guru-rts']},
+    {key:'louis-experiments',name:'Louis Experiments',icon:'zap',color:'purple',ids:['louis-experiments']}
   ];
   const PALETTE={
     slate:{icon:'#94A3B8',fill:'#475569',label:'Slate'},blue:{icon:'#6AA8F0',fill:'#1D5FB8',label:'Blue'},
     cyan:{icon:'#4FC3D9',fill:'#0E7490',label:'Cyan'},teal:{icon:'#3CC7B0',fill:'#0F766E',label:'Teal'},
     green:{icon:'#5FC98A',fill:'#15803D',label:'Green'},amber:{icon:'#E9B44C',fill:'#B45309',label:'Amber'},
     pink:{icon:'#EE7DB8',fill:'#BE185D',label:'Pink'},violet:{icon:'#A994F0',fill:'#6D28D9',label:'Violet'},
-    white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
+    purple:{icon:'#C084FC',fill:'#9333EA',label:'Purple'},white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
   };
 
   // All displayed efficiency metrics use exactly the reported inputs, not a
@@ -720,6 +721,13 @@
       out.budget=budgetOf(out.paidSpend,0,o['gta-qrts']?.budget);
       if(out.budget)out.budget.committed=M.value(out.committed||0);
       Object.assign(out,efficiency(parts));
+    }else if(key==='louis-experiments'){
+      const c=o['louis-experiments'];
+      out.spend=spendOf(c);out.views=viewsOf([c]);
+      const clicks=num(c?.postPublicationClicks);
+      out.clicks=unavailable(c)||clicks===null?M.na('No verified post-publication Short.io clicks for Louis Experiments.',{strictMissing:true,displayDash:true}):M.value(clicks,{provider:'Short.io human clicks',reason:'Each distinct experiment link is counted once from its first recorded publication.'});
+      out.published=unavailable(c)?null:num(c?.published);out.paidCount=num(c?.paidCount)||0;
+      Object.assign(out,efficiency([c]));
     }else if(key==='of-terms'){
       const c=o['of-terms'];
       out.spend=spendOf(c);out.views=viewsOf([c]);
@@ -776,7 +784,7 @@
       const gaps=summaries.filter(s=>!hasValue(s.spend)||s.spend.state==='partial').map(s=>CAMPAIGNS.find(c=>c.key===s.key)?.name);
       spend=gaps.length?M.partial(known,'Known subtotal of recorded payments. Not included or incomplete: '+gaps.join(', ')+'.',{chip:'Known subtotal'}):M.value(known,{reason:'Recorded payments only, counted once.',chip:'Campaign costs'});
     }
-    const placementObjects=['x-articles','article-rts','gta-qrts','gta-originals','gta-mandy','of-terms','guru-rts'].map(id=>overview?.campaigns?.find(c=>c.id===id)).filter(Boolean);
+    const placementObjects=['x-articles','article-rts','gta-qrts','gta-originals','gta-mandy','of-terms','guru-rts','louis-experiments'].map(id=>overview?.campaigns?.find(c=>c.id===id)).filter(Boolean);
     const views=viewsOf(placementObjects);
     if(hasValue(views)){
       views.chip='Promoted post exposure';
