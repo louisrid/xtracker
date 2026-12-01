@@ -9,7 +9,7 @@
   const ICONS=['megaphone','sparkles','layers','gamepad','rocket','target','trending-up','video','image','mic','music','star',
     'heart','gift','tag','users','user-plus','link','globe','newspaper','book','graduation-cap','zap','flag'];
   const ICON_GLYPH={'trending-up':'trend','user-plus':'userplus','graduation-cap':'graduation'};
-  const COLORS=['slate','blue','cyan','teal','green','amber','pink','violet'];
+  const COLORS=['slate','blue','cyan','teal','green','amber','pink','violet','purple'];
   const STATUSES=['Planned','Live','Paused','Ended'];
   const CURRENCIES=['USD','GBP','EUR'];
   const NOTE='Campaign details are visible to anyone with the dashboard link.';
