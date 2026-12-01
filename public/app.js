@@ -903,9 +903,7 @@ async function loadOfReport(force=false,refreshMetrics=false){
   try{
     const response=await fetch('/.netlify/functions/of-report'+(force?'?refresh=1':''),{method:refreshMetrics?'POST':'GET',cache:'no-store',signal:AbortSignal.timeout(refreshMetrics?65000:30000)});
     const data=await response.json();if(!response.ok||!validReport(data,'publishers','ready'))throw new Error(data.error||'Campaign report unavailable');
-    if(!force&&state.ofCampaign?.publishers?.length&&data.publishers.length===0)
-      throw new Error('Source temporarily empty; preserving saved OF Terms publishers');
-    state.ofError='';state.ofCampaign=retainCachedStats(data,state.ofCampaign);saveReportCache('xtracker-of-cache-v1',state.ofCampaign);
+    state.ofError='';state.ofCampaign=data;saveReportCache('xtracker-of-cache-v1',state.ofCampaign);
     const verifiedAt=validDate(data.checkedAt||data.cachedAt);
     el('ofRefreshTime').textContent='Updated: '+(verifiedAt?new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(verifiedAt)+' UK':'not yet available');return true;
   }catch(error){state.ofError='New readings are temporarily unavailable; showing saved figures when available.';if(!state.ofLastLoadedAt)el('ofRefreshTime').textContent='Updated: not yet available';if(!state.ofCampaign?.ready)state.ofCampaign={ready:false,error:'Campaign data temporarily unavailable. Please try again shortly.'};return false;}
@@ -922,14 +920,8 @@ async function load(force=false){if(state.loading)return false;
     if(data.uiVersion&&data.uiVersion!==APP_VERSION){
       console.info('X Tracker frontend/backend versions differ; using compatible live data',APP_VERSION,data.uiVersion);
     }
-    if(state.trackingReady&&data.trackingReady===false)throw new Error('Reporting temporarily unavailable');
-    // A transiently blank response must not erase the last verified source records.
-    const lastGood=readReportCache('xtracker-dashboard-cache-v1','placements','ok');
-    if(lastGood?.placements?.length&&data.placements.length===0&&
-       (data.homeVerified!==true||data.trackingReady!==true||data.warning||data.sourceStale)){
-      throw new Error('Source incomplete; preserving previous dashboard data');
-    }
-    const merged=retainCachedStats(data,readReportCache('xtracker-dashboard-cache-v1','placements','ok'));applyDashboard(merged);saveReportCache('xtracker-dashboard-cache-v1',merged);return true;
+    // Accept the server snapshot; never add browser-only measurements to it.
+    applyDashboard(data);saveReportCache('xtracker-dashboard-cache-v1',data);return true;
   }catch(e){state.initialLoadSettled=true;state.loadError=true;console.error('Tracker refresh:',String(e.message||e));updateStatus(null,e);
     if(!state.placements.length&&!state.homeVerified)state.hourlyReady=false;
     render();
@@ -1263,9 +1255,6 @@ async function loadGtaReport(force=false,{reuse=false}={}){
   gtaState.loading=(async()=>{
     try{const response=await fetch('/.netlify/functions/gta-report'+(reuse?'?reuse=1':force?'?refresh=1':''),{cache:'no-store',signal:AbortSignal.timeout(30000)}),data=await response.json();
       if(!response.ok||!validReport(data,'publishers','ready'))throw new Error(data.error||'GTA VI report unavailable');
-      if(gtaState.report?.publishers?.length&&data.publishers.length===0&&(!force||data.sourceStale))
-        throw new Error('Source temporarily empty; preserving saved GTA VI publishers');
-      if(data.sourceStale&&gtaState.report?.sourceVerifiedAt&&(!data.sourceVerifiedAt||Date.parse(data.sourceVerifiedAt)<Date.parse(gtaState.report.sourceVerifiedAt)))throw Error('Older source snapshot; preserving verified GTA VI records');
       gtaState.report=data;gtaState.error='';saveReportCache('xtracker-gta-report-qrts-v1',gtaState.report);
     }catch(e){gtaState.error=String(e.message||e);}
     finally{gtaState.loading=null;preserveReadingPosition(renderGtaReport);}
@@ -1574,11 +1563,9 @@ async function loadBoosts(force=false){
   boostsState.loading=(async()=>{try{
     const r=await fetch('/.netlify/functions/boosts',{cache:'no-store',signal:AbortSignal.timeout(15000)}),data=await r.json();
     if(!r.ok||!validReport(data,'tweets','ok'))throw new Error('Saved readings are temporarily unavailable');
-    if(!force&&boostsState.loaded&&boostsState.tweets.length&&data.tweets.length===0)
-      throw new Error('Source temporarily empty; preserving saved X boost records');
     updateBoostCooldown(data);
     const changed=JSON.stringify(boostsState.tweets)!==JSON.stringify(data.tweets)||!boostsState.loaded||Boolean(boostsState.error);
-    const merged=retainCachedStats(data,{tweets:boostsState.tweets});boostsState.tweets=merged.tweets;boostsState.loaded=true;boostsState.error='';saveReportCache('xtracker-boosts-v1',merged);
+    boostsState.tweets=data.tweets;boostsState.loaded=true;boostsState.error='';saveReportCache('xtracker-boosts-v1',data);
     if(changed){renderBoosts();if(state.modalType==='boost')showBoostDetails(state.modalCode,false);}
   }catch{if(!boostsState.error){boostsState.error='Saved readings are temporarily unavailable';renderBoosts();}}
   finally{boostsState.loading=null;}})();
