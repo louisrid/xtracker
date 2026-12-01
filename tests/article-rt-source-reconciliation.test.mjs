@@ -129,7 +129,7 @@ test('Both Guru RT batches are independent, sheet metadata controls weekly spend
  assert.equal(rows[4].sourceBatchId,'GURU_RTS_V2');assert.equal(rows[4].paidAt,'2026-11-30');
  const ov=applyPaymentDates(assembleCampaignOverview({articleRts:{data:{source:'GOOGLE_SHEETS_LIVE',rows}},boosts:{data:{ok:true,tweets:[]}}}));
  const guru=ov.campaigns.find(c=>c.id==='guru-rts');assert.equal(guru.paidSpendKnown,180);assert.equal(guru.paidCount,6);
- const p=guru.paidReposts;assert.equal(p[0].reportingWeekStart,'2026-11-23');assert.equal(p[4].reportingWeekStart,'2026-11-30');assert.equal(p[5].reportingWeekStart,undefined);assert.equal(p[5].paidAt,'2026-12-07');
+ const p=guru.paidReposts;assert.equal(p[0].reportingWeekStart,'2026-11-23');assert.equal(p[4].reportingWeekStart,'2026-11-30');assert.equal(p[5].reportingWeekStart,'2026-11-30');assert.equal(p[5].paidAt,'2026-12-07');
  next.getCell('G3').value='GURU_RTS';assert.throws(()=>parseArticleRtWorkbook(book),/Ambiguous Guru RT batch/);
  next.getCell('G3').value='GURU_RTS_V2';next.getCell('G4').value='2026-12-01';assert.throws(()=>parseArticleRtWorkbook(book),/Invalid promotion reporting week/);
 });
