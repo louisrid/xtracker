@@ -24,7 +24,7 @@ const overview=(over={})=>({ok:true,checkedAt:'2026-11-24T12:00:00Z',campaigns:[
   {id:'gta-originals',source:'GOOGLE_SHEETS_LIVE',paidCount:1,paidSpendKnown:50,unknownPaidCosts:0,published:1,postPublicationClicks:null,allTimeHumanClicks:null,
     rows:[row({cost:50,sourceTab:'GTA O',sourceRow:8,postUrl:'https://x.com/c/status/3',views:500})],conversionSource:'NOT_CONNECTED'},
   {id:'of-terms',source:'OF_REPORT',paidCount:1,paidSpendKnown:80,unknownPaidCosts:0,published:1,trackedClicks:12,
-    rows:[row({sourceTab:'OF',sourceRow:8,postUrl:'https://x.com/d/status/4',views:300,clicks:12})],conversionSource:'NOT_CONNECTED'},
+    rows:[row({cost:80,sourceTab:'OF',sourceRow:8,postUrl:'https://x.com/d/status/4',views:300,clicks:12})],conversionSource:'NOT_CONNECTED'},
   {id:'guru-rts',source:'X_RTS',paidCount:0,paidSpendKnown:null,unknownPaidCosts:0,published:1,rows:[{id:'9',posted:true,paid:false,cost:null,views:700,postUrl:'https://x.com/e/status/9'}]},
   {id:'article-rts',source:'GOOGLE_SHEETS_LIVE',paidCount:1,paidSpendKnown:25,unknownPaidCosts:0,published:0,views:700,viewScope:'ORIGINAL_X_POSTS',
     rows:[{id:'ARTICLERT-8',sourceTab:'RT',sourceRow:8,paid:true,posted:false,cost:25,postUrl:'https://x.com/e/status/9',sourcePostUrl:'https://x.com/e/status/9'}]},
@@ -120,8 +120,9 @@ test('paid reposts are counted once under X Articles and Guru boost spend stays 
 });
 
 test('unknown costs make spend partial and a verified zero stays zero',()=>{
-  const m=C.spendOf({source:'X',paidCount:3,paidSpendKnown:90,unknownPaidCosts:1});
+  const m=C.spendOf({source:'X',paidCount:3,paidSpendKnown:900,unknownPaidCosts:0,rows:[{id:'1',paid:true,cost:50},{id:'2',paid:true,cost:40},{id:'3',paid:true,cost:null},{id:'4',paid:false,cost:810}]});
   assert.equal(m.state,'partial');assert.equal(m.value,90);
+  assert.equal(C.spendOf({source:'X',paidCount:3,paidSpendKnown:900}).value,null);
   const z=C.campaignSummary({campaigns:[{id:'of-terms',source:'OF_REPORT',paidCount:0,paidSpendKnown:null,trackedClicks:0,rows:[]}]},'of-terms');
   assert.equal(z.clicks.state,'value');assert.equal(z.clicks.value,0);
 });
