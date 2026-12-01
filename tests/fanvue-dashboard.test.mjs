@@ -139,10 +139,10 @@ test('components escape every value and give unavailable states a reason on dema
   assert.doesNotMatch(out,/<img/);
   assert.match(out,/&lt;img/);
   const na=U.value(C.M.na('Reason "quoted" <b>'));
-  assert.match(na,/Not available/);assert.match(na,/data-reason="Reason &quot;quoted&quot; &lt;b&gt;"/);
+  assert.match(na,/>0</);assert.match(na,/data-reason="Reason &quot;quoted&quot; &lt;b&gt;\. Displayed as 0 only/);
   assert.equal(U.value(C.M.value(0)).includes('>0<'),true);
-  assert.match(U.value(C.M.notConnected('x')),/Not connected/);
-  assert.match(U.value(C.M.loading()),/fv-skel/);
+  assert.match(U.value(C.M.notConnected('x')),/>0</);
+  assert.match(U.value(C.M.loading()),/>0</);
 });
 
 test('unavailable data is shown once: empty columns hide and neighbouring empty slots merge',()=>{
@@ -154,7 +154,7 @@ test('unavailable data is shown once: empty columns hide and neighbouring empty 
   assert.doesNotMatch(html,/Creator signups/);
   assert.doesNotMatch(html,/Not available|Not shown/);
   // Site recommendations: an unavailable cell shows one restrained dash with its reason on demand.
-  assert.match(html,/class="fv-dash"[^>]*data-reason="No source\."/);
+  assert.match(html,/class="fv-dash fv-num"[^>]*data-reason="No source\. Displayed as 0 only/);
   assert.match(html,/>1</);
   const dropped=U.tablePanel({id:'t3',title:'T',rows,rowKey:r=>r.n,dropEmptyRows:true,columns:[{key:'n',label:'Name',type:'name'},{key:'v',label:'Value',get:r=>r.v===null?C.M.na('No source.'):C.M.value(r.v)}]},{expanded:new Set()});
   assert.equal((dropped.match(/class="fv-row/g)||[]).length,1);
@@ -164,7 +164,7 @@ test('unavailable data is shown once: empty columns hide and neighbouring empty 
   assert.match(strip,/Creator signups/);assert.equal((strip.match(/class="fv-num"[^>]*>0</g)||[]).length,2);assert.doesNotMatch(strip,/fv-dash|fv-metric-missing/);
   assert.match(U.strip([{label:'X',icon:'wallet',metric:na}]),/class="fv-num"[^>]*>0</);
   assert.equal(U.chartPanel({id:'c1',measures:[]},{}),'');
-  assert.equal(U.detailGrid([['KYC completions',U.value(na)],['Owner',U.reasonButton('Not recorded','x')],['Paid',C.money(5)]]).includes('KYC completions'),false);
+  assert.equal(U.detailGrid([['KYC completions',U.value(na)],['Owner',U.reasonButton('Not recorded','x')],['Paid',C.money(5)]]).includes('KYC completions'),true);
   assert.ok(U.detailGrid([['Paid',C.money(5)]]).includes('$5.00<')); // owner (28 Nov): two decimal places
 });
 
@@ -316,4 +316,21 @@ test('chart tooltips and data tables omit generic incomplete date labels without
  assert.match(plot.innerHTML,/Clicks: 24/);assert.match(plot.innerHTML,/Verified tracked clicks/);assert.match(plot.innerHTML,/fv-bar is-incomplete/);
  const table=U.chartBody(measure,'table');assert.doesNotMatch(table,/\(incomplete\)/i);assert.match(table,/>24</);
  assert.equal(series[0].incomplete,true);assert.equal(series[0].value,24);
+});
+
+test('site-wide zero display preserves missing data and distinct requested campaign colours',()=>{
+  const missing=C.M.na('No verified reading.',{displayDash:true,strictMissing:true});
+  const before=JSON.stringify(missing);
+  for(const m of [missing,C.M.loading(),C.M.notConnected('No source.'),C.M.notTracked('Not tracked.'),null]){
+    assert.match(U.value(m),/>0</);assert.match(U.value(m,'money'),/>\$0\.00</);
+    assert.match(U.strip([{label:'Spend',icon:'wallet',metric:m,format:'money'}]),/>\$0\.00</);
+  }
+  assert.equal(JSON.stringify(missing),before);assert.equal(missing.value,null);
+  assert.equal(U.ageText(NaN), '0');
+  const colours=Object.fromEntries(C.CAMPAIGNS.map(c=>[c.key,c.color]));
+  assert.equal(colours['gta-vi'],'purple');assert.equal(colours['guru-promotion'],'neon-green');assert.equal(colours['louis-experiments'],'neon-yellow');
+  assert.equal(C.PALETTE.purple.icon,'#C084FC');assert.equal(C.PALETTE['neon-green'].icon,'#39FF14');assert.equal(C.PALETTE['neon-yellow'].icon,'#EFFF00');
+  const rows=[{name:'One',amount:null,link:'—'},{name:'Two',amount:5,link:'–'}];
+  const table=U.tablePanel({id:'zero-display',title:'Listings',rows,rowKey:r=>r.name,hideEmpty:false,columns:[{key:'name',label:'Name',type:'name'},{key:'amount',label:'Spend',type:'money'},{key:'link',label:'Link',type:'text'}]},{expanded:new Set()});
+  assert.match(table,/>0</);assert.match(table,/>\$0\.00</);assert.doesNotMatch(table,/>[—–-]</);
 });
