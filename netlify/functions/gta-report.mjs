@@ -30,7 +30,8 @@ const SOURCE_TABS=[
   {id:'GTAIG',gid:1589347864,name:'IG Accounts 3 (GTA VI)'},
   {id:'GTAM',gid:1700251126,name:'X Accounts 16 (Mandy QRTs)',aliases:['X Accounts 17 (Mandy QRTs)','X Accounts 17 (Article QRTs V2)']}
 ];
-export const SOURCE_TAB_IDS=Object.freeze(SOURCE_TABS.map(t=>({...t})));
+const EXPERIMENT_TAB=Object.freeze({id:'LOUIS_EXPERIMENTS',gid:1900192026,name:'X Accounts 19 (Louis Experiments)'});
+export const SOURCE_TAB_IDS=Object.freeze([...SOURCE_TABS,EXPERIMENT_TAB].map(t=>({...t})));
 const prefixOf=name=>(String(name).match(/^((?:X|IG) Accounts \d+)/i)?.[1]||String(name)).toLowerCase();
 const namesOf=def=>[def.name,...(def.aliases||[])];
 // True when a sheet name belongs to this tab definition (current name, earlier name or same numbered prefix).
@@ -43,13 +44,13 @@ export function findSheet(workbook,def,resolved={}){
   return hits.length===1?hits[0]:null;
 }
 const OPTIONAL_TABS=new Set(['GTAQ2','GTAIG','GTAM']);
-export const GROUPS={qrts:['GTAQ','GTAQ2'],originals:['GTA1','GTA2'],instagram:['GTAIG'],mandy:['GTAM']};
+export const GROUPS={qrts:['GTAQ','GTAQ2'],originals:['GTA1','GTA2'],instagram:['GTAIG'],mandy:['GTAM'],experiments:['LOUIS_EXPERIMENTS']};
 // Groups reported as their own campaign: a tracking link they share with another group is never attributed.
-const SEPARATE_GROUPS=['mandy'];
+const SEPARATE_GROUPS=['mandy','experiments'];
 const QUOTE_CAMPAIGNS=new Set(['GTAQ','GTAQ2','GTAM']);
 // Approved programme budget for GTA VI (owner-confirmed, USD).
 export const GTA_BUDGET=Object.freeze({amount:10000,currency:'USD'});
-const defOf=campaign=>SOURCE_TABS.find(t=>t.id===campaign);
+const defOf=campaign=>[...SOURCE_TABS,EXPERIMENT_TAB].find(t=>t.id===campaign);
 // A row belongs to a group when its campaign matches and it came from that campaign's tab (by gid or name).
 export const inGroup=(p,group)=>GROUPS[group].includes(p.campaign)&&!!defOf(p.campaign)&&(p.sourceGid===defOf(p.campaign).gid||tabMatches(defOf(p.campaign),p.sourceTab));
 export const publishedOriginals=rows=>(rows||[]).filter(p=>inGroup(p,'originals')&&p.posted===true);
@@ -68,6 +69,41 @@ const usd=c=>{let v=String(val(c)).replace(/[$,\s]/g,'');return v!==''&&Number.i
 const safeUrl=(value,host)=>{try{const u=new URL(String(value));return u.protocol==='https:'&&(!host||host.some(x=>u.hostname===x))?u.href:'';}catch{return '';}};
 const X_HOSTS=['x.com','twitter.com'],IG_HOSTS=['www.instagram.com','instagram.com'];
 const xPost=(url)=>{const m=String(url).match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)(?:[/?#]|$)/i);return m?{handle:m[1],id:m[2]}:null;};
+
+// One sheet row = one booking, regardless of publisher or number of reply URLs.
+export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resolved={}){
+ const def=EXPERIMENT_TAB,sheet=findSheet(workbook,def,resolved);
+ if(!sheet)return [];
+ const metadata=readPromotionSheetMetadata(sheet,def.id);
+ if(metadata.sourceReportingWeekPolicy!=='assigned')throw Error('Louis Experiments requires a sheet reporting week.');
+ const columns={};sheet.getRow(7).eachCell((cell,i)=>{const name=txt(cell).toUpperCase();if(name&&(!columns[name]||name==='LINK'))columns[name]=i;});
+ for(const name of ['ACCOUNT','UTM LINK','NOTES','ACCOUNT SUM','PAID?','POSTED?','LINK'])
+   if(!columns[name])throw Error('Louis Experiments column missing: '+name);
+ if(columns.LINK===columns.ACCOUNT+1)throw Error('Louis Experiments final publication LINK column missing');
+ const rows=[];
+ for(let i=8;i<=sheet.rowCount;i++){
+   const row=sheet.getRow(i),cell=k=>columns[k]?row.getCell(columns[k]):null;
+   const publisher=txt(cell('ACCOUNT')),profileUrl=safeUrl(link(row.getCell(columns.ACCOUNT+1)),X_HOSTS),trackingUrl=safeUrl(link(cell('UTM LINK'))),notes=txt(cell('NOTES'));
+   const cost=usd(cell('ACCOUNT SUM')),paid=yes(cell('PAID?')),sheetPosted=yes(cell('POSTED?'));
+   if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl&&cost===null)continue;
+   if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl)continue;
+   const isReply=/\b(?:weekly\s+reply|repl(?:y|ies)\s*\/\s*week|reply\s+links?|reply\s+package)\b/i.test(notes);
+   const quantity=Number(notes.match(/\b(\d{1,3})\s+repl(?:y|ies)\s*(?:\/\s*week|per\s+week|\b)/i)?.[1]);
+   const target=isReply&&Number.isSafeInteger(quantity)&&quantity>0?quantity:null;
+   const postCell=cell('LINK'),raw=[link(postCell),String(postCell?.value?.hyperlink||''),txt(postCell)].join(' ');
+   const urls=[...new Map((raw.match(/https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/\d+/gi)||[]).map(u=>[xPost(u)?.id,u])).values()].filter(u=>xPost(u)&&(!publisher||xPost(u).handle.toLowerCase()===publisher.replace(/^@/,'').toLowerCase())).sort((a,b)=>{const x=BigInt(xPost(a).id),y=BigInt(xPost(b).id);return x<y?-1:x>y?1:0;});
+   // For a reply package the checkbox records completion; recorded individual reply
+   // links can be measured before the full package is completed.
+   const posted=sheetPosted||(isReply&&urls.length>0);
+   const paidAt=paymentDay(val(cell('PAID DATE'))),payment=paid&&!paidAt?paymentDetailsDate(val(cell('PAYMENT DETAILS')),cost):{};
+   rows.push({code:def.id+'-'+def.gid+'-'+i,campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,...metadata,platform:'x',
+    format:isReply?'reply-package':/\bvideo\b/i.test(notes)?'video-post':'post',publisher,profileUrl,trackingUrl,notes,cost,paid,sheetPosted,posted,
+    packageTarget:target,purchasedPosts:isReply?(target??1):1,publishedReplyCount:isReply?urls.length:null,
+    postUrl:urls[0]||'',postUrls:urls,paidAt:paidAt||payment.paidAt||'',...payment,clicks:null});
+ }
+ report.read.push(sheet.name);(report.readIds??=[]).push(def.id);
+ return rows;
+}
 
 export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
   const result=[];report.readIds=report.readIds||[];
@@ -118,6 +154,8 @@ export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
         ...(postUrls.length>1?{postUrls}:{}),...(campaign==='GTAM'?{purchasedPosts:Number.isSafeInteger(noted)&&noted>0?noted:paid?1:null}:{})});
     }
   }
+  // The new campaign is independently optional: malformed new metadata must not erase existing GTA data.
+  try{result.push(...parseLouisExperiments(workbook,report,resolved));}catch(e){report.experimentError=String(e.message||e);report.skipped.push(EXPERIMENT_TAB.name);}
   // Mandy has one unique tracking link per booking. Enrich rather than count a copied row again.
   // Preserve separate historical bookings in other tabs, where shared links can be legitimate.
   const canonical=new Map(),rows=[];
@@ -161,7 +199,7 @@ export function matchSheetByContent(workbook,csv){
   return hits.length===1?hits[0].name:null;
 }
 async function resolveRenamedTabs(workbook,fetcher=fetch){
-  const missing=SOURCE_TABS.filter(def=>!findSheet(workbook,def));
+  const missing=[...SOURCE_TABS,EXPERIMENT_TAB].filter(def=>!findSheet(workbook,def));
   if(!missing.length)return {};
   let saved={};try{saved=await sheetStore().get('tab-gids-v1',{type:'json'})||{};}catch{}
   const resolved={};
@@ -197,8 +235,8 @@ async function readWorkbook(){
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===5&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:5,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped};
+  if(!force&&cache?.schema===6&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:6,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
@@ -277,7 +315,7 @@ export async function getReport(options={}){
   const [qrts,originals,instagram]=await Promise.all(['qrts','originals','instagram'].map(group=>
     groupReport({...source,rows:source.rows.filter(p=>inGroup(p,group))},metric,options)));
   const quoteGroups=summariseQuotedOriginals(qrts.publishers,metric.metrics);
-  const mandy=await groupReport({...source,rows:source.rows.filter(p=>inGroup(p,'mandy'))},metric,options);
+  const [mandy,experiments]=await Promise.all(['mandy','experiments'].map(group=>groupReport({...source,rows:source.rows.filter(p=>inGroup(p,group))},metric,options)));
   const paidOriginals=new Set(originals.publishers.filter(p=>p.posted&&p.paid).map(p=>xPost(p.postUrl)?.id).filter(Boolean));
   quoteGroups.rows=quoteGroups.rows.map(row=>({...row,paidOriginalMatch:paidOriginals.has(row.originalPostId)}));
   const tabs=source.tabs||[...new Set(source.rows.map(p=>p.sourceTab))],skipped=source.skippedTabs||[];
@@ -286,7 +324,8 @@ export async function getReport(options={}){
   const mandyRead=readIds.includes('GTAM')&&!skipped.some(n=>tabMatches(defOf('GTAM'),n));
   return {...qrts,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
     ...(mandyRead||mandy.publishers.length?{mandy:{...mandy,scope:'mandy-qrts-v1',quotedOriginals:summariseQuotedOriginals(mandy.publishers,metric.metrics,['GTAM'])}}:{}),
-    campaignSummary:summarisePlacements(source.rows),
+    experiments:readIds.includes(EXPERIMENT_TAB.id)?{...experiments,id:EXPERIMENT_TAB.id,name:'Louis Experiments',scope:'louis-experiments-v1',summary:{...experiments.summary,agreedSpend:experiments.summary.totalSpend,totalSpend:experiments.summary.paidSpend}}:{ok:false,ready:false,sourceStale:true,warning:source.experimentError||'Louis Experiments source tab unavailable.'},
+    campaignSummary:summarisePlacements(source.rows.filter(p=>p.campaign!==EXPERIMENT_TAB.id)),
     budget:GTA_BUDGET,
     // Optional tabs that could not be read (or Instagram missing) are flagged, never silently dropped.
     missingTabs:source.source==='GOOGLE_SHEETS_LIVE'?SOURCE_TABS.filter(def=>OPTIONAL_TABS.has(def.id)&&(skipped.some(n=>tabMatches(def,n))||!readIds.includes(def.id))).map(def=>def.name):[]};
@@ -325,7 +364,7 @@ export async function refreshGtaMetrics({manual=false,fetcher=fetch,storage=metr
     lastManualAt:manual?now:Number(last.lastManualAt||0),updated,total:distinct.length,errors};
   await st.setJSON('latest',next);
   const report=await readReport({refreshClicks:true,cacheOnly:false});
-  return {...report,refreshed:errors.length===0&&!report.sourceStale&&report.shortIo.errors===0&&report.originals.shortIo.errors===0&&!(report.instagram?.shortIo.errors)&&!(report.mandy?.shortIo.errors),updated,total:distinct.length,errors,
+  return {...report,refreshed:errors.length===0&&!report.sourceStale&&report.shortIo.errors===0&&report.originals.shortIo.errors===0&&!(report.instagram?.shortIo.errors)&&!(report.mandy?.shortIo.errors)&&(!report.experiments||report.experiments.ready===true&&!(report.experiments.shortIo?.errors)),updated,total:distinct.length,errors,
     skipped:false,serverNow:Date.now(),nextRefreshAt:manual?now:Number(last.lastManualAt||0)};
 }
 
@@ -370,6 +409,6 @@ export async function runRefreshJob(id){
  const claimed=await st.setJSON('refresh-job-v2',job,{onlyIfMatch:prior.etag});if(!claimed.modified)return;
  try{const report=await refreshGtaMetrics({manual:true});
  const {at:unused,...snapshot}=report;await st.setJSON('latest-refresh-report-v1',{id,at:new Date().toISOString(),report:snapshot}).catch(()=>{});
- await st.setJSON('refresh-job-v2',{...job,state:'complete',expiresAt:0,completedAt:new Date().toISOString(),errors:report.shortIo.errors+report.originals.shortIo.errors+(report.instagram?.shortIo.errors||0)+(report.mandy?.shortIo.errors||0)+(report.errors?.length||0),updated:report.updated,total:report.total});}
+ await st.setJSON('refresh-job-v2',{...job,state:'complete',expiresAt:0,completedAt:new Date().toISOString(),errors:report.shortIo.errors+report.originals.shortIo.errors+(report.instagram?.shortIo.errors||0)+(report.mandy?.shortIo.errors||0)+(report.experiments?.shortIo?.errors||0)+(report.experiments?.ready===false?1:0)+(report.errors?.length||0),updated:report.updated,total:report.total});}
  catch{await st.setJSON('refresh-job-v2',{...job,state:'failed',expiresAt:0,error:'Refresh failed; last verified readings retained',completedAt:new Date().toISOString()});}
 }
