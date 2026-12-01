@@ -258,13 +258,14 @@ const GTA_GROUPS={
   qrts:{id:'gta-qrts',name:'GTA VI QRTs',kind:'qrt',campaigns:['GTAQ','GTAQ2']},
   originals:{id:'gta-originals',name:'GTA VI Originals',kind:'original',campaigns:['GTA1','GTA2']},
   instagram:{id:'gta-instagram',name:'GTA VI Instagram',kind:'instagram',campaigns:['GTAIG']},
-  mandy:{id:'gta-mandy',name:'GTA VI Mandy QRTs',kind:'qrt',campaigns:['GTAM']}
+  mandy:{id:'gta-mandy',name:'GTA VI Mandy QRTs',kind:'qrt',campaigns:['GTAM']},
+  experiments:{id:'louis-experiments',name:'Louis Experiments',kind:'experiment',campaigns:['LOUIS_EXPERIMENTS']}
 };
 function gtaCampaign(data,group='qrts'){
   const def=GTA_GROUPS[group],entry=group==='qrts'?data:data?.[group];
   // A GTA report from before Instagram was read has no group to show; it is not a failure.
   if((group==='instagram'||group==='mandy')&&data?.ready&&!data[group])return null;
-  if(!entry?.ready)return {...normalCampaign(def.id,def.name,def.kind,[],{source:'UNAVAILABLE',error:'GTA report unavailable'}),unavailable:true};
+  if(!entry?.ready)return {...normalCampaign(def.id,def.name,def.kind,[],{source:'UNAVAILABLE',error:group==='experiments'?'Louis Experiments source unavailable':'GTA report unavailable'}),unavailable:true};
   const rows=(entry.publishers||[]).filter(p=>def.campaigns.includes(p.campaign));
   const report=normalCampaign(def.id,def.name,def.kind,rows,{
     source:entry.source,at:entry.sourceVerifiedAt,warning:entry.warning
@@ -425,7 +426,7 @@ export function assembleCampaignOverview(sources){
   if(article?.error)guruCampaign.unavailable=article.error;
   guruCampaign.history=historyFor(new Set((guruCampaign.rows||[]).map(r=>String(r.id||''))));
   const campaigns=[
-    gtaCampaign(gta,'qrts'),gtaCampaign(gta,'originals'),...[gtaCampaign(gta,'mandy'),gtaCampaign(gta,'instagram')].filter(Boolean),ofCampaign(of),guruCampaign,
+    gtaCampaign(gta,'qrts'),gtaCampaign(gta,'originals'),...[gtaCampaign(gta,'mandy'),gtaCampaign(gta,'instagram')].filter(Boolean),gtaCampaign(gta,'experiments'),ofCampaign(of),guruCampaign,
     rtCampaign,
     ...dashboardCampaigns(dashboard),
     {...normalCampaign('ai-harness','AI Harness','planned',[],{source:'NOT_CONNECTED',error:'No live campaign-specific feed linked'}),unavailable:true},
@@ -485,7 +486,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===1&&saved.data.experimentsVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -495,12 +496,12 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:1};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:1,experimentsVersion:1};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&(Object.values(parts).some(part=>part.error)||result.campaigns.some(c=>c.source!=='NOT_CONNECTED'&&c.kind!=='planned'&&(c.unavailable||c.sourceStale)))){
       const old=new Map(saved.data.campaigns.map(c=>[c.id,c]));
-      const owners={'gta-qrts':['gta'],'gta-originals':['gta'],'gta-mandy':['gta'],'gta-instagram':['gta'],'x-articles':['dashboard'],'of-terms':['of'],'article-rts':['articleRts','articleOriginals'],'guru-rts':['articleRts','articleOriginals','boosts']};
+      const owners={'gta-qrts':['gta'],'gta-originals':['gta'],'gta-mandy':['gta'],'gta-instagram':['gta'],'louis-experiments':['gta'],'x-articles':['dashboard'],'of-terms':['of'],'article-rts':['articleRts','articleOriginals'],'guru-rts':['articleRts','articleOriginals','boosts']};
       const failed=c=>!!owners[c.id]&&(owners[c.id].some(k=>parts[k]?.error)||c.unavailable||c.sourceStale);
       result.campaigns=result.campaigns.map(c=>{
         const prior=old.get(c.id);if(!failed(c)||!prior)return c;
