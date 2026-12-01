@@ -284,6 +284,11 @@ function gtaCampaign(data,group='qrts'){
     purchasedPosts:rows.some(r=>r.purchasedPosts!==undefined)?rows.filter(r=>r.paid===true).reduce((n,r)=>n+(Number(r.purchasedPosts)||1),0):null,
     ...(group==='qrts'?{budget:data.budget||null,missingTabs:data.missingTabs||[]}:{})
   });
+  if(group==='experiments'){
+    const paidRows=Finance.paidLedger(rows),views=Finance.viewsOf([report]);
+    const publishedPosts=new Set(rows.filter(r=>r.posted===true).flatMap(r=>Finance.postViewEntries(r).map(([id])=>id)));
+    return {...report,agreedSpendKnown:Math.round(rows.reduce((n,r)=>n+(num(r.cost)??0),0)*100)/100,spendKnown:Finance.spendOf(report).value,paidSpendKnown:paidRows.known,views:views.value,publishedPosts:publishedPosts.size,viewCoverage:{posts:views.posts??publishedPosts.size,measured:views.measured??0}};
+  }
   return {...report,spendKnown:Finance.spendOf(report).value};
 }
 function ofCampaign(data){
@@ -335,7 +340,7 @@ function boostsCampaign(data,articleRows=[]){
 export function enrichArticleRtMetrics(articleRows=[],feeds={}){
   const known=new Map();
   const candidates=[];
-  for(const p of [...(feeds.gta?.publishers||[]),...(feeds.gta?.originals?.publishers||[]),...(feeds.gta?.mandy?.publishers||[])])
+  for(const p of [...(feeds.gta?.publishers||[]),...(feeds.gta?.originals?.publishers||[]),...(feeds.gta?.mandy?.publishers||[]),...(feeds.gta?.experiments?.publishers||[])])
     candidates.push({p,source:'GTA_X',at:p.metricAt,views:p.views,likes:p.likes,reposts:p.reposts,replies:p.replies});
   for(const p of feeds.of?.publishers||[])
     candidates.push({p,source:'OF_X',at:p.xUpdated||p.metricLastVerifiedAt,views:p.xViews??p.views,likes:p.xLikes??p.likes,reposts:p.xShares??p.reposts,replies:p.xComments??p.replies});
@@ -400,7 +405,7 @@ export function assembleCampaignOverview(sources){
   const guruRts=allArticleRts,linkedArticleRts=[];
   const rtGroups=groupArticleRtSpend(linkedArticleRts);
   const originalsHistory=[...(src.articleOriginals?.data?.history||[]),
-    ...(gta?.history||[]),...(gta?.originals?.history||[]),...(gta?.mandy?.history||[]),
+    ...(gta?.history||[]),...(gta?.originals?.history||[]),...(gta?.mandy?.history||[]),...(gta?.experiments?.history||[]),
     ...(dashboard?.metricHistory||[]),...(of?.history||[]),
     ...(boosts?.tweets||[]).flatMap(t=>(t.history||[]).map(h=>({...h,id:t.id})))];
   const historyFor=ids=>originalsHistory.map(h=>({...h,id:String(h.postId||h.id||'')})).filter(h=>ids.has(h.id)&&num(h.views)!==null&&h.at);
