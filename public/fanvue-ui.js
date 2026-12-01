@@ -143,7 +143,7 @@
   }
   function stripCell(it){
     const m=numericMetric(it.metric,it.format),format=it.format||'count';
-    const unavailable=window.FanvueApp?.reportingDate?.historical?.()&&m.placeholder;
+    const unavailable=m.placeholder&&(window.FanvueApp?.reportingDate?.historical?.()||it.metric?.strictMissing===true);
     const shown=unavailable?'–':formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?(unavailable?(it.metric?.reason||'No verified historical reading.'):m.reason):m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
