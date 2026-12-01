@@ -303,7 +303,7 @@
     const weekly=period!=='all-time',posts=k.paidPosts||k.posts||M.loading(),spend=k.spend;
     const postMetric={...metric(page==='guru-promotion'?'RTs':'Paid Posts',page==='guru-promotion'?'refresh':'doc',posts),chartId};
     // CPC must use exactly the spend and clicks shown in this same strip.
-    const performanceCpc=C.reportedCpc(spend,k.clicks);
+    const performanceCpc=spend?.strictMissing?M.na('CPC requires verified spend.',{displayDash:true,strictMissing:true}):C.reportedCpc(spend,k.clicks);
     const guru=page==='guru-promotion';
     const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
@@ -353,6 +353,13 @@
       if(selected){paid=period?periodTotals(period.from,period.to,selected):xKpis(selected);if(period)paid.clicks=clickBreakdown(period.from,period.to,selected);}
       else if(period)paid=periodTotals(period.from,period.to);
       else{const T=C.homeTotals(ov,S);paid={clicks:clickBreakdown(),views:T.views,spend:T.spend};}
+    }
+    // An incomplete source cannot establish zero spend in a live reporting period.
+    if(S&&period&&!historical()){
+      const incomplete=ov?.stale||D.overviewStatus().error||ov?.campaigns?.some(c=>c.unavailable||c.sourceStale);
+      if((incomplete&&C.hasValue(paid.spend)&&paid.spend.value===0)||!C.hasValue(paid.spend)){
+        paid={...paid,spend:M.na('Weekly spend is not verified yet. '+(paid.spend?.reason||''),{displayDash:true,strictMissing:true})};
+      }else if(incomplete){paid={...paid,spend:M.partial(paid.spend.value,'Known paid spend; one or more campaign sources are stale.')};}
     }
     paid.paidPosts=S?paidPostReport(selected||records,period).metric:load;
     const header=subTabs(tabs,scope)+periodControls('home',{period:active},false);
