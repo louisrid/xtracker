@@ -3285,17 +3285,29 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 .fv-marker[style="background:#EFFF00"],.fv-marker[style="background:#39FF14"]{color:#000}
 #fvShell .fv-table .fv-dash,#fvShell .fv-panel .fv-dash{color:#FFF;font-variant-numeric:tabular-nums}
 
-/* Permanent Dashboard navigation colour: never inherit a campaign accent. */
-#fvShell .fv-sidebar .fv-nav-item[href="#home"],
+/* Dashboard navigation retains its normal inactive style.
+   Selected/hovered Dashboard uses its own pink, never the current campaign accent. */
+#fvShell .fv-sidebar .fv-nav-item[href="#home"]{--fv-icon:#FFF}
 #fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"],
+#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]{background:#171217;box-shadow:inset 0 0 0 2px #F0357C;color:#FFF}
+#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon,
+#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon{color:#F0357C}
+@media(hover:hover) and (pointer:fine){
+ #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:not([aria-current="page"]):hover,
+ #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]:hover{background:#211219;box-shadow:inset 0 0 0 2px #F0357C;color:#FFF;transform:none}
+ #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:hover .fv-icon{color:#F0357C}
+}
+#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:focus-visible{outline-color:#F0357C}
+/* Back is always black with neon-pink ink and outline. */
 #fvShell #mainContent #fvBack:not([hidden]),
-#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]){background:#C71667;border-color:#F0357C;color:#FFF;box-shadow:inset 0 0 0 1px #F0357C;--fv-icon:#FFF}
-#fvShell .fv-sidebar .fv-nav-item[href="#home"] .fv-icon,
-#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon,
-#fvShell #mainContent #fvBack .fv-icon{color:#FFF}
-#fvShell .fv-sidebar .fv-nav-item[href="#home"]:hover,
-#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]:hover,
-#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:not([aria-current="page"]):hover,
-#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]):hover{background:#E1297D;border-color:#FF8CBD;color:#FFF;box-shadow:inset 0 0 0 1px #FF8CBD;transform:none}
-#fvShell .fv-sidebar .fv-nav-item[href="#home"]:focus-visible,
-#fvShell #mainContent #fvBack:focus-visible{outline-color:#FF8CBD}
+#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]),
+#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]):hover{background:#000;border-color:#FF1493;color:#FF1493;box-shadow:none;transform:none}
+#fvShell #mainContent #fvBack .fv-icon,
+#fvShell #mainContent #fvBack:hover .fv-icon{color:#FF1493}
+#fvShell[data-campaign-theme] #mainContent #fvBack:focus-visible{outline-color:#FF1493}
+@media(min-width:768px){
+ #fvShell #mainContent #fvBack:not([hidden]){margin-bottom:32px}
+}
+@media(max-width:767px){
+ #fvShell #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]) + #fvHeader{grid-template-rows:44px 44px;gap:22px;height:110px;min-height:110px;max-height:110px}
+}
