@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
-import {countPlannedAsPaid,refreshGtaMetrics,parseLouisExperiments,inGroup} from '../netlify/functions/gta-report.mjs';
+import {countPlannedAsPaid,refreshGtaMetrics,parseLouisExperiments,inGroup,groupReport} from '../netlify/functions/gta-report.mjs';
 import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
 import {assembleCampaignOverview,withReportedSpend,groupArticleRtSpend} from '../netlify/functions/campaign-overview.mjs';
 import {latestMetricPostDays} from '../netlify/lib/metrics.mjs';
@@ -1215,4 +1215,23 @@ test('Louis Experiments: source rows, distinct bookings, package replies, paid l
  assert.equal(live.periodTotals('2026-11-30','2026-12-01').clicks.value,15);
  assert.equal(C.viewsOf([{rows:[enriched,enriched],source:'CONNECTED'}]).value,300);
  assert.equal(C.paidLedger([enriched,enriched]).known,400);
+});
+
+
+test('Louis reply package provider calls use one tracking link, earliest reply, and separate view IDs',async()=>{
+ const now=Date.now(),born=now-60*60*1000,ids=[1,2,3].map(i=>String((BigInt(born-1288834974657)<<22n)+BigInt(i)));
+ const urls=ids.map(id=>'https://x.com/example/status/'+id),at=new Date(now).toISOString();
+ const row={code:'LOUIS_EXPERIMENTS-1',campaign:'LOUIS_EXPERIMENTS',sourceGid:1900192026,sourceRow:8,sourceTab:'X Accounts 19 (Louis Experiments)',paid:true,posted:true,sheetPosted:false,cost:400,format:'reply-package',publisher:'example',trackingUrl:'https://example.com/replies',postUrl:urls[0],postUrls:urls,purchasedPosts:6,publishedReplyCount:3};
+ const cache=new Map(),store={get:async k=>cache.get(k),setJSON:async(k,v)=>cache.set(k,v)},calls=[];
+ const fetcher=async url=>{const u=new URL(url);calls.push(u);if(u.pathname.includes('/expand'))return Response.json({idString:'reply-link'});const a=u.searchParams.get('startDate'),b=u.searchParams.get('endDate');return Response.json({humanClicks:20,interval:{startDate:a,endDate:b}});};
+ const metric={metrics:Object.fromEntries(ids.map(id=>[id,{at,views:100,likes:2,reposts:1,replies:1}])),history:[]};
+ const source={rows:[row],source:'GOOGLE_SHEETS_LIVE',at};
+ const result=await groupReport(source,metric,{cacheOnly:false,clickOptions:{key:'test-key',store,fetcher,now}});
+ assert.equal(result.publishers.length,1);assert.equal(result.summary.paidSpend,400);assert.equal(result.publishers[0].clicks,20);assert.equal(result.publishers[0].views,300);assert.equal(result.shortIo.linkCount,1);assert.equal(result.shortIo.postPublicationTotal,20);assert.equal(calls.filter(u=>u.pathname.includes('/expand')).length,2);
+ assert.equal(result.publishers[0].postUrls.length,3);
+ const dup={...row,sourceRow:9,code:'LOUIS_EXPERIMENTS-2',postUrl:urls[1],postUrls:[urls[1]],cost:100};
+ const shared=await groupReport({...source,rows:[row,dup]},metric,{cacheOnly:true,clickOptions:{key:'test-key',store,fetcher,now}});
+ assert.equal(shared.summary.paidSpend,500);assert.equal(shared.shortIo.linkCount,1);assert.equal(shared.shortIo.postPublicationTotal,null);assert.ok(shared.publishers.every(r=>r.clicks===null));
+ const ov=assembleCampaignOverview({gta:{data:{ready:true,publishers:[],originals:{ready:true,publishers:[]},experiments:{...result,id:'LOUIS_EXPERIMENTS',ready:true}}}});
+ const c=ov.campaigns.find(c=>c.id==='louis-experiments');assert.equal(c.paidSpendKnown,400);assert.equal(c.publishedPosts,3);assert.equal(c.views,300);assert.equal(c.postPublicationClicks,20);
 });
