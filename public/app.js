@@ -903,9 +903,7 @@ async function loadOfReport(force=false,refreshMetrics=false){
   try{
     const response=await fetch('/.netlify/functions/of-report'+(force?'?refresh=1':''),{method:refreshMetrics?'POST':'GET',cache:'no-store',signal:AbortSignal.timeout(refreshMetrics?65000:30000)});
     const data=await response.json();if(!response.ok||!validReport(data,'publishers','ready'))throw new Error(data.error||'Campaign report unavailable');
-    if(!force&&state.ofCampaign?.publishers?.length&&data.publishers.length===0)
-      throw new Error('Source temporarily empty; preserving saved OF Terms publishers');
-    state.ofError='';state.ofCampaign=retainCachedStats(data,state.ofCampaign);saveReportCache('xtracker-of-cache-v1',state.ofCampaign);
+    state.ofError='';state.ofCampaign=data;saveReportCache('xtracker-of-cache-v1',state.ofCampaign);
     const verifiedAt=validDate(data.checkedAt||data.cachedAt);
     el('ofRefreshTime').textContent='Updated: '+(verifiedAt?new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(verifiedAt)+' UK':'not yet available');return true;
   }catch(error){state.ofError='New readings are temporarily unavailable; showing saved figures when available.';if(!state.ofLastLoadedAt)el('ofRefreshTime').textContent='Updated: not yet available';if(!state.ofCampaign?.ready)state.ofCampaign={ready:false,error:'Campaign data temporarily unavailable. Please try again shortly.'};return false;}
@@ -922,14 +920,8 @@ async function load(force=false){if(state.loading)return false;
     if(data.uiVersion&&data.uiVersion!==APP_VERSION){
       console.info('X Tracker frontend/backend versions differ; using compatible live data',APP_VERSION,data.uiVersion);
     }
-    if(state.trackingReady&&data.trackingReady===false)throw new Error('Reporting temporarily unavailable');
-    // A transiently blank response must not erase the last verified source records.
-    const lastGood=readReportCache('xtracker-dashboard-cache-v1','placements','ok');
-    if(lastGood?.placements?.length&&data.placements.length===0&&
-       (data.homeVerified!==true||data.trackingReady!==true||data.warning||data.sourceStale)){
-      throw new Error('Source incomplete; preserving previous dashboard data');
-    }
-    const merged=retainCachedStats(data,readReportCache('xtracker-dashboard-cache-v1','placements','ok'));applyDashboard(merged);saveReportCache('xtracker-dashboard-cache-v1',merged);return true;
+    // Accept the server snapshot; never add browser-only measurements to it.
+    applyDashboard(data);saveReportCache('xtracker-dashboard-cache-v1',data);return true;
   }catch(e){state.initialLoadSettled=true;state.loadError=true;console.error('Tracker refresh:',String(e.message||e));updateStatus(null,e);
     if(!state.placements.length&&!state.homeVerified)state.hourlyReady=false;
     render();
@@ -1263,9 +1255,6 @@ async function loadGtaReport(force=false,{reuse=false}={}){
   gtaState.loading=(async()=>{
     try{const response=await fetch('/.netlify/functions/gta-report'+(reuse?'?reuse=1':force?'?refresh=1':''),{cache:'no-store',signal:AbortSignal.timeout(30000)}),data=await response.json();
       if(!response.ok||!validReport(data,'publishers','ready'))throw new Error(data.error||'GTA VI report unavailable');
-      if(gtaState.report?.publishers?.length&&data.publishers.length===0&&(!force||data.sourceStale))
-        throw new Error('Source temporarily empty; preserving saved GTA VI publishers');
-      if(data.sourceStale&&gtaState.report?.sourceVerifiedAt&&(!data.sourceVerifiedAt||Date.parse(data.sourceVerifiedAt)<Date.parse(gtaState.report.sourceVerifiedAt)))throw Error('Older source snapshot; preserving verified GTA VI records');
       gtaState.report=data;gtaState.error='';saveReportCache('xtracker-gta-report-qrts-v1',gtaState.report);
     }catch(e){gtaState.error=String(e.message||e);}
     finally{gtaState.loading=null;preserveReadingPosition(renderGtaReport);}
@@ -1342,7 +1331,7 @@ function initGtaUi(){
       gtaTabs[next].click();gtaTabs[next].focus();
     });
   });
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(state.page==='gta-vi'||gtaState.report?.ready))void loadGtaReport();});
+  // Wake-up reads are coordinated by events().
 }
 
 // Record views (Article tracker, Accounts, Campaigns and promoted-post management) keep
@@ -1454,7 +1443,18 @@ function events(){
   });
   document.querySelectorAll('[data-back]').forEach(button=>button.addEventListener('click',navigateBack));
   window.addEventListener('hashchange',()=>route(location.hash.slice(1),false));
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){scheduleWeekRollover();tickAges();if(Date.now()-(state.lastRefreshAttemptAt||0)>45000)load();if(Date.now()-(state.ofLastLoadedAt||0)>45000)loadOfReport();}});
+  let lastWake=0;
+  const resumeReports=()=>{
+    if(document.hidden)return;
+    scheduleWeekRollover();tickAges();
+    const now=Date.now();if(lastWake&&now-lastWake<10000)return;lastWake=now;
+    // GET only, not a separate paid-provider refresh.
+    void load(false);void loadOfReport(false,false);
+    if(state.page==='gta-vi'||gtaState.report?.ready)void loadGtaReport(true,{reuse:true});
+    if(state.page==='x-rts'||boostsState.loaded)void loadBoosts(true);
+  };
+  document.addEventListener('visibilitychange',resumeReports);
+  for(const event of ['pageshow','focus','online'])window.addEventListener(event,resumeReports);
   setInterval(()=>{if(!document.hidden)tickAges();},15000);
   setInterval(()=>{if(!document.hidden){if(Date.now()-(state.lastRefreshAttemptAt||0)>45000)load();if(Date.now()-(state.ofLastLoadedAt||0)>45000)loadOfReport();}},60000);
 }
@@ -1570,11 +1570,9 @@ async function loadBoosts(force=false){
   boostsState.loading=(async()=>{try{
     const r=await fetch('/.netlify/functions/boosts',{cache:'no-store',signal:AbortSignal.timeout(15000)}),data=await r.json();
     if(!r.ok||!validReport(data,'tweets','ok'))throw new Error('Saved readings are temporarily unavailable');
-    if(!force&&boostsState.loaded&&boostsState.tweets.length&&data.tweets.length===0)
-      throw new Error('Source temporarily empty; preserving saved X boost records');
     updateBoostCooldown(data);
     const changed=JSON.stringify(boostsState.tweets)!==JSON.stringify(data.tweets)||!boostsState.loaded||Boolean(boostsState.error);
-    const merged=retainCachedStats(data,{tweets:boostsState.tweets});boostsState.tweets=merged.tweets;boostsState.loaded=true;boostsState.error='';saveReportCache('xtracker-boosts-v1',merged);
+    boostsState.tweets=data.tweets;boostsState.loaded=true;boostsState.error='';saveReportCache('xtracker-boosts-v1',data);
     if(changed){renderBoosts();if(state.modalType==='boost')showBoostDetails(state.modalCode,false);}
   }catch{if(!boostsState.error){boostsState.error='Saved readings are temporarily unavailable';renderBoosts();}}
   finally{boostsState.loading=null;}})();
@@ -1682,7 +1680,7 @@ function initBoosts(){
   document.addEventListener('click',e=>{const row=e.target.closest('[data-boost]');if(row)showBoostDetails(row.dataset.boost);const edit=e.target.closest('[data-boost-edit]');if(edit)openEditor('boost',edit.dataset.boostEdit);if(e.target.id==='boostRemove'){const label=el('boostRemoveConfirm');label.hidden=false;if(label.querySelector('input').checked)void saveBoostForm(el('boostForm'),true);else el('boostFormStatus').textContent='Confirm removal, then press Remove tweet again.';}});
   document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('tr[data-boost]')){e.preventDefault();showBoostDetails(e.target.dataset.boost);}});
   document.addEventListener('submit',e=>{if(e.target.id==='boostForm'){e.preventDefault();void saveBoostForm(e.target);}});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(state.page==='x-rts'||boostsState.loaded))void loadBoosts();});
+  // Wake-up reads are coordinated by events().
   setInterval(()=>{if(!document.hidden&&(state.page==='x-rts'||boostsState.loaded))void loadBoosts();},60000);
   renderBoosts();
 }
