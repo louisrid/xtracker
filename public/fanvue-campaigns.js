@@ -9,7 +9,7 @@
   const ICONS=['megaphone','sparkles','layers','gamepad','rocket','target','trending-up','video','image','mic','music','star',
     'heart','gift','tag','users','user-plus','link','globe','newspaper','book','graduation-cap','zap','flag'];
   const ICON_GLYPH={'trending-up':'trend','user-plus':'userplus','graduation-cap':'graduation'};
-  const COLORS=['slate','blue','cyan','teal','green','amber','pink','violet','purple','neon-yellow'];
+  const COLORS=['slate','blue','cyan','teal','green','amber','pink','violet','purple','neon-yellow','neon-green'];
   const STATUSES=['Planned','Live','Paused','Ended'];
   const CURRENCIES=['USD','GBP','EUR'];
   const NOTE='Campaign details are visible to anyone with the dashboard link.';
@@ -23,7 +23,7 @@
       return '<a class="fv-nav-item" href="#campaign/'+encodeURIComponent(c.slug)+'" style="--fv-icon:'+esc(palette(c.color).icon)+'"'+(active?' aria-current="page"':'')+'>'+
         U.icon(glyph(c.icon),17)+'<span>'+esc(c.name)+'</span></a>';
     },
-    chip(c){return '<span class="fv-campaign-chip" style="background:'+esc(palette(c.color).fill)+(c.color==='neon-yellow'?';color:#000':'')+'" aria-hidden="true">'+U.icon(glyph(c.icon),15)+'</span>';},
+    chip(c){return '<span class="fv-campaign-chip" style="background:'+esc(palette(c.color).fill)+(['neon-yellow','neon-green'].includes(c.color)?';color:#000':'')+'" aria-hidden="true">'+U.icon(glyph(c.icon),15)+'</span>';},
     preview(c){
       return '<div class="fv-editor-preview" aria-hidden="true"><span class="fv-nav-item" style="--fv-icon:'+esc(palette(c.color).icon)+'">'+U.icon(glyph(c.icon||'megaphone'),17)+
         '<span>'+esc(c.name||'Campaign name')+'</span></span></div>';
