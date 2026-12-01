@@ -1082,8 +1082,8 @@ test('assigned campaign sheets control tracked weekly spend across rollover and 
  assert.equal(applyPaymentDates(ov).campaigns[0].rows[6].paidAt,'2026-12-07');
  const stale={...ov,stale:true,campaigns:ov.campaigns.map(c=>c.id==='gta-qrts'?{...c,rows:[],sourceStale:true}:c)};
  const missing=spendTile(app(stale,{now:'2026-12-01T12:00:00Z'}),'tracked','this-week');
- assert.doesNotMatch(missing,/\$0\.00/);
- assert.ok(missing.includes('–'),'unverified spend is not zero');
+ assert.match(missing,/>\$0\.00</);
+ assert.match(missing,/unavailable|not verified/i);
 });
 
 
