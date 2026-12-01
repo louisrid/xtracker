@@ -480,7 +480,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -490,14 +490,19 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:1};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
-    if(saved?.data?.ok&&Object.values(parts).some(part=>part.error)){
+    if(saved?.data?.ok&&(Object.values(parts).some(part=>part.error)||result.campaigns.some(c=>c.unavailable||c.sourceStale))){
       const old=new Map(saved.data.campaigns.map(c=>[c.id,c]));
       const owners={'gta-qrts':['gta'],'gta-originals':['gta'],'gta-mandy':['gta'],'gta-instagram':['gta'],'x-articles':['dashboard'],'of-terms':['of'],'article-rts':['articleRts','articleOriginals'],'guru-rts':['articleRts','articleOriginals','boosts']};
       const failed=c=>(owners[c.id]||[]).some(k=>parts[k]?.error)||c.unavailable||c.sourceStale;
-      result.campaigns=result.campaigns.map(c=>failed(c)&&old.has(c.id)?{...old.get(c.id),sourceStale:true,dataWarning:'Source unavailable; showing last verified campaign data.'}:c);
+      result.campaigns=result.campaigns.map(c=>{
+        const prior=old.get(c.id);if(!failed(c)||!prior)return c;
+        const incomingAt=Date.parse(c.sourceVerifiedAt||'')||0,priorAt=Date.parse(prior.sourceVerifiedAt||'')||0;
+        const keepPrior=!c.rows?.length||priorAt>=incomingAt;
+        return {...(keepPrior?prior:c),sourceStale:true,dataWarning:'Source unavailable; showing last verified campaign data.'};
+      });
       for(const c of old.values())if(!result.campaigns.some(x=>x.id===c.id)&&failed(c))result.campaigns.push({...c,sourceStale:true});
       result.stale=true;
     }
