@@ -193,7 +193,7 @@ test('shell: official wordmark, Inter only, flat seven-page navigation and noind
   assert.doesNotMatch(html,/Unbounded/);
   assert.match(html,/family=Inter:wght@400\.\.900/);
   const order=C.CAMPAIGNS.map(c=>c.name);
-  assert.deepEqual(order,['X Articles','GTA VI','OF Terms','Guru RTs']); // CIS removed (25 Nov); OF Terms and Guru RTs renamed (26 Nov)
+  assert.deepEqual(order,['X Articles','GTA VI','OF Terms','Guru RTs','Louis Experiments']); // CIS removed (25 Nov); OF Terms and Guru RTs renamed (26 Nov)
   // Owner (26 Nov): Home is named Dashboard; Discord sits under Community.
   assert.match(appJs,/\{key:'home',title:'Dashboard',icon:'home',group:'general'\}/);
   assert.match(appJs,/\{key:'discord',title:'Discord',icon:'discord',group:'community'\}/);
