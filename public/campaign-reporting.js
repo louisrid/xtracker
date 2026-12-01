@@ -8,7 +8,7 @@
   const cachedOverview=window.XTrackerLastGood?.read('campaign-overview',validOverview);
   const validClicks=d=>d?.ok===true&&Number.isSafeInteger(d.total)&&d.total>=0&&Number.isSafeInteger(d.last7Days)&&d.last7Days>=0&&d.last7Days<=d.total;
   const validMembers=d=>d?.ok===true&&Array.isArray(d.history)&&d.latest&&Number.isSafeInteger(d.latest.memberCount)&&d.latest.memberCount>=0;
-  const state={tab:'article-rt',data:cachedOverview?.payload||null,loading:null,error:'',lastLoadAt:0,
+  const state={tab:'article-rt',data:cachedOverview?.payload||null,loading:null,error:cachedOverview?'Awaiting the current server snapshot.':'',lastLoadAt:0,
     discordClicks:window.XTrackerLastGood?.read('discord-course-clicks',validClicks)?.payload||null,
     discordMembers:window.XTrackerLastGood?.read('discord-members',validMembers)?.payload||null,
     discordLoading:null,discordLastLoadAt:0,discordVisited:false};
@@ -312,10 +312,9 @@
         if(!res.ok)throw Error('Discord source unavailable');
         const data=await res.json();
         if(!valid(data))throw Error('Incomplete Discord source');
-        if(field==='discordMembers'&&state.discordMembers?.latest?.date&&
-           data.latest.date<state.discordMembers.latest.date)throw Error('Older member snapshot');
-        if(field==='discordClicks'&&state.discordClicks&&state.discordClicks.source===data.source&&
-           data.total<state.discordClicks.total)throw Error('Older click total');
+        // The server is authoritative; only reject out-of-order responses from
+        // a concurrent same-session request, not older device-local counters.
+        if(state[field]?.checkedAt&&data.checkedAt&&Date.parse(data.checkedAt)<Date.parse(state[field].checkedAt)&&state.discordLastLoadAt)throw Error('Older Discord response');
         state[field]=data;
         window.XTrackerLastGood?.write(key,data,valid);
       })().finally(()=>{completed++;if(typeof onProgress==='function')onProgress({completed,total:endpoints.length,label:'Refreshing Discord sources…'});})));
@@ -382,20 +381,12 @@
             break;
           }catch(e){if(e.permanent||attempt===1)throw e;await new Promise(resolve=>setTimeout(resolve,500));}
         }
-        // When a source fails, preserve that campaign's last verified rows.
-        // Successful source updates, including legitimate removals, remain authoritative.
-        const prior=new Map((state.data?.campaigns||[]).map(c=>[c.id,c]));
-        const safe={...data,campaigns:data.campaigns.map(current=>{
-          const saved=prior.get(current.id);
-          const failure=current.unavailable||current.sourceStale||current.dataWarning||current.source==='UNAVAILABLE';
-          if(failure&&hasFeed(saved)&&saved.rows?.length&&!current.rows?.length){
-            return {...saved,sourceStale:true,dataWarning:'Source unavailable; showing last verified campaign posts'};
-          }
-          return current;
-        })};
-        state.data=safe;state.error='';state.lastLoadAt=Date.now();
-        window.XTrackerLastGood?.write('campaign-overview',safe,validOverview);
-        return !data.stale&&Object.values(data.sourceHealth||{}).every(source=>source.ok)&&!safe.campaigns.some(c=>c.dataWarning||c.sourceStale);
+        // The backend already preserves the last verified campaign groups. Every
+        // browser accepts the same response; no browser-only row merges.
+        // Keep local data only if the network read fails entirely.
+        state.data=data;state.error='';state.lastLoadAt=Date.now();
+        window.XTrackerLastGood?.write('campaign-overview',data,validOverview);
+        return !data.stale&&Object.values(data.sourceHealth||{}).every(source=>source.ok)&&!data.campaigns.some(c=>c.dataWarning||c.sourceStale);
       }catch(e){state.error=txt(e.message||e);return false;}
       finally{state.loading=null;render();window.dispatchEvent(new Event('xtracker:campaign-overview'));}
     })();
@@ -425,18 +416,20 @@
         button.removeAttribute('aria-busy');
       }
     });
-    document.addEventListener('visibilitychange',()=>{
+    // iOS can suspend timers and restore old pages. Re-read the same server
+    // feeds on wake/reconnect and periodically while visible.
+    let lastWake=0;
+    const syncLoadedFeeds=(wake=false)=>{
       if(document.hidden)return;
-      if(state.data||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
-      if(state.discordVisited)void refreshDiscordMetrics();
-    });
-    // Refresh all previously loaded campaign results, not just the visible category.
-    // GET only; the live providers and paid refresh actions are not invoked.
-    setInterval(()=>{
-      if(document.hidden)return;
-      if(state.data||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
-      if(state.discordVisited)void refreshDiscordMetrics();
-    },90000);
+      const now=Date.now();
+      if(wake&&lastWake&&now-lastWake<10000)return;
+      if(wake)lastWake=now;
+      if(state.data||state.error||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load(wake,{cachedOnly:true});
+      if(state.discordVisited)void refreshDiscordMetrics(wake);
+    };
+    document.addEventListener('visibilitychange',()=>syncLoadedFeeds(true));
+    for(const event of ['pageshow','focus','online'])window.addEventListener(event,()=>syncLoadedFeeds(true));
+    setInterval(()=>syncLoadedFeeds(),60000);
     // app.js runs before this deferred module, so deep links need a first render here.
     // Without this, direct campaign URLs can remain stuck on the loading placeholder.
     const direct=location.hash.match(/^#report-(article-rt|guru|articles)$/);
@@ -453,10 +446,10 @@
     syncVerifiedRefresh:async()=>{if(state.loading)await state.loading;return load(true,{cachedOnly:true});},
     acceptDiscordRefresh:snapshot=>{
       const members=snapshot?.members,clicks=snapshot?.clicks;
-      if(validMembers(members)&&(!state.discordMembers?.latest?.date||members.latest.date>=state.discordMembers.latest.date)&&(!state.discordMembers?.checkedAt||members.checkedAt>=state.discordMembers.checkedAt)){
+      if(validMembers(members)&&(!state.discordLastLoadAt||!state.discordMembers?.checkedAt||members.checkedAt>=state.discordMembers.checkedAt)){
         state.discordMembers=members;window.XTrackerLastGood?.write('discord-members',members,validMembers);
       }
-      if(validClicks(clicks)&&(!state.discordClicks||clicks.source!==state.discordClicks.source||clicks.total>=state.discordClicks.total)&&(!state.discordClicks?.checkedAt||clicks.checkedAt>=state.discordClicks.checkedAt)){
+      if(validClicks(clicks)&&(!state.discordLastLoadAt||!state.discordClicks?.checkedAt||clicks.checkedAt>=state.discordClicks.checkedAt)){
         state.discordClicks=clicks;window.XTrackerLastGood?.write('discord-course-clicks',clicks,validClicks);
       }
       state.discordVisited=true;state.discordLastLoadAt=Date.now();state.discordError=!validMembers(members)||!validClicks(clicks);
