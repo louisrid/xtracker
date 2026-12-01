@@ -429,17 +429,38 @@
     return '';
   }
 
-  // Spend for one overview object. Unknown costs make the figure partial.
+  // Paid row evidence is the only authority for spend. Cached totals, budgets,
+  // publication state and planned commitments cannot create a payment.
+  function campaignPaymentRows(c){
+    if(!c)return null;
+    // Boosted originals are exposure records, not Guru RT payments.
+    if(c.id==='guru-rts')return Array.isArray(c.paidReposts)?c.paidReposts:null;
+    return Array.isArray(c.rows)?c.rows:null;
+  }
+  function paidLedger(rows){
+    if(!Array.isArray(rows))return null;
+    const seen=new Set();let paidCount=0,unknown=0,total=0;
+    for(const row of rows){
+      const e=financeEntry(row);
+      if(!e)continue;
+      if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
+      paidCount++;
+      if(e.cost===null)unknown++;else total+=e.cost;
+    }
+    return {known:paidCount>unknown?Math.round(total*100)/100:null,unknown,paidCount};
+  }
   function spendOf(c,{noSpendReason='No paid costs are recorded in this source.'}={}){
     if(notConnected(c)||unavailable(c))return M.na(sourceReason(c,'Spend'));
-    const synthetic=(c.rows||[]).filter(r=>r.planned===true&&r.paid===true);
-    const adjustment=synthetic.reduce((n,r)=>n+(num(r.cost)||0),0);
-    const raw=num(c.paidSpendKnown),known=raw===null?null:raw-adjustment,unknown=num(c.unknownPaidCosts)||0,paid=(num(c.paidCount)||0)-synthetic.length;
-    // A connected source with no paid placements contributes nothing; it is not a gap.
+    const ledger=paidLedger(campaignPaymentRows(c));
+    if(!ledger){
+      if(c.id==='guru-rts'&&num(c.paidCount)===0)return {...M.na(noSpendReason),noSpend:true};
+      return M.na('Paid placement rows are unavailable; an aggregate without payment evidence cannot establish spend.',{strictMissing:true,displayDash:true});
+    }
+    const {known,unknown,paidCount:paid}=ledger;
     if(known===null&&paid===0)return {...M.na(noSpendReason),noSpend:true};
-    if(known===null)return M.na(paid+' paid placements have no recorded cost.');
+    if(known===null)return M.na(paid+' paid placements have no recorded cost.',{strictMissing:true,displayDash:true});
     if(unknown>0)return M.partial(known,'Known subtotal: '+unknown+' of '+paid+' paid placements have no recorded cost.');
-    return M.value(known,{paidCount:paid});
+    return M.value(known,{paidCount:paid,reason:'Sum of verified paid placement rows only.'});
   }
   const isGtaSource=c=>['gta-qrts','gta-originals','gta-mandy','gta-instagram'].includes(c?.id);
   const isGtaRow=r=>['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(r?.campaign);
@@ -741,7 +762,7 @@
     const keys=new Map();let duplicates=0,keyless=0;
     for(const s of summaries)for(const c of Object.values(s.objects)){
       if(!c)continue;
-      for(const r of [...(c.rows||[]),...(c.paidReposts||[])]){
+      for(const r of campaignPaymentRows(c)||[]){
         if(!financeEntry(r,isGtaSource(c)))continue;
         const k=rowKey(r);if(!k){keyless++;continue;}
         if(keys.has(k)&&keys.get(k)!==c.id)duplicates++;keys.set(k,c.id);
@@ -778,6 +799,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,reconcileDailyViews,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);
