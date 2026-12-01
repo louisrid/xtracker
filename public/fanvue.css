@@ -721,11 +721,11 @@ td.is-name>.fv-name,td.is-name>.fv-types{vertical-align:middle}
 /* Page colours: tiles, graph lines and active pills take the page's campaign colour. */
 /* Owner (26 Nov): every page gradient goes light (top-left) -> dark (bottom-right); Viral QRTs brightened from a murky amber to a vivid yellow-orange. */
 .fv-shell{--fv-tile:linear-gradient(135deg,#DB2777,#9F1239);--fv-accent:#F0357C;--fv-card:#0B0B0C;--fv-card-2:#1C1C1F}
-.fv-shell.pg-gta-vi{--fv-tile:linear-gradient(135deg,#7C3AED,#4C1D95);--fv-accent:#8B5CF6}
+.fv-shell.pg-gta-vi{--fv-tile:linear-gradient(135deg,#9333EA,#581C87);--fv-accent:#C084FC}
 .fv-shell.pg-viral-qrts{--fv-tile:linear-gradient(135deg,#D97706,#7C2D12);--fv-accent:#F59E0B}
 .fv-shell.pg-x-articles{--fv-tile:linear-gradient(135deg,#475569,#1E293B);--fv-accent:#64748B}
 .fv-shell.pg-of-terms{--fv-tile:linear-gradient(135deg,#2563EB,#1E3A8A);--fv-accent:#3B82F6}
-.fv-shell.pg-guru-promotion{--fv-tile:linear-gradient(135deg,#DB2777,#9F1239);--fv-accent:#F0357C}
+.fv-shell.pg-guru-promotion{--fv-tile:linear-gradient(135deg,#244810,#102805);--fv-accent:#39FF14}
 .fv-shell.pg-discord{--fv-tile:linear-gradient(135deg,#4F46E5,#312E81);--fv-accent:#5865F2}
 .fv-shell.pg-all-accounts{--fv-tile:linear-gradient(135deg,#DB2777,#9F1239);--fv-accent:#F0357C}
 
@@ -3266,3 +3266,21 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 #fvShell[data-campaign-theme="neon-yellow"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{color:#000}
 #fvShell[data-campaign-theme="neon-yellow"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{background:rgba(0,0,0,.1)}
 #fvShell[data-campaign-theme="neon-yellow"] .fv-campaign-chip{color:#000}
+
+/* Guru RTs neon green, independent of the existing green theme. */
+#fvShell[data-campaign-theme="neon-green"]{--fv-accent:#39FF14;--fv-theme-fill:#39FF14;--fv-outline:#229E14;--fv-selection:#A0FF8B;--fv-theme-tint:#16350D;--fv-hover-column:#040A02;--fv-hover-cell:#132C0A;--fv-hover-line:#269B18;--fv-hover-outline:#A0FF8B;--fv-tile:linear-gradient(135deg,#244810,#102805)}
+#fvShell[data-campaign-theme="neon-green"] #fvHeader #fvRefresh,
+#fvShell[data-campaign-theme="neon-green"] #fvHeader #fvRefresh.is-busy:disabled,
+#fvShell[data-campaign-theme="neon-green"] #fvHeader #fvRefresh:hover:not(:disabled),
+#fvShell[data-campaign-theme="neon-green"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]),
+#fvShell[data-campaign-theme="neon-green"] #fvPage.fv-campaign-layout>.fv-view-slot>span,
+#fvShell[data-campaign-theme="neon-green"] .fv-control.is-primary,
+#fvShell[data-campaign-theme="neon-green"] .fv-records .button-primary{background:var(--fv-theme-fill);color:#000;border-color:var(--fv-outline)}
+#fvShell[data-campaign-theme="neon-green"] #fvHeader #fvRefresh :is(.fv-icon,svg),
+#fvShell[data-campaign-theme="neon-green"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{color:#000}
+#fvShell[data-campaign-theme="neon-green"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{background:rgba(0,0,0,.1)}
+#fvShell[data-campaign-theme="neon-green"] .fv-campaign-chip{color:#000}
+
+/* The two bright campaign swatches use black icon ink on every page. */
+.fv-marker[style="background:#EFFF00"],.fv-marker[style="background:#39FF14"]{color:#000}
+#fvShell .fv-table .fv-dash,#fvShell .fv-panel .fv-dash{color:#FFF;font-variant-numeric:tabular-nums}
