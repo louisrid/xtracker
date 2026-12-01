@@ -3252,3 +3252,17 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 
 /* Distinct campaign theme; existing violet GTA theme stays unchanged. */
 #fvShell[data-campaign-theme="purple"]{--fv-accent:#C084FC;--fv-theme-fill:#9333EA;--fv-outline:#B78AE5;--fv-selection:#E9C6FF;--fv-theme-tint:#321742;--fv-hover-column:#09050D;--fv-hover-cell:#271634;--fv-hover-line:#A875D3;--fv-hover-outline:#E6C1FF;}
+
+/* Neon yellow: preserve the existing campaign layout, with readable black ink on bright controls. */
+#fvShell[data-campaign-theme="neon-yellow"]{--fv-accent:#EFFF00;--fv-theme-fill:#EFFF00;--fv-outline:#B5C000;--fv-selection:#F6FF73;--fv-theme-tint:#292D08;--fv-hover-column:#080A02;--fv-hover-cell:#252B06;--fv-hover-line:#A6B200;--fv-hover-outline:#EFFF70;--fv-tile:linear-gradient(135deg,#303609,#1A1D03)}
+#fvShell[data-campaign-theme="neon-yellow"] #fvHeader #fvRefresh,
+#fvShell[data-campaign-theme="neon-yellow"] #fvHeader #fvRefresh.is-busy:disabled,
+#fvShell[data-campaign-theme="neon-yellow"] #fvHeader #fvRefresh:hover:not(:disabled),
+#fvShell[data-campaign-theme="neon-yellow"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]),
+#fvShell[data-campaign-theme="neon-yellow"] #fvPage.fv-campaign-layout>.fv-view-slot>span,
+#fvShell[data-campaign-theme="neon-yellow"] .fv-control.is-primary,
+#fvShell[data-campaign-theme="neon-yellow"] .fv-records .button-primary{background:var(--fv-theme-fill);color:#000;border-color:var(--fv-outline)}
+#fvShell[data-campaign-theme="neon-yellow"] #fvHeader #fvRefresh :is(.fv-icon,svg),
+#fvShell[data-campaign-theme="neon-yellow"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{color:#000}
+#fvShell[data-campaign-theme="neon-yellow"] #fvPage :is(.fv-subnav,.fv-segments) button:is([aria-current="page"],[aria-pressed="true"]) .fv-subnav-n{background:rgba(0,0,0,.1)}
+#fvShell[data-campaign-theme="neon-yellow"] .fv-campaign-chip{color:#000}
