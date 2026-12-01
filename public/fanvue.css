@@ -996,7 +996,7 @@ body.fv,.fv-shell,.fv-shell .fv-main{background:#000000}
 .fv-chart-panel{width:100%}.fv-chart{padding:14px 12px 3px}.fv-plot{height:250px}
 .fv-plot .fv-bar,.fv-plot .fv-bar.is-incomplete{fill:#F63C98;opacity:.92;transform-box:fill-box;transform-origin:center bottom;transition:fill 150ms ease,opacity 150ms ease,transform 150ms ease,filter 150ms ease}
 .fv-plot .fv-bar.is-incomplete{opacity:.6}
-.fv-plot .fv-bar.is-hovered{fill:#FF83C0;opacity:1;transform:scaleY(1.025);filter:none}
+.fv-plot .fv-bar.is-hovered{fill:#FF83C0;opacity:1;transform:none;filter:none}
 .fv-hit:hover,.fv-hit:focus-visible{background:transparent}
 .fv-tooltip.is-chart{min-width:170px;max-width:270px;padding:14px 16px;background:#000000;border:1px solid #39393F;border-radius:4px;box-shadow:none;font-family:var(--fv-font);animation:fv-tip-enter 120ms ease-out}
 .fv-tooltip.is-chart>b{display:block;font:600 11px/1.4 var(--fv-font);color:#BCBFC8;margin-bottom:5px}
@@ -2962,13 +2962,11 @@ body.fv .article-modal,body.fv .article-modal :is(.modal-content,.modal-link:not
 }
 
 /* Dashboard Discord: bright branded surface and three inset KPI cards. No extra frames or label pills. */
-#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord,
-#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord:hover{
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord{
   --fv-community-fill:#4652D9;--fv-community-edge:#727DFF;--fv-community-card:#2D327D;--fv-community-card-edge:#8992FF;
   background:var(--fv-community-fill);border-color:var(--fv-community-edge);border-radius:12px;padding:12px;box-shadow:none;
 }
-#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head,
-#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head:hover{
+ #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head{
   background:transparent;border:0;box-shadow:none;padding:0 2px 10px;margin:0;min-height:42px;
 }
 #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head .fv-chipicon{
@@ -3243,3 +3241,11 @@ body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-res
  #fvShell #fvPage.fv-dashboard-layout:has(>.fv-report-note)>.fv-subnav,#fvShell #fvPage.fv-dashboard-layout:has(>.fv-report-note)>.fv-kpi-periods{grid-row:2}
 }
 @media(max-width:767px){#fvShell #fvPage.fv-dashboard-layout>.fv-subnav,#fvShell #fvPage.fv-dashboard-layout>.fv-kpi-periods{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
+
+/* Stable panels: hover may change colour, never geometry. Keep responsive padding
+   in the normal rules, not in higher-specificity hover selectors. */
+#fvShell #fvPage :is(.fv-panel,.fv-metric,.fv-editor,.fv-popover,.fv-range-menu):hover,
+body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transform:none!important;scale:none!important}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord:hover{background:var(--fv-community-fill);border-color:var(--fv-community-edge);box-shadow:none;filter:none}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head:hover{background:transparent;border:0;box-shadow:none}
+#fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n):hover{background:var(--fv-community-card);border-color:var(--fv-community-card-edge);border-left-color:#B5BCFF;box-shadow:none;filter:none}
