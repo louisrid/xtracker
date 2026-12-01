@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
-import {countPlannedAsPaid,refreshGtaMetrics} from '../netlify/functions/gta-report.mjs';
+import {countPlannedAsPaid,refreshGtaMetrics,parseLouisExperiments,inGroup} from '../netlify/functions/gta-report.mjs';
 import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
 import {assembleCampaignOverview,withReportedSpend,groupArticleRtSpend} from '../netlify/functions/campaign-overview.mjs';
 import {latestMetricPostDays} from '../netlify/lib/metrics.mjs';
@@ -1166,4 +1166,53 @@ test('strict paid-row ledger reconciles cached aggregates, paid unpublished rows
  assert.equal(normalized.campaigns.find(c=>c.id==='x-articles').paidSpendKnown,null);
  const group=groupArticleRtSpend([{...rt,sourcePostUrl:boost.postUrl},{...rt,sourcePostUrl:boost.postUrl},{...rt,id:'plan-rt',sourceRow:10,planned:true,cost:400,sourcePostUrl:boost.postUrl}]);
  assert.equal(group.summary.paidSpendKnown,200);assert.equal(group.summary.paidCount,1);
+});
+
+
+test('Louis Experiments: source rows, distinct bookings, package replies, paid ledger and global reports',()=>{
+ const w=new ExcelJS.Workbook(),s=w.addWorksheet('X Accounts 19 (Louis Experiments)');
+ s.getCell('D2').value='CAMPAIGN DETAILS';s.getCell('D3').value='CAMPAIGN ID: LOUIS_EXPERIMENTS';s.getCell('D4').value='WEEK START: 2026-11-30';s.getCell('D5').value='WEEK CUTOFF: 2026-12-06';
+ s.getRow(7).values=['','ACCOUNT','LINK','UTM LINK','TYPE','FOLLOWERS','NOTES','MESSAGED?','RT','QRT','ARTICLE','POST','CUSTOM',1,2,3,4,5,'ACCOUNT SUM','METHOD','PAYMENT DETAILS','PAID?','POSTED?','LINK','PAID DATE'];
+ const replyIds=[1,2,3].map(n=>String((BigInt(Date.parse('2026-12-01T08:00:00Z')-1288834974657)<<22n)+BigInt(n)));
+ const set=(i,name,tracking,notes,cost,paid,posted,urls='')=>{
+   const r=s.getRow(i);for(const [k,v] of [[2,name],[3,'https://x.com/'+name],[4,tracking],[7,notes],[19,cost],[22,paid],[23,posted],[24,urls]])r.getCell(k).value=v;
+ };
+ set(8,'kyronis_talks','https://createmyai.app/kyronis','Video post',200,true,false);
+ set(9,'kyronis_talks','','Weekly reply links | Target 6 replies/week ($50 each)',300,false,false);
+ set(10,'ridark_eth','https://createmyai.app/ridarkai','Weekly reply links | 6 replies/week',400,true,false);
+ const parsed=parseLouisExperiments(w);
+ assert.equal(parsed.length,3);assert.equal(new Set(parsed.map(p=>p.code)).size,3);
+ assert.equal(parsed[0].format,'video-post');assert.equal(parsed[1].format,'reply-package');assert.equal(parsed[1].packageTarget,6);assert.equal(parsed[2].purchasedPosts,6);
+ assert.equal(parsed.reduce((n,r)=>n+r.cost,0),900);assert.equal(C.paidLedger(parsed).known,600);
+ assert.ok(parsed.every(r=>inGroup(r,'experiments')&&!inGroup(r,'qrts')&&!inGroup(r,'mandy')));
+ const now='2026-12-01T19:00:00Z',meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:'2026-11-30',sourceReportingWeekCutoff:'2026-12-06'};
+ const prior={...parsed[0],code:'old-qrt',campaign:'GTAQ2',sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceGid:697482283,sourceRow:8,cost:700,trackingUrl:'https://example.com/old',...meta};
+ const groups=[campaign('gta-qrts',[prior]),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('gta-instagram',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[]})];
+ const ov={campaigns:[...groups,campaign('louis-experiments',parsed)]};
+ const a=app(ov,{now});
+ const strip=(a,page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+ for(const p of ['all-time','this-week']){
+   assert.match(strip(a,'home','tracked',p),/\$1,300\.00/);
+   assert.match(strip(a,'gta-vi','tracked',p),/\$700\.00/);
+   assert.match(strip(a,'louis-experiments','overview',p),/\$600\.00/);
+ }
+ assert.match(strip(a,'louis-experiments','overview','last-week'),/\$0\.00/);
+ assert.equal(a.parseHash('#louis-experiments').key,'louis-experiments');
+ const html=a.pages['louis-experiments']({view:'overview'}).body;
+ assert.match(html,/Video Post/);assert.match(html,/Reply Package/);assert.match(html,/\$300\.00/);assert.match(html,/0\/6 replies/);assert.match(html,/Conversions/);
+ assert.equal(a.periodTotals('2026-11-30','2026-12-01').spend.value,1300);
+ assert.equal(a.periodTotals('2026-11-30','2026-12-01').paidPosts.value,8);
+ const urls=replyIds.map(id=>'https://x.com/ridark_eth/status/'+id);
+ s.getCell('X10').value=[urls[2],urls[0],urls[1],urls[0]].join('\n');
+ const next=parseLouisExperiments(w),reply=next[2];
+ assert.equal(reply.publishedReplyCount,3);assert.equal(reply.sheetPosted,false);assert.equal(reply.posted,true);assert.equal(reply.postUrl,urls[0]);assert.equal(reply.postUrls.length,3);
+ assert.equal(C.paidLedger(next).known,600);
+ const enriched={...reply,clicks:15,postViews:Object.fromEntries(replyIds.map(id=>[id,100])),postMetricAt:Object.fromEntries(replyIds.map(id=>[id,now]))};
+ const activity=[{code:reply.code,trackingUrl:reply.trackingUrl,postId:replyIds[0],date:'2026-12-01',clicks:15},{code:reply.code,trackingUrl:reply.trackingUrl,postId:replyIds[0],date:'2026-12-01',clicks:15}];
+ const live=app({campaigns:[...groups,campaign('louis-experiments',[next[0],next[1],enriched],{postPublicationClicks:15,clickHistory:activity})]},{now});
+ assert.match(strip(live,'louis-experiments','tracked','all-time'),/\$40\.00/);
+ assert.match(strip(live,'louis-experiments','tracked','this-week'),/\$40\.00/);
+ assert.equal(live.periodTotals('2026-11-30','2026-12-01').clicks.value,15);
+ assert.equal(C.viewsOf([{rows:[enriched,enriched],source:'CONNECTED'}]).value,300);
+ assert.equal(C.paidLedger([enriched,enriched]).known,400);
 });
