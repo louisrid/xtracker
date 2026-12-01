@@ -25,7 +25,7 @@ const xPost=url=>String(url||'').match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.
 const goodUrl=url=>{try{const u=new URL(String(url||''));return u.protocol==='https:'?u.href:'';}catch{return ''}};
 const sum=(rows,key)=>{const found=rows.map(key).map(num).filter(v=>v!==null);return found.length?found.reduce((a,b)=>a+b,0):null};
 const uniqueSum=(rows,key)=>{const seen=new Set();return sum(rows.filter(p=>{const id=xPost(p.postUrl);if(!id||seen.has(id))return false;seen.add(id);return true;}),key)};
-const moneyRows=rows=>{const paid=rows.filter(r=>r.paid===true&&r.planned!==true),known=paid.map(p=>num(p.cost)).filter(v=>v!==null);return {known:known.length?known.reduce((n,v)=>n+v,0):null,unknown:paid.length-known.length,paidCount:paid.length};};
+const moneyRows=rows=>Finance.paidLedger(rows)||{known:null,unknown:0,paidCount:0};
 // Committed: agreed placements with a recorded price that are not marked paid yet.
 const committedRows=rows=>{const open=rows.filter(r=>!r.paid&&r.planned!==true&&num(r.cost)>0);return {known:Math.round(open.reduce((n,r)=>n+num(r.cost),0)*100)/100,count:open.length};};
 const stamped=(o,...paths)=>paths.map(k=>o?.[k]).filter(Boolean)[0]||null;
@@ -176,7 +176,7 @@ export async function readArticleOriginalMetrics(rows=[],{
 /* Account for each paid RT placement exactly once. Shared originals are
    grouped for display, never charged once per post or counted as RT views. */
 export function groupArticleRtSpend(rows=[]){
-  const originals=new Map(),unlinked=[],paidRows=rows.filter(p=>p.paid===true);
+  const originals=new Map(),unlinked=[],seen=new Set(),paidRows=rows.filter(p=>{const entry=Finance.financeEntry(p);if(!entry)return false;if(entry.key){if(seen.has(entry.key))return false;seen.add(entry.key);}return true;});
   for(const p of paidRows){
     const postUrl=p.sourcePostUrl||p.postUrl||'',id=xPost(postUrl);
     if(!id){unlinked.push(p);continue;}
@@ -185,7 +185,7 @@ export function groupArticleRtSpend(rows=[]){
       reposts:null,replies:null,interactions:null,engagementRate:null,
       metricAt:null,metricSource:null};
     group.paidCount++;if(p.posted)group.postedCount++;
-    const cost=num(p.cost);if(cost===null)group.unknownPaidCosts++;else group.paidSpendKnown+=cost;
+    const cost=Finance.financeEntry(p).cost;if(cost===null)group.unknownPaidCosts++;else group.paidSpendKnown+=cost;
     group.placements.push({publisher:p.publisher,profileUrl:p.profileUrl,cost,paid:p.paid,
       posted:p.posted,sourceRow:p.sourceRow,postUrl});
     // Every reposter referencing this same original receives the *same* source
@@ -210,13 +210,13 @@ export function groupArticleRtSpend(rows=[]){
     originals.set(id,group);
   }
   const linked=[...originals.values()];
-  const known=paidRows.map(p=>num(p.cost)).filter(v=>v!==null);
-  const unlinkedKnown=unlinked.map(p=>num(p.cost)).filter(v=>v!==null);
+  const known=paidRows.map(p=>Finance.financeEntry(p).cost).filter(v=>v!==null);
+  const unlinkedKnown=unlinked.map(p=>Finance.financeEntry(p).cost).filter(v=>v!==null);
   const complete=linked.filter(p=>p.views!==null&&p.interactions!==null);
   const completeViews=complete.reduce((total,p)=>total+p.views,0);
   const completeInteractions=complete.reduce((total,p)=>total+p.interactions,0);
   return {originals:linked,unlinked:unlinked.map(p=>({publisher:p.publisher,profileUrl:p.profileUrl,
-      cost:num(p.cost),paid:p.paid,posted:p.posted,sourceRow:p.sourceRow})),
+      cost:Finance.financeEntry(p).cost,paid:p.paid,posted:p.posted,sourceRow:p.sourceRow})),
     summary:{paidCount:paidRows.length,paidSpendKnown:known.length?known.reduce((a,b)=>a+b,0):null,
       linkedPaidCount:linked.reduce((a,b)=>a+b.paidCount,0),
       linkedPaidSpendKnown:linked.reduce((a,b)=>a+b.paidSpendKnown,0),
@@ -465,9 +465,14 @@ export async function readReportParts(origin,{fetcher=fetch,readRts=readArticleR
   return parts;
 }
 // Use the same ledger for live and cached API responses.
-function withReportedSpend(overview){
+export function withReportedSpend(overview){
   const data=applyPaymentDates(overview);
-  return {...data,campaigns:(data.campaigns||[]).map(c=>Finance.isGtaSource(c)?{...c,spendKnown:Finance.spendOf(c).value}:c)};
+  return {...data,campaigns:(data.campaigns||[]).map(c=>{
+    const rows=Finance.campaignPaymentRows(c),ledger=Finance.paidLedger(rows);
+    const normalized={...c,paidSpendKnown:ledger?.known??null,unknownPaidCosts:ledger?.unknown??null,paidCount:ledger?.paidCount??(c.id==='guru-rts'&&c.paidCount===0?0:null)};
+    if(Array.isArray(c.sourceCampaigns))normalized.sourceCampaigns=c.sourceCampaigns.map(group=>{const g=Finance.paidLedger(rows?.filter(r=>r.campaignId===group.id));return {...group,paidSpendKnown:g?.known??null,unknownPaidCosts:g?.unknown??null,paidCount:g?.paidCount??null};});
+    return {...normalized,spendKnown:Finance.spendOf(normalized).value};
+  })};
 }
 export default async function handler(request){
   if(!['GET','HEAD'].includes(request.method))return Response.json({ok:false,error:'METHOD_NOT_ALLOWED'},{status:405});
@@ -480,7 +485,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
@@ -490,7 +495,7 @@ export default async function handler(request){
   try{
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:1};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&(Object.values(parts).some(part=>part.error)||result.campaigns.some(c=>c.source!=='NOT_CONNECTED'&&c.kind!=='planned'&&(c.unavailable||c.sourceStale)))){
@@ -507,7 +512,7 @@ export default async function handler(request){
       result.stale=true;
     }
     // Retain coherent verified groups across independent source failures.
-    const dated=await persistReportingDates(store,result,{legacy});
+    const dated=withReportedSpend(await persistReportingDates(store,result,{legacy}));
     // Preserve the actual prior-day payload before the live cache rolls over.
     const priorDay=saved?.data?.checkedAt?Finance.londonDay(saved.data.checkedAt):'';
     const nextDay=Finance.londonDay(dated.checkedAt);
