@@ -9,10 +9,10 @@ function detachedNode(id){let node=detachedNodes.get(id);if(!node){node=document
 const legacyView=id=>Boolean(document.getElementById(id));
 const APP_VERSION='5.0.40';
 const fmt=n=>new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(Number(n));
-const money=n=>n===null||n===undefined||n===''||!Number.isFinite(Number(n))?'—':new Intl.NumberFormat('en-GB',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n));
+const money=n=>n===null||n===undefined||n===''||!Number.isFinite(Number(n))?'$0.00':new Intl.NumberFormat('en-GB',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n));
 const gbp=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-const display=n=>n===null||n===undefined||n===''?'—':fmt(n);
-const fixed=(n,places=2)=>n===null||n===undefined||!Number.isFinite(Number(n))?'—':Number(n).toFixed(places);
+const display=n=>n===null||n===undefined||n===''?'0':fmt(n);
+const fixed=(n,places=2)=>n===null||n===undefined||!Number.isFinite(Number(n))?'0':Number(n).toFixed(places);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl=s=>{try{const u=new URL(String(s));return u.protocol==='https:'?u.href:'';}catch{return '';}};
 const number=x=>x===null||x===undefined||x===''?null:Number.isFinite(Number(x))?Number(x):null;
@@ -300,10 +300,10 @@ function renderWeekly(){if(!legacyView('weeklyGrid'))return;
   const verified=state.homeVerified,placements=homePlacements(),sort=el('homeArticleSort').value;
   const live=sortedArticles(placements.filter(isLive),sort);
   const upcoming=sortedArticles(placements.filter(p=>!isLive(p)),sort);
-  el('weeklyCount').textContent=verified?fmt(live.length):'—';
+  el('weeklyCount').textContent=verified?fmt(live.length):'0';
   el('weeklyCount').title='All published X Articles, lifetime';
   el('weeklyGrid').innerHTML=live.length?live.map(weeklyCard).join(''):`<div class="empty-state">${verified?'No live articles yet.':'Live data unavailable.'}</div>`;
-  el('upcomingCount').textContent=verified?fmt(upcoming.length):'—';
+  el('upcomingCount').textContent=verified?fmt(upcoming.length):'0';
   el('upcomingGrid').innerHTML=upcoming.length?upcoming.map(weeklyCard).join(''):`<div class="empty-state">${verified?'No scheduled articles.':'Live data unavailable.'}</div>`;
   const meta=el('dashboardArticleMeta');
   if(meta)meta.textContent=verified?`${fmt(live.length)} live · ${fmt(upcoming.length)} scheduled`:'Article status unavailable';
@@ -330,13 +330,13 @@ function renderKpis(){if(!legacyView('dashboardKpis'))return;
   const clicksLifetime=verifiedClicks.reduce((sum,p)=>sum+number(p.clicks),0);
   const headline=[
     {id:'money',label:'Spend · all time',value:state.homeVerified?
-      (knownPaid.length?money(spend):paid.length?'—':money(0)):'—'},
+      (knownPaid.length?money(spend):paid.length?'0':money(0)):'0'},
     {id:'clicks',label:'UTM clicks · all time',value:state.trackingReady?
-      (verifiedClicks.length||!placements.length?fmt(clicksLifetime):'—'):'—'},
+      (verifiedClicks.length||!placements.length?fmt(clicksLifetime):'0'):'0'},
     {id:'views',label:'X views · all time',value:state.homeVerified?
-      (verifiedViews.length?fmt(views):published.length?'—':'0'):'—'},
+      (verifiedViews.length?fmt(views):published.length?'0':'0'):'0'},
     {id:'articles',label:'Published posts · all time',value:state.homeVerified?
-      fmt(published.length):'—'}
+      fmt(published.length):'0'}
   ];
   el('dashboardKpis').innerHTML=headline.map(kpiCard).join('');
   const context=el('dashboardSnapshotContext');
@@ -444,12 +444,12 @@ function filteredAccounts(){const q=el('accountSearch').value.trim().toLowerCase
     return (x-y)*(sort==='priceLow'?1:-1)||(b.lastUsed?.getTime()??0)-(a.lastUsed?.getTime()??0)||a.publisher.localeCompare(b.publisher);
   });
 }
-function accountCell(a){return [a.publisher,display(a.clicks),fixed(a.utmPerDollar),money(a.spent),display(a.views),display(a.likes),a.engagement===null?'—':fixed(a.engagement)+'%',fmt(a.posts),a.lastUsed?pubDate({postedAt:a.lastUsed.toISOString()}):'—'];}
+function accountCell(a){return [a.publisher,display(a.clicks),fixed(a.utmPerDollar),money(a.spent),display(a.views),display(a.likes),a.engagement===null?'0':fixed(a.engagement)+'%',fmt(a.posts),a.lastUsed?pubDate({postedAt:a.lastUsed.toISOString()}):'0'];}
 function renderAccounts(){const all=filteredAccounts();el('accountCount').textContent=fmt(all.length);
   el('accountTableBody').innerHTML=all.length?all.map(a=>{const v=accountCell(a);return `<tr class="account-row" data-account="${esc(a.key)}" tabindex="0" role="button" aria-label="View ${esc(a.publisher)} history">${v.map((s,i)=>`<td${i===1?' class="account-utm"':''}>${esc(s)}</td>`).join('')}</tr>`;}).join(''):'<tr><td colspan="9">No matching accounts</td></tr>';
   el('accountMobileList').innerHTML=all.map(a=>`<button type="button" class="account-mobile-card" data-account="${esc(a.key)}"><span class="account-mobile-top"><strong>${esc(a.publisher)}</strong>${a.platform&&a.platform!=='X'?`<small>${esc(a.platform)}</small>`:''}</span>
     <span class="account-mobile-metrics"><span><strong>${display(a.clicks)}</strong>UTM</span><span><strong>${fixed(a.utmPerDollar)}</strong>UTM/$</span><span><strong>${money(a.spent)}</strong>$</span></span>
-    <span class="account-mobile-more"><span>${display(a.views)} views</span><span>${fmt(a.posts)} published</span><span>${a.lastUsed?esc(pubDate({postedAt:a.lastUsed.toISOString()})):'—'}</span></span></button>`).join('')||'<div class="empty-state">No matching accounts.</div>';
+    <span class="account-mobile-more"><span>${display(a.views)} views</span><span>${fmt(a.posts)} published</span><span>${a.lastUsed?esc(pubDate({postedAt:a.lastUsed.toISOString()})):'0'}</span></span></button>`).join('')||'<div class="empty-state">No matching accounts.</div>';
 }
 function summariseCampaign(c){const list=homePlacements().filter(p=>(effectiveCampaignId(p)||p.code.slice(0,3))===c.id);
   const paid=list.filter(p=>p.paid).reduce((n,p)=>n+(number(p.cost)||0),0),booked=list.filter(p=>p.active).reduce((n,p)=>n+(number(p.cost)||0),0);
@@ -647,18 +647,18 @@ function refreshDetails(){
     body.innerHTML=`<h2 id="modalTitle" class="modal-title">${headingHTML(p.publisher)}</h2>
       <div class="modal-summary">${campaignTag(p)}<span class="state-pill ${isLive(p)?'is-live':''}">${isLive(p)?'POSTED':p.paid?'Scheduled':'Planned'}</span><span>${esc(p.platform||'X')}</span>${postDate(p)?`<span>${esc(pubDate(p))}</span>`:''}${p.unavailable?'<span class="state-pill is-error">Unavailable</span>':''}${metricBadge(p)}${!p.metricError&&metricTime(p)?`<span>Updated ${esc(metricTime(p))}</span>`:''}</div>
       <div class="modal-primary"><div class="modal-primary-label">Clicks</div><div class="modal-primary-number">${display(clicks(p))}</div></div>
-      <div class="modal-metrics"><div class="modal-metric"><span>Views</span><strong>${display(p.xViews)}</strong></div><div class="modal-metric"><span>Likes</span><strong>${display(p.xLikes)}</strong></div><div class="modal-metric"><span>Engagement</span><strong>${number(p.engagementRate)===null?'—':fixed(p.engagementRate)+'%'}</strong></div><div class="modal-metric"><span>UTM/$</span><strong>${fixed(ratio(p))}</strong></div><div class="modal-metric"><span>Price</span><strong>${money(p.cost)}</strong></div><div class="modal-metric"><span>Views Δ7d</span><strong>${delta===null?'—':(delta>=0?'+':'')+fmt(delta)}</strong></div></div>
+      <div class="modal-metrics"><div class="modal-metric"><span>Views</span><strong>${display(p.xViews)}</strong></div><div class="modal-metric"><span>Likes</span><strong>${display(p.xLikes)}</strong></div><div class="modal-metric"><span>Engagement</span><strong>${number(p.engagementRate)===null?'0':fixed(p.engagementRate)+'%'}</strong></div><div class="modal-metric"><span>UTM/$</span><strong>${fixed(ratio(p))}</strong></div><div class="modal-metric"><span>Price</span><strong>${money(p.cost)}</strong></div><div class="modal-metric"><span>Views Δ7d</span><strong>${delta===null?'0':(delta>=0?'+':'')+fmt(delta)}</strong></div></div>
       <div class="modal-links">${detailsAction(articleUrl(p),'Read article')}${detailsAction(p.postUrl,'View post')}${detailsAction(p.trackingUrl,'Copy UTM link',true)}${detailsAction(p.profileUrl,'Profile')}<button type="button" class="modal-link main-link" data-edit-placement="${esc(p.code)}">Edit</button><button type="button" class="modal-link" data-record-metrics="${esc(p.code)}">Metrics</button></div>`;
   }else if(kind==='account'){
     const a=buildAccounts().find(x=>x.key===id);if(!a)return;
     el('articleModal').classList.remove('modal-is-posted','modal-is-unposted');
     el('modalOwner').textContent=esc(a.platform)+' · '+fmt(a.items.length)+' placements';
     const prices=a.items.filter(x=>number(x.cost)!==null&&(x.paid||x.stage==='booked')).map(x=>Number(x.cost)).sort((a,b)=>a-b);
-    const typical=prices.length>=2?money((prices[Math.floor((prices.length-1)/2)]+prices[Math.floor(prices.length/2)])/2):'—';
+    const typical=prices.length>=2?money((prices[Math.floor((prices.length-1)/2)]+prices[Math.floor(prices.length/2)])/2):'0';
     const rows=[...a.items].sort(compareUTMClicks);
     body.innerHTML=`<h2 id="modalTitle" class="modal-title">${headingHTML(a.publisher)}</h2><div class="modal-summary">${esc(a.owner)} · ${esc(a.platform)}</div>
       <div class="modal-primary"><div class="modal-primary-label">Clicks</div><div class="modal-primary-number">${display(a.clicks)}</div></div>
-      <div class="modal-metrics"><div class="modal-metric"><span>UTM/$</span><strong>${fixed(a.utmPerDollar)}</strong></div><div class="modal-metric"><span>Paid $</span><strong>${money(a.spent)}</strong></div><div class="modal-metric"><span>Views</span><strong>${display(a.views)}</strong></div><div class="modal-metric"><span>Likes</span><strong>${display(a.likes)}</strong></div><div class="modal-metric"><span>Engagement</span><strong>${a.engagement===null?'—':fixed(a.engagement)+'%'}</strong></div><div class="modal-metric"><span>Typical rate</span><strong>${typical}</strong></div></div>
+      <div class="modal-metrics"><div class="modal-metric"><span>UTM/$</span><strong>${fixed(a.utmPerDollar)}</strong></div><div class="modal-metric"><span>Paid $</span><strong>${money(a.spent)}</strong></div><div class="modal-metric"><span>Views</span><strong>${display(a.views)}</strong></div><div class="modal-metric"><span>Likes</span><strong>${display(a.likes)}</strong></div><div class="modal-metric"><span>Engagement</span><strong>${a.engagement===null?'0':fixed(a.engagement)+'%'}</strong></div><div class="modal-metric"><span>Typical rate</span><strong>${typical}</strong></div></div>
       <h3 class="modal-list-heading">Promotion history<span class="heading-accent">.</span></h3><div class="mini-history">${rows.map(p=>`<button type="button" class="history-row ${isLive(p)?'is-posted':''}" data-detail="${esc(p.code)}"><span>${esc(pubDate(p))}</span><strong>${display(clicks(p))} UTM</strong><span>${money(p.cost)}</span><span>${esc(p.code)}</span><span class="state-pill ${isLive(p)?'is-live':''}">${isLive(p)?'POSTED':p.paid?'Scheduled':'Planned'}</span></button>`).join('')}</div>
       <div class="modal-links">${detailsAction(a.profileUrl,'Open profile')}</div>`;
   }else if(kind==='campaign'){
@@ -995,13 +995,13 @@ function renderOfReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:d
   const lifetimeClicks=ready?
     (knownClicks.length?knownClicks.reduce((sum,p)=>sum+number(p.clicks),0):0):null;
   const paidTotal=paid.some(p=>p.cost===null)?null:paid.reduce((sum,p)=>sum+p.cost,0);
-  const defs=[['spend','Spend · all time',ready?money(paidTotal):'—',ready?
+  const defs=[['spend','Spend · all time',ready?money(paidTotal):'0',ready?
     `${paid.length} paid · ${paid.length-posted.filter(p=>p.paid).length} not live`:
     'Waiting for verified campaign data'],
     ['seven','X views · all time',gtaNumber(posted.some(p=>number(p.xViews)!==null)?
       posted.reduce((sum,p)=>sum+(number(p.xViews)??0),0):null),
       `${posted.filter(p=>number(p.xViews)!==null).length}/${posted.length} posts measured`],
-    ['published','Published posts · all time',ready?fmt(posted.length):'—','Published X posts']];
+    ['published','Published posts · all time',ready?fmt(posted.length):'0','Published X posts']];
   const interactions=interactionSummary(posted);
   defs.push(['interactions','Total interactions',gtaNumber(interactions.total),interactions.note]);
   renderEngagement('of',ready?posted:[]);
@@ -1068,7 +1068,7 @@ function restoreGtaReport(){
   return null;
 }
 gtaState.report=restoreGtaReport();
-const gtaNumber=v=>v===null||v===undefined?'—':fmt(v);
+const gtaNumber=v=>v===null||v===undefined?'0':fmt(v);
 const gtaMoney=money;
 const gtaCpc=money;
 const gtaUKDate=at=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(new Date(at))+' UK';
@@ -1095,7 +1095,7 @@ function engagementSummary(rows){
 }
 function renderEngagement(prefix,rows){
   const summary=engagementSummary(rows);
-  el(prefix+'EngagementRate').textContent=summary.rate===null?'—':summary.rate.toFixed(2)+'%';
+  el(prefix+'EngagementRate').textContent=summary.rate===null?'0':summary.rate.toFixed(2)+'%';
   el(prefix+'EngagementDetails').textContent=`(Likes + RTs + replies) ÷ views × 100. ${summary.count}/${summary.total} posts have complete X readings.${summary.rate===null?' Waiting for complete figures.':''}`;
 }
 // Measure the complete sticky navigation, including wrapped mobile rows.
@@ -1164,7 +1164,7 @@ function renderGtaQuotedSources(){
     const complete=[row.likes,row.reposts,row.replies].every(v=>Number.isFinite(v));
     const interactions=complete?row.likes+row.reposts+row.replies:null;
     const engagement=complete&&Number(row.views)>0?
-      (interactions/Number(row.views)*100).toFixed(2)+'%':'—';
+      (interactions/Number(row.views)*100).toFixed(2)+'%':'0';
     const secondary=[
       ['Likes',row.likes],['RTs',row.reposts],['Replies',row.replies],
       ['Interactions',interactions],['Engagement',engagement],
@@ -1236,7 +1236,7 @@ function renderGtaReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:
   const knownPaid=paid.filter(p=>p.cost!==null&&Number.isFinite(Number(p.cost)));
   const spend=report?.summary?.paidSpend??(ready?knownPaid.reduce((n,p)=>n+Number(p.cost),0):null);
   const seen=posted.filter(p=>p.views!==null&&p.views!==undefined),views=seen.length?seen.reduce((n,p)=>n+Number(p.views),0):null;
-  const defs=[['spend',originals?'Paid standalone spend · all time':'Paid QRT spend · all time',gtaMoney(spend),`${knownPaid.length} paid ${originals?'standalone posts':'QRTs'}`],['seven','X views · all time',gtaNumber(views),`${seen.length}/${posted.length} posts measured`],['published',originals?'Published posts · all time':'Published QRTs · all time',ready?fmt(report?.summary?.publishedPosts??posted.length):'—',originals?'Standalone posts':'Paid QRTs']];
+  const defs=[['spend',originals?'Paid standalone spend · all time':'Paid QRT spend · all time',gtaMoney(spend),`${knownPaid.length} paid ${originals?'standalone posts':'QRTs'}`],['seven','X views · all time',gtaNumber(views),`${seen.length}/${posted.length} posts measured`],['published',originals?'Published posts · all time':'Published QRTs · all time',ready?fmt(report?.summary?.publishedPosts??posted.length):'0',originals?'Standalone posts':'Paid QRTs']];
   const interactions=interactionSummary(posted);
   defs.push(['interactions','Total Interactions',gtaNumber(interactions.total),interactions.note]);
   renderEngagement('gta',ready?posted:[]);
@@ -1501,9 +1501,9 @@ if(document.fonts?.ready)document.fonts.ready.then(scheduleTextFit);
 scheduleTextFit();
 const boostsState={tweets:[],loaded:false,loading:null,lastLoad:0,error:''};
 try{const saved=readReportCache('xtracker-boosts-v1','tweets','ok');if(saved){boostsState.tweets=saved.tweets;boostsState.loaded=true;}}catch{}
-const boostNumber=v=>v===null||v===undefined?'—':fmt(v);
+const boostNumber=v=>v===null||v===undefined?'0':fmt(v);
 const boostMoney=money;
-const boostPercent=v=>v===null||v===undefined?'—':Number(v).toFixed(2)+'%';
+const boostPercent=v=>v===null||v===undefined?'0':Number(v).toFixed(2)+'%';
 const boostDate=at=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(new Date(at))+' UK';
 const boostURL=t=>'https://x.com/'+t.handle+'/status/'+t.id;
 // XTRACKER_RT_REFRESH_FIX_V1
@@ -1614,11 +1614,11 @@ function renderBoosts(){
   const views=seen.length?seen.reduce((s,t)=>s+t.views,0):null;
   const matched=known.filter(t=>t.views>0),eff=known.length&&matched.length===known.length?1000*matched.reduce((s,t)=>s+t.spend,0)/matched.reduce((s,t)=>s+t.views,0):null;
   const interactions=interactionSummary(rows);
-  el('boostKpis').innerHTML=[['Known ad boost spend · all time',boostMoney(spend),`${known.length}/${rows.length} costs entered`],['Original X views · all time',boostNumber(views),`${seen.length}/${rows.length} views tracked`],['Ad cost / 1K original views',eff===null?'—':boostMoney(eff),'Boost spend ÷ views'],['Original interactions · all time',boostNumber(interactions.total),interactions.note]].map(([label,value,note],i)=>`<div class="daily-metric daily-metric-${['spend','seven','click','interactions'][i]}"><span class="daily-metric-label">${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
+  el('boostKpis').innerHTML=[['Known ad boost spend · all time',boostMoney(spend),`${known.length}/${rows.length} costs entered`],['Original X views · all time',boostNumber(views),`${seen.length}/${rows.length} views tracked`],['Ad cost / 1K original views',eff===null?'0':boostMoney(eff),'Boost spend ÷ views'],['Original interactions · all time',boostNumber(interactions.total),interactions.note]].map(([label,value,note],i)=>`<div class="daily-metric daily-metric-${['spend','seven','click','interactions'][i]}"><span class="daily-metric-label">${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
   el('boostStatus').textContent=boostsState.error?(boostsState.loaded?'Saved stats · refresh unavailable':'Data unavailable'):boostsState.loaded?'':'Loading…';
   const sort=el('boostSort').value,field={spend:'spend',rtSpend:'rtSpend',views:'views',engagement:'engagement',efficiency:'efficiency'}[sort];
   rows.sort((a,b)=>{if(!field)return new Date(b.added_at)-new Date(a.added_at)||b.id.localeCompare(a.id);const x=a[field],y=b[field];return x==null?(y==null?0:1):y==null?-1:sort==='efficiency'?x-y:y-x;});
-  const values=t=>[boostMoney(t.spend),boostMoney(t.rtSpend),t.rtCount==null?'—':boostNumber(t.rtCount),boostNumber(t.views),boostNumber(t.likes),boostNumber(t.reposts),boostNumber(t.replies),boostPercent(t.engagement),t.efficiency==null?'—':boostMoney(t.efficiency),t.growth24==null?'Not enough history':boostNumber(t.growth24)];
+  const values=t=>[boostMoney(t.spend),boostMoney(t.rtSpend),t.rtCount==null?'0':boostNumber(t.rtCount),boostNumber(t.views),boostNumber(t.likes),boostNumber(t.reposts),boostNumber(t.replies),boostPercent(t.engagement),t.efficiency==null?'0':boostMoney(t.efficiency),t.growth24==null?'0':boostNumber(t.growth24)];
   el('boostRows').innerHTML=rows.map(t=>`<tr class="account-row" data-boost="${esc(t.id)}" tabindex="0" role="button" aria-label="View ${esc(t.name)} tweet"><td><strong>${esc(t.name)}</strong><br><small>@${esc(t.handle)}</small></td>${values(t).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="11">${boostsState.loaded?'No boosted tweets.':boostsState.error?'Saved records could not be loaded.':'Loading saved tweets…'}</td></tr>`;
   const labels=['Actual ad boost spend','Paid RT spend','Paid RT accounts','Original X views','Original likes','Original RTs','Original replies','Original engagement rate','Ad cost / 1K views','Original views · 24h'];
   el('boostMobile').innerHTML=rows.map(t=>`<button class="account-mobile-card" data-boost="${esc(t.id)}"><span class="account-mobile-top"><strong>${esc(t.name)}</strong><small>@${esc(t.handle)}</small></span><span class="boost-card-metrics">${values(t).map((v,i)=>`<span><strong>${esc(v)}</strong><small>${labels[i]}</small></span>`).join('')}</span></button>`).join('');
@@ -1654,14 +1654,14 @@ function showBoostDetails(id,focus=true){
   const group=window.XTrackerCampaignReporting?.getCampaign?.('guru-rts')?.articleRtGroups?.find(g=>String(g.postId)===String(t.id));
   const metrics=[['Actual ad boost spend',boostMoney(t.spend)],
     ['Paid RT spend (Google Sheets)',boostMoney(group?.paidSpendKnown)],
-    ['Paid RT accounts',group?.paidCount==null?'—':boostNumber(group.paidCount)],
+    ['Paid RT accounts',group?.paidCount==null?'0':boostNumber(group.paidCount)],
     ['Original X views',boostNumber(t.views)],['Original likes',boostNumber(t.likes)],
     ['Original RTs',boostNumber(t.reposts)],['Original replies',boostNumber(t.replies)],
     ['Original engagement rate',boostPercent(t.engagement)],
-    ['Ad cost / 1K original views',t.efficiency==null?'—':boostMoney(t.efficiency)],
-    ['24-hour view growth',t.growth24==null?'Not enough history':boostNumber(t.growth24)],
-    ['7-day view growth',t.growth7==null?'Not enough history':boostNumber(t.growth7)]];
-  el('modalBody').innerHTML=`<h2 class="modal-title" id="modalTitle">${esc(t.name)}<span class="heading-accent">.</span></h2><p>@${esc(t.handle)}</p><div class="modal-links"><a class="button" href="${esc(boostURL(t))}" target="_blank" rel="noopener noreferrer">Original X post</a><button class="button" data-boost-edit="${esc(id)}">Edit tweet / spend</button></div><p class="boost-text">${esc(t.tweet_text||'Tweet text is currently unavailable.')}</p><div class="modal-metrics">${metrics.map(([label,val])=>`<div class="modal-metric"><span>${label}</span><strong>${esc(val)}</strong></div>`).join('')}</div><p>X metrics updated: ${t.at?esc(boostDate(t.at)):'—'}</p>${t.error?`<p role="status">${esc(t.error)}</p>`:''}<h3>Views over time</h3>${boostChart(t)}<p>Public views include organic traffic. Unknown costs are excluded from spending totals.</p>`;
+    ['Ad cost / 1K original views',t.efficiency==null?'0':boostMoney(t.efficiency)],
+    ['24-hour view growth',t.growth24==null?'0':boostNumber(t.growth24)],
+    ['7-day view growth',t.growth7==null?'0':boostNumber(t.growth7)]];
+  el('modalBody').innerHTML=`<h2 class="modal-title" id="modalTitle">${esc(t.name)}<span class="heading-accent">.</span></h2><p>@${esc(t.handle)}</p><div class="modal-links"><a class="button" href="${esc(boostURL(t))}" target="_blank" rel="noopener noreferrer">Original X post</a><button class="button" data-boost-edit="${esc(id)}">Edit tweet / spend</button></div><p class="boost-text">${esc(t.tweet_text||'Tweet text is currently unavailable.')}</p><div class="modal-metrics">${metrics.map(([label,val])=>`<div class="modal-metric"><span>${label}</span><strong>${esc(val)}</strong></div>`).join('')}</div><p>X metrics updated: ${t.at?esc(boostDate(t.at)):'0'}</p>${t.error?`<p role="status">${esc(t.error)}</p>`:''}<h3>Views over time</h3>${boostChart(t)}<p>Public views include organic traffic. Unknown costs are excluded from spending totals.</p>`;
   el('articleModal').hidden=false;document.body.classList.add('modal-open');if(focus)el('modalClose').focus();
 }
 function boostEditorHtml(id){
