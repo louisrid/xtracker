@@ -1342,7 +1342,9 @@ function initGtaUi(){
       gtaTabs[next].click();gtaTabs[next].focus();
     });
   });
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(state.page==='gta-vi'||gtaState.report?.ready))void loadGtaReport();});
+  const wakeGta=()=>{if(!document.hidden&&(state.page==='gta-vi'||gtaState.report?.ready||gtaState.lastLoadAt))void loadGtaReport();};
+  document.addEventListener('visibilitychange',wakeGta);
+  for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeGta);
 }
 
 // Record views (Article tracker, Accounts, Campaigns and promoted-post management) keep
@@ -1454,7 +1456,9 @@ function events(){
   });
   document.querySelectorAll('[data-back]').forEach(button=>button.addEventListener('click',navigateBack));
   window.addEventListener('hashchange',()=>route(location.hash.slice(1),false));
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){scheduleWeekRollover();tickAges();if(Date.now()-(state.lastRefreshAttemptAt||0)>45000)load();if(Date.now()-(state.ofLastLoadedAt||0)>45000)loadOfReport();}});
+  const wakeReports=()=>{if(!document.hidden){scheduleWeekRollover();tickAges();if(Date.now()-(state.lastRefreshAttemptAt||0)>45000)load();if(Date.now()-(state.ofLastLoadedAt||0)>45000)loadOfReport();}};
+  document.addEventListener('visibilitychange',wakeReports);
+  for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeReports);
   setInterval(()=>{if(!document.hidden)tickAges();},15000);
   setInterval(()=>{if(!document.hidden){if(Date.now()-(state.lastRefreshAttemptAt||0)>45000)load();if(Date.now()-(state.ofLastLoadedAt||0)>45000)loadOfReport();}},60000);
 }
@@ -1682,7 +1686,9 @@ function initBoosts(){
   document.addEventListener('click',e=>{const row=e.target.closest('[data-boost]');if(row)showBoostDetails(row.dataset.boost);const edit=e.target.closest('[data-boost-edit]');if(edit)openEditor('boost',edit.dataset.boostEdit);if(e.target.id==='boostRemove'){const label=el('boostRemoveConfirm');label.hidden=false;if(label.querySelector('input').checked)void saveBoostForm(el('boostForm'),true);else el('boostFormStatus').textContent='Confirm removal, then press Remove tweet again.';}});
   document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('tr[data-boost]')){e.preventDefault();showBoostDetails(e.target.dataset.boost);}});
   document.addEventListener('submit',e=>{if(e.target.id==='boostForm'){e.preventDefault();void saveBoostForm(e.target);}});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(state.page==='x-rts'||boostsState.loaded))void loadBoosts();});
+  const wakeBoosts=()=>{if(!document.hidden&&(state.page==='x-rts'||boostsState.loaded))void loadBoosts();};
+  document.addEventListener('visibilitychange',wakeBoosts);
+  for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeBoosts);
   setInterval(()=>{if(!document.hidden&&(state.page==='x-rts'||boostsState.loaded))void loadBoosts();},60000);
   renderBoosts();
 }
