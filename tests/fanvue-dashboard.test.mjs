@@ -139,7 +139,7 @@ test('components escape every value and give unavailable states a reason on dema
   assert.doesNotMatch(out,/<img/);
   assert.match(out,/&lt;img/);
   const na=U.value(C.M.na('Reason "quoted" <b>'));
-  assert.match(na,/>0</);assert.match(na,/data-reason="Reason &quot;quoted&quot; &lt;b&gt;\. Displayed as 0 only/);
+  assert.match(na,/>0</);assert.match(na,/data-reason="Reason &quot;quoted&quot; &lt;b&gt; Displayed as 0 only/);
   assert.equal(U.value(C.M.value(0)).includes('>0<'),true);
   assert.match(U.value(C.M.notConnected('x')),/>0</);
   assert.match(U.value(C.M.loading()),/>0</);
