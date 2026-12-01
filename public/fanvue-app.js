@@ -468,7 +468,7 @@
   /* ---------- Home: Discord performance by period (This Week, Last Week, All Time) ---------- */
   // One presentation and one calculation for the Dashboard and dedicated Discord page.
   function discordMetrics(stats,period){
-    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Total Growth':'Weekly Growth','trend',stats.growth,'signed'),metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)];
+    return [metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Monthly Growth':'Weekly Growth','trend',stats.growth,'signed'),metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)];
   }
   function discordStats(ws,today,lws,lwe){
     const dd=D.discord(),members=dd.members,clicks=dd.clicks;
@@ -516,14 +516,21 @@
       const covered=C.num(clicks.daysTotal),gap=covered!==null&&covered<clicks.total;
       return historical()&&C.num(clicks.total)===null?M.partial(n,'Dated course button beacons only; the historical bot lifetime counter was not saved.'):gap?M.partial(n,'Course button clicks with a recorded time ('+C.full(covered)+' of '+C.full(clicks.total)+' clicks have one).'):M.value(n,{reason:'Course button clicks recorded in this period.'});
     };
-    const allGrowth=first&&latest&&latest.date!==first.date?M.value(latest.memberCount-first.memberCount,{reason:'Member growth from '+C.dayLong(first.date)+' to '+C.dayLong(latest.date)+'. Not gross joins.'}):growthFallback('Needs two member snapshots.'+began);
+    // Calendar month in Europe/London, measured from the last day of the previous
+    // month. Never pass lifetime growth off as monthly growth.
+    const monthStart=today.slice(0,7)+'-01',monthBoundary=C.addDays(monthStart,-1);
+    const monthBase=byDate.get(monthBoundary)||snaps.find(h=>h.date>=monthStart);
+    const monthHasPair=!!(monthBase&&latest&&latest.date>=monthStart&&latest.date>monthBase.date);
+    const monthReason=monthHasPair?'Net member growth for the current calendar month, measured from '+C.dayLong(monthBase.date)+' to '+C.dayLong(latest.date)+'. Not gross joins.':'';
+    const monthPartial=monthHasPair&&(monthBase.date!==monthBoundary||latest.date!==today||[monthBase,latest].some(h=>h.source==='DISCORD_INVITE_APPROXIMATE'));
+    const monthlyGrowth=monthHasPair?(monthPartial?M.partial(latest.memberCount-monthBase.memberCount,monthReason+' Full month-to-date coverage is not verified.'):M.value(latest.memberCount-monthBase.memberCount,{reason:monthReason})):M.na('Monthly growth needs a previous-month closing snapshot and a current-month reading, or two readings within this month.',{strictMissing:true,displayDash:true});
     const recent=C.num(clicks?.last7Days);
     return {
       week:{...period(ws,today,true),clicks:clicksIn(ws,today)},
       last:{...period(lws,lwe,false),clicks:clicksIn(lws,lwe)},
-      all:{members:latest?M.value(latest.memberCount,{reason:'Latest verified member count ('+C.dayLong(latest.date)+').'}):naM('Member count unavailable.'),growth:allGrowth,
-        dailyGrowth:dailyFor(latest),startingMembers:first?M.value(first.memberCount,{reason:'First verified snapshot: '+C.dayLong(first.date)+'.'}):naM('No starting snapshot.'),
-        growthFrom:C.hasValue(allGrowth)?first.date:'',growthTo:C.hasValue(allGrowth)?latest.date:'',memberDate:latest?.date||'',
+      all:{members:latest?M.value(latest.memberCount,{reason:'Latest verified member count ('+C.dayLong(latest.date)+').'}):naM('Member count unavailable.'),growth:monthlyGrowth,
+        dailyGrowth:dailyFor(latest),startingMembers:monthBase?M.value(monthBase.memberCount,{reason:'Monthly baseline: '+C.dayLong(monthBase.date)+'.'}):naM('No monthly baseline.'),
+        growthFrom:C.hasValue(monthlyGrowth)?monthBase.date:'',growthTo:C.hasValue(monthlyGrowth)?latest.date:'',memberDate:latest?.date||'',
         clicks:clicks?M.value(clicks.total,{reason:'All course button clicks since the counter was enabled. Not signups or enrolments.'+(recent!==null?' Last 7 days: '+C.full(recent)+'.':'')}):clicksIn('','')}
     };
   }
@@ -534,7 +541,7 @@
   }
   function discordScope(active,stats){
     const label=KPI_PERIODS.find(([key])=>key===active)?.[1]||'This Week',period=periodRange(active);
-    if(!period)return label+(stats.growthFrom?' · Growth '+discordDateRange(stats.growthFrom,stats.growthTo):' · Since tracking began');
+    if(!period)return label+(stats.growthFrom?' · Monthly growth '+discordDateRange(stats.growthFrom,stats.growthTo):' · Monthly growth unavailable');
     const span=discordDateRange(period.from,period.to);
     const partial=stats.growthFrom&&(stats.growthFrom!==C.addDays(period.from,-1)||stats.growthTo!==period.to);
     return label+' · '+span+(partial?' · Growth '+discordDateRange(stats.growthFrom,stats.growthTo):'');
