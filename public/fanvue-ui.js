@@ -112,9 +112,10 @@
   }
   function value(m,format='count',{chipText}={}){
     m=displayMetric(m,format);
-    if(!m||m.state==='loading')return '<span class="fv-skel" aria-label="Loading"></span>';
-    if(m.value===null||!['value','partial','stale'].includes(m.state))
-      return m.displayDash?dashCell(m.reason):reasonButton(m.label||STATE_LABEL[m.state]||'Not available',m.reason,'is-'+m.state);
+    if(!m||m.state==='loading'||m.value===null||!['value','partial','stale'].includes(m.state)){
+      const reason=m?.reason||(m?.state==='loading'?'Loading data.':'No verified reading.');
+      return zeroCell(reason,format);
+    }
     return numberSpan(formatValue(m.value,format),m.reason&&(m.state!=='value'||m.explain)?m.reason:'');
   }
   function chipFor(m,note){
@@ -143,15 +144,14 @@
   }
   function stripCell(it){
     const m=numericMetric(it.metric,it.format),format=it.format||'count';
-    const unavailable=m.placeholder&&(window.FanvueApp?.reportingDate?.historical?.()||it.metric?.strictMissing===true);
-    const shown=unavailable?'–':formatValue(m.value,format);
+    const shown=formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
-    const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?(unavailable?(it.metric?.reason||'No verified historical reading.'):m.reason):m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
+    const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const precise=tip?' data-reason="'+esc(tip)+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?(unavailable?(it.metric?.reason||'No verified historical reading.'):m.reason):'')+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?m.reason:'')+'</'+inner+'>'+
     '</'+tag+'>';
   }
   /* The fixed number boxes never contain status words, chips or dashes. */
@@ -204,7 +204,7 @@
     if(type==='table'){
       const rows=chartPoints(m);
       return '<div class="fv-table-wrap fv-chart-table"><table data-no-sort><thead><tr><th scope="col" class="is-left">'+(m.series?(m.period||'Week'):'Group')+'</th><th scope="col">'+esc(m.unit||m.label)+'</th></tr></thead><tbody>'+
-        rows.map(p=>'<tr><td class="is-left">'+esc(m.series?(p.range||p.label):p.label)+'</td><td>'+(p.value===null||p.value===undefined?reasonButton(p.state||'Not available',p.reason):esc(formatValue(p.value,m.format)))+'</td></tr>').join('')+'</tbody></table></div>';
+        rows.map(p=>'<tr><td class="is-left">'+esc(m.series?(p.range||p.label):p.label)+'</td><td>'+(p.value===null||p.value===undefined?zeroCell(p.reason||p.state||'No verified reading.',m.format):esc(formatValue(p.value,m.format)))+'</td></tr>').join('')+'</tbody></table></div>';
     }
     return '<div class="fv-plot" role="img" aria-label="'+esc(m.title)+'. Focus or hover on a point for exact values."></div>';
   }
@@ -243,7 +243,7 @@
       s+='<text class="fv-axis'+(p.incomplete?' is-incomplete':'')+'" x="'+X(i)+'" y="'+(H-6-(lines.length-1)*15)+'" text-anchor="middle">'+lines.map((t,j)=>'<tspan x="'+X(i)+'"'+(j?' dy="15"':'')+'>'+esc(t)+'</tspan>').join('')+'</text>';});
     if(bar){
       const bw=Math.max(6,Math.min(52,iw/n*.68));
-      pts.forEach((p,i)=>{const v=C.num(p.value);if(v===null){if(cat)s+='<text class="fv-axis is-muted" x="'+X(i)+'" y="'+(Y(0)-8)+'" text-anchor="middle">'+esc(p.state||'Not available')+'</text>';return;}if(v===0)return;const y0=Y(0),y=Y(v);s+='<rect data-bar="'+i+'" class="fv-bar'+(p.incomplete?' is-incomplete':'')+'" x="'+(X(i)-bw/2)+'" y="'+Math.min(y,y0)+'" width="'+bw+'" height="'+Math.max(1,Math.abs(y0-y))+'" rx="2"/>';});
+      pts.forEach((p,i)=>{const v=C.num(p.value);if(v===null){if(cat)s+='<text class="fv-axis is-muted" x="'+X(i)+'" y="'+(Y(0)-8)+'" text-anchor="middle">'+esc(formatValue(0,m.format))+'</text>';return;}if(v===0)return;const y0=Y(0),y=Y(v);s+='<rect data-bar="'+i+'" class="fv-bar'+(p.incomplete?' is-incomplete':'')+'" x="'+(X(i)-bw/2)+'" y="'+Math.min(y,y0)+'" width="'+bw+'" height="'+Math.max(1,Math.abs(y0-y))+'" rx="2"/>';});
     }else{
       const seg=[];pts.forEach((p,i)=>{const v=C.num(p.value);if(v!==null)seg.push([X(i),Y(v),p]);});
       if(seg.length){
@@ -258,7 +258,7 @@
     s+='</svg>';
     // Focusable hit targets for keyboard, mouse and touch tooltips.
     const hits=pts.map((p,i)=>{const v=C.num(p.value);const w=bar?iw/n:(n===1?iw:iw/(n-1)),left=Math.max(L,X(i)-w/2),right=Math.min(W-R,X(i)+w/2);
-      const tip=(p.range||p.label)+'\n'+(m.unit||m.label)+': '+(v===null?(p.state||'Not available'):formatValue(v,m.tipFormat||(m.format==='moneyShort'?'money':m.format)))+(p.extra?'\n'+p.extra:'');
+      const tip=(p.range||p.label)+'\n'+(m.unit||m.label)+': '+formatValue(v??0,m.tipFormat||(m.format==='moneyShort'?'money':m.format))+(v===null?'\n'+(p.reason||p.state||'No verified reading.')+' Display only.':'')+(p.extra?'\n'+p.extra:'');
       return '<button type="button" class="fv-hit" data-index="'+i+'" style="left:'+left+'px;width:'+Math.max(1,right-left)+'px" data-tip="'+esc(tip)+'" data-x="'+X(i)+'" data-y="'+(v===null?T+ih/2:Y(v))+'" aria-label="'+esc(tip.replace(/\n/g,'. '))+'"></button>';}).join('');
     plot.innerHTML=s+'<div class="fv-hits">'+hits+'</div>';
   }
@@ -268,16 +268,20 @@
      rows,rowKey,expand(row)->html,empty,countLabel,aligned} ; st: {sort:{key,dir},q,expanded:Set} */
   function cellValue(col,row){
     const v=col.get?col.get(row):row[col.key];
-    // Missing data shows one restrained dash (never zero); the reason is available on hover and focus.
-    if(v&&typeof v==='object'&&'state' in v&&unavailableState(v))return v.label?value(v,col.format||'count'):dashCell(v.reason);
+    // Missing readings display zero without changing the underlying metric or sort key.
+    if(v&&typeof v==='object'&&'state' in v&&unavailableState(v))return value(v,col.format||(col.type==='money'?'money':'count'));
     if(col.html)return col.html(row,v);
-    if(v&&typeof v==='object'&&'state' in v)return unavailableState(v)&&!v.label?dashCell(v.reason):value(v,col.format||'count');
-    if(v===null||v===undefined||v==='')return dashCell('');
+    if(v&&typeof v==='object'&&'state' in v)return value(v,col.format||(col.type==='money'?'money':'count'));
+    if(v===null||v===undefined||v===''||/^(?:-|–|—)$/.test(String(v).trim()))return zeroCell('',col.format||(col.type==='money'?'money':'count'));
     if(col.type==='money')return numberSpan(C.money(v));
     if(col.type==='count')return numberSpan(C.full(v));
     return esc(v);
   }
-  const dashCell=reason=>'<span class="fv-dash" tabindex="0" data-reason="'+esc(reason||'Not available.')+'" aria-label="'+esc('No data. '+(reason||''))+'">N/A</span>';
+  const zeroCell=(reason,format='count')=>{
+    const displayed=formatValue(0,format),why=(reason||'No verified reading.')+' Displayed as '+displayed+' only; the underlying value is unavailable.';
+    return '<span class="fv-dash fv-num" tabindex="0" data-reason="'+esc(why)+'" aria-label="'+esc(displayed+'. '+why)+'">'+esc(displayed)+'</span>';
+  };
+  const dashCell=reason=>zeroCell(reason);
   function sortValue(col,row){
     if(col.sort)return col.sort(row);
     const v=col.get?col.get(row):row[col.key];
@@ -287,7 +291,7 @@
   // Publication age is separate from payment and metric refresh dates. Date-only sources
   // are deliberately displayed in days, not invented hours or seconds.
   function ageText(at,dayOnly=false,now=Date.now()){
-    if(!Number.isFinite(at)||at<=0||at>now)return '–';
+    if(!Number.isFinite(at)||at<=0||at>now)return '0';
     if(dayOnly){
       const today=Date.parse(C.londonDay(now)+'T00:00:00Z');
       const days=Math.max(0,Math.floor((today-at)/86400000));
@@ -448,6 +452,6 @@
     window.addEventListener('scroll',hideTip,{passive:true});
   }
 
-  window.FanvueUI=Object.freeze({icon,value,numericValue,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,chartPoints,detailGrid,status,extLink,marker,accountMark,
+  window.FanvueUI=Object.freeze({icon,value,zeroCell,numericValue,chipFor,reasonButton,strip,panelHead,chipIcon,chartPanel,chartBody,drawChart,getMeasure,tablePanel,weekSlots,chartPoints,detailGrid,status,extLink,marker,accountMark,
     inlineMetrics,supportLine,supportPanel,typeTag,bindTips,hideTip,formatValue,ageText,refreshAges,ICONS:Object.keys(P)});
 })();
