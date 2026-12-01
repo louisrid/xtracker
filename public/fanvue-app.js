@@ -304,7 +304,7 @@
     const postMetric={...metric(page==='guru-promotion'?'RTs':'Paid Posts',page==='guru-promotion'?'refresh':'doc',posts),chartId};
     // CPC must use exactly the spend and clicks shown in this same strip.
     const cpc=C.reportedCpc(spend,k.clicks);
-    const performanceCpc=spend?.strictMissing||(weekly&&C.hasValue(spend)&&spend.value>0&&!C.hasValue(cpc))?M.na(cpc.reason||'CPC requires verified spend and clicks.',{displayDash:true,strictMissing:true}):cpc;
+    const performanceCpc=spend?.strictMissing||((weekly||page==='louis-experiments')&&C.hasValue(spend)&&spend.value>0&&!C.hasValue(cpc))?M.na(cpc.reason||'CPC requires verified spend and clicks.',{displayDash:true,strictMissing:true}):cpc;
     const guru=page==='guru-promotion';
     const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
@@ -638,7 +638,7 @@
   const guruRecords=()=>(D.campaign('guru-rts')?.paidReposts||[]).map(r=>xRecord({...r,posted:null,postedAt:'',metricError:'',metricErrorCategory:''},{campaign:'Guru RTs',parent:'Guru RTs',type:'rt',ownLink:false,
     views:()=>M.na('RT impressions are not measured. The original post’s views are in its group.'),clicks:()=>M.na('Paid RTs have no tracked link.')}));
 
-  const experimentRecords=()=>(D.campaign('louis-experiments')?.rows||[]).filter(isBooking).map(r=>xRecord(r,{campaign:'Louis Experiments',parent:'Louis Experiments',type:r.format||'post',clicks:gtaClicks}));
+  const experimentRecords=()=>(D.campaign('louis-experiments')?.rows||[]).map(r=>xRecord(r,{campaign:'Louis Experiments',parent:'Louis Experiments',type:r.format||'post',clicks:gtaClicks}));
   const allPromotionRecords=()=>[...xaRecords(),...gtaRecords(),...ofRecords(),...guruRecords(),...experimentRecords()];
 
   /* ---------- campaign subpages ---------- */
@@ -983,7 +983,7 @@
     // Merge duplicate link/day readings, never sum snapshots of the same interval.
     // Prefer a complete interval over a partial one, then the newest verification.
     for(const r of [...overview,...(report?.activity||[])]){
-      const key=links.has(r.trackingUrl)?r.trackingUrl:byCode.get(String(r.code));
+      const key=links.has(r.trackingUrl)?r.trackingUrl:(r.trackingUrl&&String(r.code||'').startsWith('LOUIS_EXPERIMENTS-')?null:byCode.get(String(r.code)));
       if(!key||C.num(r.clicks)===null||!C.validDay(r.date)||r.date>reportDay())continue;
       const x=links.get(key),postId=C.postId(x.raw.postUrl);
       if(r.postId&&postId&&String(r.postId)!==String(postId))continue;
