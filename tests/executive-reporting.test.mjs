@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
 import {countPlannedAsPaid,refreshGtaMetrics} from '../netlify/functions/gta-report.mjs';
 import {applyPaymentDates,assignReportingDates,persistReportingDates} from '../netlify/lib/payment-dates.mjs';
-import {assembleCampaignOverview} from '../netlify/functions/campaign-overview.mjs';
+import {assembleCampaignOverview,withReportedSpend,groupArticleRtSpend} from '../netlify/functions/campaign-overview.mjs';
 import {latestMetricPostDays} from '../netlify/lib/metrics.mjs';
 import {mergeGtaViewHistory} from '../netlify/lib/gta-x-metrics.mjs';
 import {parseDirectory,parsePromotionDirectory,createDirectoryHandler} from '../netlify/functions/publisher-directory.mjs';
@@ -1130,4 +1130,40 @@ test('Discord monthly growth resets at the calendar month boundary and preserves
  assert.equal(partial.all.growth.value,-3);assert.equal(partial.all.growth.state,'partial');
  const noCurrent=app({campaigns:[]},{now,discord:{members:{history:history.slice(0,3)}}}).discordStats('2026-11-30','2026-12-01','2026-11-23','2026-11-29');
  assert.equal(noCurrent.all.growth.value,null);
+});
+
+
+test('strict paid-row ledger reconciles cached aggregates, paid unpublished rows and Guru originals',()=>{
+ const now='2026-12-01T19:00:00Z',week='2026-11-30',period={from:week,to:'2026-12-01'};
+ const meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
+ const mk=(i,extra={})=>({code:'paid-'+i,publisher:'Publisher '+i,campaign:'GTAQ2',sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceGid:697482283,sourceRow:i+8,cost:100,paid:true,posted:false,paidAt:week,trackingUrl:'https://example.com/p'+i,...meta,...extra});
+ const paid=Array.from({length:7},(_,i)=>mk(i)),unpaid=mk(7,{cost:500,paid:false,posted:true}),planned=mk(8,{paid:true,planned:true,cost:900}),truthy=mk(9,{paid:'TRUE',cost:1000}),missing=mk(10,{cost:null}),negative=mk(11,{cost:-50});
+ const q=[...paid,unpaid,planned,truthy];
+ const boost={id:'original',paid:true,posted:true,cost:5000,postUrl:url(2127410000000000000n)};
+ const rt={id:'rt',paid:true,posted:false,cost:200,...meta,sourceGid:1800113026,sourceRow:8};
+ const ov={campaigns:[campaign('gta-qrts',q,{paidSpendKnown:99999,paidCount:99}),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('gta-instagram',[]),campaign('x-articles',[],{paidSpendKnown:9999}),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[boost],{paidReposts:[rt,{...rt,id:'unpaid-rt',sourceRow:9,paid:false,cost:600}],paidSpendKnown:5600,paidCount:3})]};
+ const sum=C.campaignSummary(ov,'gta-vi');assert.equal(sum.spend.value,700);
+ assert.equal(C.campaignSummary(ov,'guru-promotion').spend.value,200);
+ assert.equal(C.campaignSummary(ov,'x-articles').spend.value,null);
+ assert.equal(C.paidLedger([...q,...paid]).known,700);
+ assert.equal(C.paidLedger([...q,missing,negative]).unknown,2);
+ assert.equal(C.paidLedger([...q,missing,negative]).paidCount,9);
+ assert.equal(C.spendOf(campaign('gta-qrts',[...q,missing,negative])).state,'partial');
+ assert.equal(C.financeSpend(q.map(r=>C.financeEntry({...r,reportingWeekStart:week})),period).value,700);
+ const a=app(ov,{now});
+ const spend=(page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Spend</span>')[1].split('</div></div>')[0];
+ for(const p of ['all-time','this-week']){
+  assert.ok(spend('home','overview',p).includes('$900.00'),p+' global overview');
+  assert.ok(spend('home','tracked',p).includes('$700.00'),p+' tracked');
+  assert.ok(spend('home','untracked',p).includes('$200.00'),p+' untracked');
+  assert.ok(spend('gta-vi','overview',p).includes('$700.00'),p+' GTA');
+  assert.ok(spend('guru-promotion','overview',p).includes('$200.00'),p+' Guru');
+ }
+ const normalized=withReportedSpend(ov);
+ assert.equal(normalized.campaigns.find(c=>c.id==='gta-qrts').paidSpendKnown,700);
+ assert.equal(normalized.campaigns.find(c=>c.id==='gta-qrts').paidCount,7);
+ assert.equal(normalized.campaigns.find(c=>c.id==='guru-rts').paidSpendKnown,200);
+ assert.equal(normalized.campaigns.find(c=>c.id==='x-articles').paidSpendKnown,null);
+ const group=groupArticleRtSpend([{...rt,sourcePostUrl:boost.postUrl},{...rt,sourcePostUrl:boost.postUrl},{...rt,id:'plan-rt',sourceRow:10,planned:true,cost:400,sourcePostUrl:boost.postUrl}]);
+ assert.equal(group.summary.paidSpendKnown,200);assert.equal(group.summary.paidCount,1);
 });
