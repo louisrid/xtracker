@@ -137,7 +137,7 @@
   const count=v=>C.num(v)===null?'':esc(C.full(v));
   const when=v=>v?esc(C.stamp(v)):'';
   // One restrained dash for an unavailable cell; the reason is available on hover, focus and to screen readers.
-  const dash=reason=>U.reasonButton('N/A',reason||'Not available.','fv-dash');
+  const dash=reason=>U.zeroCell(reason||'No verified reading.');
   const section=title=>'<h2 class="fv-section-title">'+esc(title)+'</h2>';
   const payState=r=>r.planned===true?'Planned':r.paid===true?'Paid':C.isGtaRow(r)&&C.num(r.cost)>0?'Committed':C.num(r.cost)!==null?'Unpaid':'';
   const payStatus=r=>{const s=payState(r);return s==='Paid'?U.status('Paid','good'):s?U.status(s):'';};
@@ -851,7 +851,7 @@
     return note+U.tablePanel({id:id+'-posts',title:'Paid Post Breakdown · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No dated paid posts in this period.',columns:[
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
       {key:'quantity',label:'Count',get:r=>M.value(r.quantity)},
-      {key:'date',label:'Payment / Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):r.day?esc(C.dayShort(r.day)+' '+r.day.slice(0,4))+(r.assumed?' (assigned)':''):'—',sort:r=>r.reportingWeek||r.day},
+      {key:'date',label:'Payment / Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):r.day?esc(C.dayShort(r.day)+' '+r.day.slice(0,4))+(r.assumed?' (assigned)':''):dash('No verified date.'),sort:r=>r.reportingWeek||r.day},
       {key:'spend',label:'Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
       {key:'post',label:'Post',type:'link',html:r=>r.link?U.extLink(r.link,'Open post',{iconOnly:true}):dash('No verified post link.')}
     ]},ts);
@@ -871,8 +871,8 @@
       columns:[
         {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
         ...(report.guruRtOnly||report.rtCount?[{key:'kind',label:'Type',type:'text',html:r=>r.rt?'RT':r.original?'Original':'Post'},{key:'quantity',label:'Count',get:r=>M.value(r.rt?r.quantity:r.count)}]:[]),
-        ...(!report.guruRtOnly?[{key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):'—',sort:r=>r.published}]:[]),
-        ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):'—',sort:r=>r.reportingWeek||r.published}]:[]),
+        ...(!report.guruRtOnly?[{key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):dash('No verified date.'),sort:r=>r.published}]:[]),
+        ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):dash('No verified date.'),sort:r=>r.reportingWeek||r.published}]:[]),
         ...(report.guruRtOnly?[{key:'spend',label:'Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
         ...(!allTime&&!report.guruRtOnly?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
         {key:'post',label:'Post',type:'link',html:r=>r.url?U.extLink(r.url,'Open original post',{iconOnly:true}):dash('No verified post link.')}
@@ -1249,7 +1249,7 @@
     navActive=active;
   }
   // Built-in campaign icon and colour, with any saved override from the campaign manager.
-  function look(key){const d=C.CAMPAIGNS.find(c=>c.key===key)||(key===VIRAL.key?VIRAL:null);const o=hooks.override?.(key);return {icon:o?.icon?glyphName(o.icon):(d.icon==='x'?'xmark':d.icon),color:o?.color||d.color};}
+  function look(key){const d=C.CAMPAIGNS.find(c=>c.key===key)||(key===VIRAL.key?VIRAL:null);const o=hooks.override?.(key);return {icon:o?.icon?glyphName(o.icon):(d.icon==='x'?'xmark':d.icon),color:['gta-vi','guru-promotion','louis-experiments'].includes(key)?d.color:(o?.color||d.color)};}
   // Use the saved campaign colour on every subpage and record view.
   function setTheme(shell,key,customColor){
     const color=customColor||(key==='home'?'pink':key==='discord'?'discord':key==='all-accounts'?'slate':NAV_ORDER.includes(key)?look(key).color:'slate');
