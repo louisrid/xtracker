@@ -337,7 +337,7 @@ test('reporting labels identify weekly vs lifetime course clicks and preserve an
   for(const name of ['Daily Course Clicks','Weekly Course Clicks','Monthly Course Clicks'])assert.ok(home.includes('>'+name+'<'));
   assert.doesNotMatch(home,/>Total Course Clicks</);assert.ok(discord.includes('>'+label+'<'));assert.ok(discord.includes('>Weekly History<'));assert.ok(discord.includes('fv-table-panel'));
  }
- for(const key of ['gta-vi','x-articles','viral-qrts','of-terms','guru-promotion']){const html=a.pages[key]({}).body;assert.ok(html.includes('>All-Time Listings<'),key);assert.ok(html.includes('fv-chart-scope'),key);}
+ for(const key of ['gta-vi','x-articles','viral-qrts','of-terms','guru-promotion','louis-experiments']){const html=a.pages[key]({}).body;assert.doesNotMatch(html,/All-Time Listings|is-placement-list/,key);assert.match(html,/aria-label="Conversions"/,key);assert.ok(html.includes('fv-chart-scope'),key);}
 });
 
 test('known campaign launch after a reporting window gives zero exposure, not fabricated CPC',()=>{
@@ -1200,7 +1200,9 @@ test('Louis Experiments: source rows, distinct bookings, package replies, paid l
  assert.match(strip(a,'louis-experiments','overview','last-week'),/\$0\.00/);
  assert.equal(a.parseHash('#louis-experiments').key,'louis-experiments');
  const html=a.pages['louis-experiments']({view:'overview'}).body;
- assert.match(html,/Video Post/);assert.match(html,/Reply Package/);assert.match(html,/\$300\.00/);assert.match(html,/0\/6 replies/);assert.match(html,/Conversions/);
+ assert.doesNotMatch(html,/is-placement-list|>Listings</);assert.match(html,/Conversions/);
+ const kyronis=a.accountRows(parsed.filter(r=>r.publisher==='kyronis_talks').map(raw=>({raw,account:raw.publisher,platform:'X',parent:'Louis Experiments',campaign:'Louis Experiments',type:raw.format==='video-post'?'Video Post':'Reply Package',price:raw.cost,paid:raw.paid,live:raw.posted,clicks:C.M.na('No clicks')})))[0];
+ const details=a.accountHistory(kyronis);assert.match(details,/Video Post/);assert.match(details,/Reply Package/);assert.match(details,/\$300\.00/);assert.match(details,/0\/6 replies/);
  assert.equal(a.periodTotals('2026-11-30','2026-12-01').spend.value,1300);
  assert.equal(a.periodTotals('2026-11-30','2026-12-01').paidPosts.value,8);
  const urls=replyIds.map(id=>'https://x.com/ridark_eth/status/'+id);
@@ -1270,4 +1272,30 @@ test('current server click histories are authoritative across device-local cache
  const ad=app(article,{now,dashboard:{activityReady:true,checkedAt:date+'T21:00:00Z',activity:[{code:ar.code,date,clicks:888}]}});
  assert.deepEqual(ad.dashboardClickSources(),app(article,{now}).dashboardClickSources());
  assert.equal(ad.dashboardClickSources()[1][1].find(p=>p.week===date)?.value,8);
+});
+
+
+test('compact conversion panels replace placement listings while keeping verified scope and accounts',()=>{
+ const now='2026-12-01T21:00:00Z',row={code:'test-paid',publisher:'Example',campaign:'GTAQ2',paid:true,posted:false,cost:100,trackingUrl:'https://example.com/paid',paidAt:'2026-12-01'};
+ const ov={campaigns:[campaign('gta-qrts',[row],{conversionSource:'VERIFIED',signups:13,kyc:7,earningCreators:2}),campaign('gta-originals',[]),campaign('gta-mandy',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[]}),campaign('louis-experiments',[])]};
+ const a=app(ov,{now});
+ const panel=html=>html.split('aria-label="Conversions"')[1]?.split('</section>')[0]||'';
+ for(const key of ['home','gta-vi','viral-qrts','x-articles','of-terms','guru-promotion','louis-experiments','discord']){
+  for(const period of ['all-time','this-week','last-week']){
+   const html=a.pages[key]({view:'overview',period}).body,p=panel(html);
+   assert.ok(p,key+' '+period+' conversions');assert.doesNotMatch(html,/is-placement-list|>All-Time Listings<|>Listings</);
+   for(const field of ['Signups','KYC','Earning Creators'])assert.ok(p.includes('>'+field+'<'),key+' '+field);
+   assert.equal((html.match(/aria-label="Conversions"/g)||[]).length,1);
+  }
+ }
+ const all=panel(a.pages['gta-vi']({view:'overview',period:'all-time'}).body);
+ for(const v of [13,7,2])assert.match(all,new RegExp('>'+v+'<'));
+ const week=panel(a.pages['gta-vi']({view:'tracked',period:'this-week'}).body);
+ assert.equal((week.match(/>0</g)||[]).length,3);assert.match(week,/No verified dated conversion data/);
+ const noSource=panel(a.pages['louis-experiments']({view:'overview',period:'all-time'}).body);
+ assert.equal((noSource.match(/>0</g)||[]).length,3);assert.match(noSource,/Not connected/);
+ const home=panel(a.pages.home({view:'overview',period:'all-time'}).body);assert.match(home,/deduplicated/);assert.equal((home.match(/>0</g)||[]).length,3);
+ assert.match(a.pages['all-accounts']({}).body,/id="acc-table"/);
+ assert.match(a.pages.discord({}).body,/Weekly History/);
+ assert.equal(a.periodTotals('2026-11-30','2026-12-01').spend.value,100);
 });
