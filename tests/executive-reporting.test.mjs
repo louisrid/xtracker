@@ -334,7 +334,8 @@ test('reporting labels identify weekly vs lifetime course clicks and preserve an
  for(const period of ['this-week','last-week','all-time']){
   const label=period==='all-time'?'Total Course Clicks':'Weekly Course Clicks';
   const home=a.pages.home({view:period}).body,discord=a.pages.discord({period}).body;
-  assert.ok(home.includes('>'+label+'<'));assert.ok(discord.includes('>'+label+'<'));assert.ok(discord.includes('>Weekly History<'));assert.ok(discord.includes('fv-table-panel'));
+  for(const name of ['Daily Course Clicks','Weekly Course Clicks','Monthly Course Clicks'])assert.ok(home.includes('>'+name+'<'));
+  assert.doesNotMatch(home,/>Total Course Clicks</);assert.ok(discord.includes('>'+label+'<'));assert.ok(discord.includes('>Weekly History<'));assert.ok(discord.includes('fv-table-panel'));
  }
  for(const key of ['gta-vi','x-articles','viral-qrts','of-terms','guru-promotion']){const html=a.pages[key]({}).body;assert.ok(html.includes('>All-Time Listings<'),key);assert.ok(html.includes('fv-chart-scope'),key);}
 });
@@ -1234,4 +1235,39 @@ test('Louis reply package provider calls use one tracking link, earliest reply, 
  assert.equal(shared.summary.paidSpend,500);assert.equal(shared.shortIo.linkCount,1);assert.equal(shared.shortIo.postPublicationTotal,null);assert.ok(shared.publishers.every(r=>r.clicks===null));
  const ov=assembleCampaignOverview({gta:{data:{ready:true,publishers:[],originals:{ready:true,publishers:[]},experiments:{...result,id:'LOUIS_EXPERIMENTS',ready:true}}}});
  const c=ov.campaigns.find(c=>c.id==='louis-experiments');assert.equal(c.paidSpendKnown,400);assert.equal(c.publishedPosts,3);assert.equal(c.views,300);assert.equal(c.postPublicationClicks,20);
+});
+
+
+test('dashboard Discord clicks use UK calendar day, week and month without lifetime duplication',()=>{
+ const now='2026-12-01T21:07:00Z',today='2026-12-01',ws='2026-11-30',lws='2026-11-23',lwe='2026-11-29';
+ const clicks={total:200,last7Days:80,daysTotal:100,checkedAt:now,days:{'2026-11-20':10,'2026-11-24':20,'2026-11-29':30,'2026-11-30':15,'2026-12-01':25,'2026-12-02':999}};
+ const a=app({campaigns:[]},{now,discord:{clicks}});
+ const d=a.discordStats(ws,today,lws,lwe);
+ for(const stats of [d.all,d.week]){
+  assert.equal(stats.dailyCourseClicks.value,25);assert.equal(stats.weeklyCourseClicks.value,40);assert.equal(stats.monthlyCourseClicks.value,25);
+  assert.equal(stats.weeklyCourseClicks.state,'partial');
+ }
+ assert.equal(d.last.dailyCourseClicks.value,30);assert.equal(d.last.weeklyCourseClicks.value,50);assert.equal(d.last.monthlyCourseClicks.value,60);
+ assert.equal(d.all.clicks.value,200);
+ const html=a.pages.home({view:'overview',period:'all-time'}).body.split('aria-label="Discord metrics"')[1].split('</section>')[0];
+ for(const label of ['Members','Daily Growth','Monthly Growth','Daily Course Clicks','Weekly Course Clicks','Monthly Course Clicks'])assert.ok(html.includes('>'+label+'<'));
+ assert.equal((html.match(/class="fv-metric"/g)||[]).length,6);
+ assert.doesNotMatch(html,/>Total Course Clicks</);
+ const missing=app({campaigns:[]},{now,discord:{clicks:{total:200,checkedAt:'2026-11-30T20:00:00Z',days:{'2026-11-30':15},daysTotal:15}}}).discordStats(ws,today,lws,lwe);
+ assert.equal(missing.all.dailyCourseClicks.value,null);assert.equal(missing.all.weeklyCourseClicks.value,15);assert.equal(missing.all.monthlyCourseClicks.value,null);
+});
+test('current server click histories are authoritative across device-local caches',()=>{
+ const now='2026-12-01T21:00:00Z',date='2026-12-01',link='https://createmyai.app/test',post='https://x.com/publisher/status/'+String((BigInt(Date.parse(date+'T10:00:00Z')-1288834974657)<<22n)+1n);
+ const r={code:'new-code',campaign:'GTAM',publisher:'Publisher',paid:true,posted:true,postUrl:post,trackingUrl:link,cost:35,clicks:16,paidAt:date};
+ const fresh={code:r.code,trackingUrl:link,date,clicks:16,end:date+'T20:00:00Z',at:date+'T20:01:00Z'};
+ const ov={clickHistoryVersion:2,campaigns:[campaign('gta-mandy',[r],{clickHistory:[fresh],clickHistoryReady:true,clickHistoryCheckedAt:fresh.at})]};
+ const desktop=app(ov,{now,gta:{mandy:{activity:[{...fresh,clicks:999,end:date+'T21:00:00Z',at:date+'T21:00:00Z'}]}}});
+ const mobile=app(ov,{now});
+ assert.deepEqual(desktop.dashboardClickSources(),mobile.dashboardClickSources());
+ assert.equal(desktop.dashboardClickSources()[0][1].find(p=>p.week===date)?.value,16);
+ const ar={code:'A01-P01',paid:true,posted:true,cost:50,clicks:8,postUrl:post,trackingUrl:'https://example.com/article'};
+ const article={clickHistoryVersion:2,campaigns:[campaign('x-articles',[ar],{trackedClicks:8,clickHistoryReady:true,clickHistoryCheckedAt:fresh.at,clickHistory:[{code:ar.code,date,clicks:8}]})]};
+ const ad=app(article,{now,dashboard:{activityReady:true,checkedAt:date+'T21:00:00Z',activity:[{code:ar.code,date,clicks:888}]}});
+ assert.deepEqual(ad.dashboardClickSources(),app(article,{now}).dashboardClickSources());
+ assert.equal(ad.dashboardClickSources()[1][1].find(p=>p.week===date)?.value,8);
 });
