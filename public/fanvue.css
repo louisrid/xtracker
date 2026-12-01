@@ -3285,26 +3285,21 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 .fv-marker[style="background:#EFFF00"],.fv-marker[style="background:#39FF14"]{color:#000}
 #fvShell .fv-table .fv-dash,#fvShell .fv-panel .fv-dash{color:#FFF;font-variant-numeric:tabular-nums}
 
-/* Dashboard navigation retains its normal inactive style.
-   Selected/hovered Dashboard uses its own pink, never the current campaign accent. */
-#fvShell .fv-sidebar .fv-nav-item[href="#home"]{--fv-icon:#FFF}
-#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"],
-#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]{background:#171217;box-shadow:inset 0 0 0 2px #F0357C;color:#FFF}
-#fvShell .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon,
-#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"] .fv-icon{color:#F0357C}
-@media(hover:hover) and (pointer:fine){
- #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:not([aria-current="page"]):hover,
- #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"][aria-current="page"]:hover{background:#211219;box-shadow:inset 0 0 0 2px #F0357C;color:#FFF;transform:none}
- #fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:hover .fv-icon{color:#F0357C}
-}
-#fvShell[data-campaign-theme] .fv-sidebar .fv-nav-item[href="#home"]:focus-visible{outline-color:#F0357C}
-/* Back is always black with neon-pink ink and outline. */
+/* Dashboard: permanent pink icon; pink outline only when selected. */
+#fvShell #fvNav .fv-nav-item[href="#home"]{--fv-icon:#F0357C}
+#fvShell #fvNav .fv-nav-item[href="#home"] .fv-icon{color:#F0357C}
+#fvShell #fvNav .fv-nav-item[href="#home"]:not([aria-current="page"]),
+#fvShell #fvNav .fv-nav-item[href="#home"]:not([aria-current="page"]):hover{border:0;box-shadow:none;background:transparent}
+#fvShell #fvNav .fv-nav-item[href="#home"][aria-current="page"],
+#fvShell #fvNav .fv-nav-item[href="#home"][aria-current="page"]:hover{border:0;background:#000;box-shadow:inset 0 0 0 2px #F0357C;color:#FFF}
+#fvShell #fvNav .fv-nav-item[href="#home"]:focus-visible{outline-color:#F0357C}
+/* Back is always black with white ink and outline, independent of campaign. */
 #fvShell #mainContent #fvBack:not([hidden]),
 #fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]),
-#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]):hover{background:#000;border-color:#FF1493;color:#FF1493;box-shadow:none;transform:none}
+#fvShell[data-campaign-theme] #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]):hover{background:#000;border-color:#FFF;color:#FFF;box-shadow:none;transform:none}
 #fvShell #mainContent #fvBack .fv-icon,
-#fvShell #mainContent #fvBack:hover .fv-icon{color:#FF1493}
-#fvShell[data-campaign-theme] #mainContent #fvBack:focus-visible{outline-color:#FF1493}
+#fvShell #mainContent #fvBack:hover .fv-icon{color:#FFF}
+#fvShell[data-campaign-theme] #mainContent #fvBack:focus-visible{outline-color:#FFF}
 @media(min-width:768px){
  #fvShell #mainContent #fvBack:not([hidden]){margin-bottom:32px}
 }
