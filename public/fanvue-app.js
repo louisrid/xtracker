@@ -1436,7 +1436,7 @@
   const refreshScopes={'home':'all','all-accounts':'accounts','gta-vi':'gta','viral-qrts':'gta','x-articles':'x','of-terms':'of','guru-promotion':'boosts','louis-experiments':'gta','discord':'discord'};
   const scopeForRoute=()=>current.kind==='added'?'registry':refreshScopes[current.kind==='records'?RECORDS[current.key]?.parent:current.key]||'summary';
   const busyJob=j=>!!j&&['queued','running'].includes(j.state);
-  const REFRESH_RESET_MS=5*60_000,REFRESH_STALE_MS=30_000,REFRESH_SYNC_MS=20000;
+  const REFRESH_RESET_MS=5*60_000,REFRESH_STALE_MS=30_000,REFRESH_SYNC_MS=90000;
   const finishedRecently=j=>{const at=Date.parse(j?.finishedAt||'');return Number.isFinite(at)&&Date.now()-at<REFRESH_RESET_MS;};
   const currentJob=j=>busyJob(j)&&(!Number.isFinite(j.expiresAt)||j.expiresAt>Date.now());
   const allJob=j=>j?.scope==='all'||j?.scope==='accounts';
@@ -1444,8 +1444,10 @@
   const legacySelectors='#refreshXStats,#reloadAllButton,#gtaRefreshButton,#discordRefreshButton,#reportingRefreshButton,[data-refresh]';
   const scopeForLegacy=e=>e.id==='reloadAllButton'?'all':e.id==='gtaRefreshButton'?'gta':e.id==='discordRefreshButton'?'discord':e.id==='reportingRefreshButton'?'summary':e.dataset.refresh==='boosts'?'boosts':e.dataset.refresh==='of'?'of':'x';
   let refreshStarting=false,refreshReading=null,lastRefreshRead=0,lastRefreshConfirmed=0,syncedRefreshId='',syncedRefreshResult=null,refreshSync=null,refreshGeneration=0,refreshDeployment='',refreshHiddenAt=0;
+  let retryRefreshId='',retryRefreshAt=0,retriedRefreshId='';
   function resetRefreshState(){
     refreshGeneration++;
+    if(refreshSync?.id===syncedRefreshId)syncedRefreshId='';
     refreshReading?.controller.abort();refreshReading=null;
     refreshStarting=false;refreshSync=null;activeRefresh=null;lastRefreshRead=0;lastRefreshConfirmed=0;
     syncRefreshUI();
@@ -1510,11 +1512,15 @@
     // A newly opened page starts idle, even when a recent job completed.
     activeRefresh=observed?(job.id===syncedRefreshId?syncedRefreshResult||job:job):null;
     syncRefreshUI();
-    if(job.id===syncedRefreshId||refreshSync?.id===job.id)return;
+    // A device may lose its connection while downloading a completed job's
+    // saved reports. Allow one read-only retry; never restart provider work.
+    const retry=job.id===retryRefreshId&&Date.now()>=retryRefreshAt&&job.id!==retriedRefreshId;
+    if((job.id===syncedRefreshId&&!retry)||refreshSync?.id===job.id)return;
+    if(retry){retriedRefreshId=job.id;retryRefreshId='';}
     const token={id:job.id,generation:refreshGeneration};
     refreshSync=token;syncedRefreshId=job.id;syncedRefreshResult=job;
     void (async()=>{
-      let result=job,timer;
+      let result=job,timer,hydrationFailed=false;
       try{
         const scopes=job.scope==='all'||job.scope==='accounts'?['x','gta','of','boosts']:job.scope==='x'?['x','of','boosts']:['gta','of','boosts'].includes(job.scope)?[job.scope]:[];
         const calls=[];
@@ -1522,13 +1528,14 @@
         if(job.scope!=='discord'&&D.rep()?.syncVerifiedRefresh)calls.push(D.rep().syncVerifiedRefresh());
         if(job.snapshot&&D.rep()?.acceptDiscordRefresh)D.rep().acceptDiscordRefresh(job.snapshot);
         if(job.scope==='accounts'||job.scope==='all')calls.push(loadDirectory());
-        if(job.scope==='registry')calls.push(window.FanvueCampaigns?.load?.());
+        if(job.scope==='registry'||job.scope==='all'||job.scope==='accounts')calls.push(window.FanvueCampaigns?.load?.());
         const outcomes=await Promise.race([Promise.allSettled(calls),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),REFRESH_SYNC_MS);})]);
-        if(!outcomes||outcomes.some(x=>x.status==='rejected'||x.value===false))result={...job,state:'failed',issues:[...(job.issues||[]),'Saved reports could not all be reloaded in this tab.']};
-      }catch{result={...job,state:'failed',issues:[...(job.issues||[]),'Saved reports could not all be reloaded in this tab.']};}
+        if(!outcomes||outcomes.some(x=>x.status==='rejected'||x.value===false)){hydrationFailed=true;result={...job,state:'failed',issues:[...(job.issues||[]),'Saved reports could not all be reloaded in this tab.']};}
+      }catch{hydrationFailed=true;result={...job,state:'failed',issues:[...(job.issues||[]),'Saved reports could not all be reloaded in this tab.']};}
       finally{clearTimeout(timer);}
       if(refreshSync!==token||token.generation!==refreshGeneration)return;
       refreshSync=null;syncedRefreshResult=result;
+      if(hydrationFailed&&!retry){retryRefreshId=job.id;retryRefreshAt=Date.now()+30_000;}else if(retryRefreshId===job.id){retryRefreshId='';}
       if(activeRefresh?.id===job.id&&!busyJob(activeRefresh))activeRefresh=result;
       try{rerender();}finally{syncRefreshUI();}
     })();
@@ -1721,12 +1728,20 @@
     window.setInterval(()=>U.refreshAges(page),1000);
     $('fvRefresh').addEventListener('click',()=>void onRefresh());
     document.addEventListener('click',e=>{const button=e.target.closest?.(legacySelectors);if(!button)return;e.preventDefault();e.stopImmediatePropagation();void onRefresh(scopeForLegacy(button));},true);
+    // Registry and publisher directory were previously only loaded on entry.
+    // Re-read shared saved state on visible devices without launching refresh jobs.
+    const syncPassiveMetadata=()=>{
+      if(document.hidden||historical()||refreshStarting||currentJob(activeRefresh))return;
+      void window.FanvueCampaigns?.syncIfDue?.();
+      void window.FanvueDirectory?.syncIfDue?.();
+    };
     const wakeRefresh=()=>{
       if(document.hidden){if(!refreshHiddenAt)refreshHiddenAt=Date.now();return;}
       checkLiveRollover();
       const now=Date.now();
       if((refreshHiddenAt&&now-refreshHiddenAt>=REFRESH_RESET_MS)||(lastRefreshRead&&now-lastRefreshRead>=REFRESH_RESET_MS))resetRefreshState();
       refreshHiddenAt=0;
+      syncPassiveMetadata();
       void pullRefreshStatus();
     };
     document.addEventListener('visibilitychange',wakeRefresh);
@@ -1737,6 +1752,7 @@
       checkLiveRollover();
       if((refreshHiddenAt&&Date.now()-refreshHiddenAt>=REFRESH_RESET_MS)||(lastRefreshRead&&Date.now()-lastRefreshRead>=REFRESH_RESET_MS)){wakeRefresh();return;}
       if(activeRefresh&&!busyJob(activeRefresh)&&activeRefresh.finishedAt&&!finishedRecently(activeRefresh)){activeRefresh=null;syncRefreshUI();}
+      syncPassiveMetadata();
       if(Date.now()-lastRefreshRead>=(busyJob(activeRefresh)?2000:12000))void pullRefreshStatus();
     },2000);
     void pullRefreshStatus();
