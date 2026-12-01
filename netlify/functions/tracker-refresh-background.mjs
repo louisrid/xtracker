@@ -14,7 +14,7 @@ import registry from './campaign-registry.mjs';
 const gone=e=>/not_found|HTTP 404/i.test(String(e?.category||'')+' '+String(e?.error||''));
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function healthyGta(report){
-  return [report,report.originals,report.mandy,report.instagram].filter(Boolean).every(r=>{
+  return [report,report.originals,report.mandy,report.instagram,report.experiments].filter(Boolean).every(r=>{
     const x=r.xStatus,short=r.shortIo,deleted=(x?.errors||[]).filter(gone).length;
     return !r.sourceStale&&!r.warning&&!(x?.errors||[]).some(e=>!gone(e))&&!(x?.unverified>deleted)&&
       !(Array.isArray(short?.links)&&short.links.length?short.links.some(p=>p.clickError||p.stale||p.publicationStale||(p.attributed&&p.attributionError)):short?.errors||short?.stale);
@@ -49,7 +49,7 @@ export default async function handler(req){
       }
       if(job?.state!=='complete')return {ok:false,issue:'GTA refresh incomplete; saved readings retained'};
       const res=await fetch(request('gta-report?job='+encodeURIComponent(id)),{signal:AbortSignal.timeout(30000),cache:'no-store'});
-      const report=await res.json();return {ok:res.ok&&report.ready===true&&healthyGta(report),issue:'Some GTA VI readings remain unverified'};
+      const report=await res.json();return {ok:res.ok&&report.ready===true&&healthyGta(report),issue:'Some GTA VI or Louis Experiments readings remain unverified'};
     }
     if(name==='of'||name==='of-read'){
       const data=await read(ofReport,'of-report?refresh=1',name==='of'?'POST':'GET');
