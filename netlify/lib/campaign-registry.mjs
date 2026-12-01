@@ -9,10 +9,10 @@ export const MAX_BODY_BYTES=16_384;
 export const MAX_CAMPAIGNS=60;
 export const ICONS=Object.freeze(['megaphone','sparkles','layers','gamepad','rocket','target','trending-up','video','image','mic','music','star',
   'heart','gift','tag','users','user-plus','link','globe','newspaper','book','graduation-cap','zap','flag']);
-export const COLORS=Object.freeze(['slate','blue','cyan','teal','green','amber','pink','violet']);
+export const COLORS=Object.freeze(['slate','blue','cyan','teal','green','amber','pink','violet','purple']);
 export const STATUSES=Object.freeze(['Planned','Live','Paused','Ended']);
 export const CURRENCIES=Object.freeze(['USD','GBP','EUR']);
-export const BUILT_IN=Object.freeze(['x-articles','gta-vi','of-terms','cis','guru-promotion']);
+export const BUILT_IN=Object.freeze(['x-articles','gta-vi','of-terms','cis','guru-promotion','louis-experiments']);
 // Slugs must never shadow an existing page or route name.
 const RESERVED=new Set([...BUILT_IN,'home','discord','dashboard','new','edit','archived','campaign','campaigns','placements','accounts','x-rts']);
 export const SLUG=/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
