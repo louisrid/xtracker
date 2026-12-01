@@ -1064,3 +1064,23 @@ test('paid posts are the sole visible post-count measure, including accounts wit
  const records=[make(1,true,false,2),make(2,true,true),make(3,false,true)];
  assert.equal(a.accountRows(records)[0].posts,3);
 });
+
+
+test('assigned campaign sheets control tracked weekly spend across rollover and stale row dates',()=>{
+ const metadata=(week,cutoff)=>({sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:cutoff});
+ const q=Array.from({length:7},(_,i)=>({code:'q2-'+i,campaign:'GTAQ2',sourceGid:697482283,sourceTab:'X Accounts 17 (GTA VI QRTs V2)',sourceRow:8+i,trackingUrl:'https://example.com/q2-'+i,publisher:'Account '+i,cost:100,paid:true,posted:i<5,paidAt:i===6?'2026-12-07':'2026-11-30',...metadata('2026-11-30','2026-12-06'),reportingNoSpendWeeks:['2026-11-30']}));
+ const mandy={code:'mandy',campaign:'GTAM',sourceGid:1700251126,sourceTab:'X Accounts 16 (Mandy QRTs)',sourceRow:8,trackingUrl:'https://example.com/mandy',paid:true,cost:1980,paidAt:'2026-12-01',...metadata('2026-11-23','2026-11-30')};
+ const guru={id:'rt1',sourceGid:1800113026,sourceTab:'X Accounts 18 (Guru RTs V2)',sourceRow:8,paid:true,cost:200,posted:false,paidAt:'2026-12-01',...metadata('2026-11-30','2026-12-06')};
+ const ov={reportingDatePolicyVersion:2,campaigns:[campaign('gta-qrts',q),campaign('gta-mandy',[mandy]),campaign('gta-originals',[]),campaign('gta-instagram',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[guru]})]};
+ const a=app(ov,{now:'2026-12-01T12:00:00Z'});
+ const spendTile=(a,view,period)=>a.pages.home({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Spend</span>')[1].split('</div></div>')[0];
+ assert.ok(spendTile(a,'tracked','this-week').includes(C.money(700)),'tracked this week');
+ assert.ok(spendTile(a,'untracked','this-week').includes(C.money(200)),'untracked this week');
+ assert.ok(spendTile(a,'overview','this-week').includes(C.money(900)),'overview this week');
+ assert.ok(spendTile(a,'tracked','last-week').includes(C.money(1980)),'tracked last week');
+ assert.equal(applyPaymentDates(ov).campaigns[0].rows[6].paidAt,'2026-12-07');
+ const stale={...ov,stale:true,campaigns:ov.campaigns.map(c=>c.id==='gta-qrts'?{...c,rows:[],sourceStale:true}:c)};
+ const missing=spendTile(app(stale,{now:'2026-12-01T12:00:00Z'}),'tracked','this-week');
+ assert.doesNotMatch(missing,/\$0\.00/);
+ assert.ok(missing.includes('–'),'unverified spend is not zero');
+});
