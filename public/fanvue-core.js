@@ -568,9 +568,9 @@
   /* Built-in campaign definitions: presentation names only; source IDs unchanged. */
   const CAMPAIGNS=[
     {key:'x-articles',name:'X Articles',icon:'x',color:'white',ids:['x-articles','article-rts']},
-    {key:'gta-vi',name:'GTA VI',icon:'gamepad',color:'violet',ids:['gta-qrts','gta-originals','gta-instagram','gta-mandy']},
+    {key:'gta-vi',name:'GTA VI',icon:'gamepad',color:'purple',ids:['gta-qrts','gta-originals','gta-instagram','gta-mandy']},
     {key:'of-terms',name:'OF Terms',icon:'layers',color:'blue',ids:['of-terms']},
-    {key:'guru-promotion',name:'Guru RTs',icon:'megaphone',color:'pink',ids:['guru-rts']},
+    {key:'guru-promotion',name:'Guru RTs',icon:'megaphone',color:'neon-green',ids:['guru-rts']},
     {key:'louis-experiments',name:'Louis Experiments',icon:'zap',color:'neon-yellow',ids:['louis-experiments']}
   ];
   const PALETTE={
@@ -578,7 +578,7 @@
     cyan:{icon:'#4FC3D9',fill:'#0E7490',label:'Cyan'},teal:{icon:'#3CC7B0',fill:'#0F766E',label:'Teal'},
     green:{icon:'#5FC98A',fill:'#15803D',label:'Green'},amber:{icon:'#E9B44C',fill:'#B45309',label:'Amber'},
     pink:{icon:'#EE7DB8',fill:'#BE185D',label:'Pink'},violet:{icon:'#A994F0',fill:'#6D28D9',label:'Violet'},
-    purple:{icon:'#C084FC',fill:'#9333EA',label:'Purple'},'neon-yellow':{icon:'#EFFF00',fill:'#EFFF00',label:'Neon Yellow'},white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
+    purple:{icon:'#C084FC',fill:'#9333EA',label:'Purple'},'neon-yellow':{icon:'#EFFF00',fill:'#EFFF00',label:'Neon Yellow'},'neon-green':{icon:'#39FF14',fill:'#39FF14',label:'Neon Green'},white:{icon:'#FFFFFF',fill:'#000000',label:'White'}
   };
 
   // All displayed efficiency metrics use exactly the reported inputs, not a
