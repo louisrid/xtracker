@@ -50,17 +50,27 @@
   const valid=d=>d?.ok===true&&Array.isArray(d.campaigns)&&d.builtIns&&typeof d.builtIns==='object';
   const saved=window.XTrackerLastGood?.read('campaign-registry',valid);
   if(saved?.payload){Object.assign(reg,{campaigns:saved.payload.campaigns,builtIns:saved.payload.builtIns});}
-  function apply(data){reg.campaigns=data.campaigns;reg.builtIns=data.builtIns||{};if(Array.isArray(data.archived))reg.archived=data.archived;reg.loaded=true;reg.error='';}
-  async function load(){
-    try{
-      const res=await fetch(ENDPOINT,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      const data=await res.json();
-      if(!res.ok||!valid(data))throw new Error(data?.error||'Campaign registry unavailable');
-      apply(data);window.XTrackerLastGood?.write('campaign-registry',{ok:true,campaigns:data.campaigns,builtIns:data.builtIns},valid);
-    }catch(e){reg.error=String(e.message||e);reg.loaded=true;}
-    window.FanvueApp?.rerender?.(true);
-    return !reg.error;
+  let registryLoading=null,registryAttemptAt=0,registryRevision=0;
+  const registrySignature=()=>JSON.stringify([reg.campaigns,reg.builtIns,reg.loaded,reg.error]);
+  function apply(data){registryRevision++;reg.campaigns=data.campaigns;reg.builtIns=data.builtIns||{};if(Array.isArray(data.archived))reg.archived=data.archived;reg.loaded=true;reg.error='';}
+  function load(){
+    if(registryLoading)return registryLoading;
+    registryAttemptAt=Date.now();
+    const revision=registryRevision,before=registrySignature();
+    registryLoading=(async()=>{
+      try{
+        const res=await fetch(ENDPOINT,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+        const data=await res.json();
+        if(!res.ok||!valid(data))throw new Error(data?.error||'Campaign registry unavailable');
+        if(revision!==registryRevision)return true;
+        apply(data);window.XTrackerLastGood?.write('campaign-registry',{ok:true,campaigns:data.campaigns,builtIns:data.builtIns},valid);
+        return true;
+      }catch(e){if(revision!==registryRevision)return true;reg.error=String(e.message||e);reg.loaded=true;return false;}
+      finally{registryLoading=null;if(before!==registrySignature())window.FanvueApp?.rerender?.(true);}
+    })();
+    return registryLoading;
   }
+  function syncIfDue(){if(document.hidden||Date.now()-registryAttemptAt<60_000)return registryLoading||Promise.resolve(!reg.error);return load();}
   const viewRegistry=()=>window.FanvueApp?.reportingDate?.registry?.()||reg;
   const find=slug=>reg.campaigns.find(c=>c.slug===slug)||null;
   const findView=slug=>(viewRegistry().campaigns||[]).find(c=>c.slug===slug)||null;
@@ -314,6 +324,6 @@
     window.addEventListener('xtracker:unlocked',()=>A.rerender(true));
     void load();
   }
-  window.FanvueCampaigns=Object.freeze({render,load,state:reg,open:begin});
+  window.FanvueCampaigns=Object.freeze({render,load,syncIfDue,state:reg,open:begin});
   if(typeof document!=='undefined'&&window.FanvueApp){bind();install();}
 })();
