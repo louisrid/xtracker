@@ -96,7 +96,7 @@ export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resol
    // links can be measured before the full package is completed.
    const posted=sheetPosted||(isReply&&urls.length>0);
    const paidAt=paymentDay(val(cell('PAID DATE'))),payment=paid&&!paidAt?paymentDetailsDate(val(cell('PAYMENT DETAILS')),cost):{};
-   rows.push({code:def.id+'-'+def.gid+'-'+i,campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,...metadata,platform:'x',
+   rows.push({code:def.id+'-'+def.gid+'-'+i+'-'+createHash('sha256').update(trackingUrl||profileUrl||publisher).digest('hex').slice(0,12),campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,...metadata,platform:'x',
     format:isReply?'reply-package':/\bvideo\b/i.test(notes)?'video-post':'post',publisher,profileUrl,trackingUrl,notes,cost,paid,sheetPosted,posted,
     packageTarget:target,purchasedPosts:isReply?(target??1):1,publishedReplyCount:isReply?urls.length:null,
     postUrl:urls[0]||'',postUrls:urls,paidAt:paidAt||payment.paidAt||'',...payment,clicks:null});
