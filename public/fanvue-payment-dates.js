@@ -77,12 +77,12 @@ const ownerWeeks=[
  {gid:274433746,tabs:['X Accounts 12 (GTA)'],week:'2026-11-16',cutoff:'2026-11-30',confirmedOn:'30 Nov 2026'}
 ];
 function ownerWeekRule(row){
- const actualPaid=paymentDay(row?.paidAt);
  if(row?.sourceReportingWeekPolicy==='unassigned')return null;
  if(row?.sourceReportingWeekPolicy==='assigned'){
    const week=paymentDay(row.sourceReportingWeekStart),cutoff=paymentDay(row.sourceReportingWeekCutoff);
    if(!week||!cutoff||new Date(week+'T12:00:00Z').getUTCDay()!==1||cutoff<week)return null;
-   return actualPaid&&actualPaid>cutoff?null:{week,cutoff,confirmedOn:'spreadsheet metadata'};
+   // An explicitly assigned sheet is a reporting batch, not an individual payment-date filter.
+   return {week,cutoff,confirmedOn:'spreadsheet metadata'};
  }
  const gid=Number(row?.sourceGid),tab=String(row?.sourceTab||'').trim().toLowerCase();
  const rule=ownerWeeks.find(w=>w.gid===gid)||ownerWeeks.find(w=>w.tabs.some(t=>t.toLowerCase()===tab));
@@ -105,7 +105,7 @@ function reconcileRow(row,campaign,paidRepost=false){
    return {...r,reportingWeekStart:'2026-11-23',reportingWeekSource:'Owner-confirmed Guru RT batch (29 Nov 2026)',reportingNoSpendWeeks:[]};
  if(week){
    const {reportingUndatedHistorical,...classified}=r;
-   return {...classified,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week ('+(rule.confirmedOn||'29 Nov 2026')+')'};
+   return {...classified,reportingWeekStart:week,reportingWeekSource:'Owner-confirmed source sheet reporting week ('+(rule.confirmedOn||'29 Nov 2026')+')',...(tagged?{reportingNoSpendWeeks:[]}: {})};
  }
  // Fixed owner-confirmed zero spend weeks, not a deletion of historical costs.
  if((campaign.id==='x-articles'&&campaign.source==='ARTICLE_TRACKER')||
