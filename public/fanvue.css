@@ -3249,3 +3249,6 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord:hover{background:var(--fv-community-fill);border-color:var(--fv-community-edge);box-shadow:none;filter:none}
 #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-panel-head:hover{background:transparent;border:0;box-shadow:none}
 #fvShell[data-campaign-theme] #fvPage.fv-dashboard-layout>.fv-panel.fv-home-discord>.fv-home-community-strip>.fv-metric:nth-child(n):hover{background:var(--fv-community-card);border-color:var(--fv-community-card-edge);border-left-color:#B5BCFF;box-shadow:none;filter:none}
+
+/* Distinct campaign theme; existing violet GTA theme stays unchanged. */
+#fvShell[data-campaign-theme="purple"]{--fv-accent:#C084FC;--fv-theme-fill:#9333EA;--fv-outline:#B78AE5;--fv-selection:#E9C6FF;--fv-theme-tint:#321742;--fv-hover-column:#09050D;--fv-hover-cell:#271634;--fv-hover-line:#A875D3;--fv-hover-outline:#E6C1FF;}
