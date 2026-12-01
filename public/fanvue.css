@@ -3311,3 +3311,15 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 @media(max-width:767px){
  #fvShell #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]) + #fvHeader{grid-template-rows:44px 44px;gap:22px;height:110px;min-height:110px;max-height:110px}
 }
+
+/* Shared compact conversion card, aligned with the existing campaign support panels. */
+#fvShell #fvPage>.fv-conversions-panel{width:100%;min-width:0;max-width:100%}
+#fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+#fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics>div:nth-child(n){min-width:0;padding:10px 16px;border:0;border-right:1px solid var(--fv-divider);border-radius:0;background:transparent}
+#fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics>div:last-child{border-right:0}
+#fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics>div>span{white-space:normal;line-height:1.2;color:#FFF}
+#fvShell #fvPage>.fv-conversions-panel .fv-inline-metrics b,#fvShell #fvPage>.fv-conversions-panel .fv-inline-metrics b .fv-num{font-size:var(--fv-fs-l);font-weight:var(--fv-w-black);color:#FFF}
+@media(max-width:767px){
+ #fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics>div:nth-child(n){padding:10px 8px}
+ #fvShell #fvPage>.fv-conversions-panel>.fv-inline-metrics>div>span{font-size:var(--fv-fs-s);min-height:2.4em}
+}
