@@ -16,15 +16,15 @@
   const txt=v=>String(v??'');
   const esc=v=>txt(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
-  const format=v=>num(v)===null?'—':new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(Number(v));
-  const usd=v=>num(v)===null?'—':'$'+new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v));
+  const format=v=>num(v)===null?'0':new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(Number(v));
+  const usd=v=>num(v)===null?'$0.00':'$'+new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v));
   const date=v=>{if(!v)return 'Not yet verified';const t=Date.parse(v);return Number.isNaN(t)?'Not yet verified':new Date(t).toLocaleString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})+' UK';};
   const url=value=>{try{const u=new URL(txt(value));return u.protocol==='https:'?u.href:'';}catch{return '';}};
   const link=(u,label)=>{const href=url(u);return href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':'<span class="rpt-missing">Not supplied</span>';};
   const item=id=>state.data?.campaigns?.find(c=>c.id===id);
   const list=()=>state.data?.campaigns||[];
   const hasFeed=c=>!!c&&c.source!=='NOT_CONNECTED'&&c.source!=='UNAVAILABLE'&&!c.unavailable;
-  const published=c=>hasFeed(c)?format(c.published):'—';
+  const published=c=>hasFeed(c)?format(c.published):'0';
   const viewStatus=c=>c?.source==='NOT_CONNECTED'?'No feed':c?.unavailable||c?.source==='UNAVAILABLE'?'Unavailable':c?.sourceStale||c?.dataWarning?'Saved data':'Connected';
   const badge=c=>'<span class="rpt-source rpt-source-'+(viewStatus(c)==='Connected'?'ok':viewStatus(c)==='Saved data'?'saved':'missing')+'">'+esc(viewStatus(c))+'</span>';
   const metric=(label,value,sub='')=>{
@@ -128,7 +128,7 @@
         metric('Boosted posts · all time',format(c.published)),
         metric('X views · all time',format(c.views)),
         metric('Interactions · all time',format(interactions),'Likes + RTs + replies'),
-        metric('Engagement',engagement===null?'Not available':engagement.toFixed(2)+'%','Interactions ÷ views')
+        metric('Engagement',engagement===null?'0':engagement.toFixed(2)+'%','Interactions ÷ views')
       ];
     }else if(c.id==='article-rts'){
       values=[
@@ -202,7 +202,7 @@
       summary=c?.articleRtSummary;
     if(!summary||num(summary.paidSpendKnown)===null)return '';
     const used=groups.filter(g=>num(g.paidCount)!==null&&g.paidCount>0);
-    const pct=v=>num(v)===null?'—':Number(v).toFixed(2)+'%';
+    const pct=v=>num(v)===null?'0':Number(v).toFixed(2)+'%';
     const title='Linked X posts';
     const linked=used.length?grid(
       ['Original X post','Original X views','Paid RTs','Paid RT spend','Interactions','Details'],
@@ -249,7 +249,7 @@
     const c=item('guru-rts');
     if(!c)return empty('X RT boost feed is unavailable.');
     const rows=c.rows||[];
-    const percent=v=>num(v)===null?'Not available':new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v))+'%';
+    const percent=v=>num(v)===null?'0':new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v))+'%';
     const summary=(viewStatus(c)==='Connected'?'':badge(c))+overview(c);
     const linked=paidArticleRtGroups(c);
     const related=linked?'<details class="rpt-related"><summary>Linked paid RTs</summary>'+linked+'</details>':'';
@@ -283,12 +283,12 @@
   function discordContent(){
     const course=state.discordClicks,members=state.discordMembers;
     const latest=members?.latest||null;
-    const snapshot=latest&&Number.isSafeInteger(latest.memberCount)?format(latest.memberCount):'—';
+    const snapshot=latest&&Number.isSafeInteger(latest.memberCount)?format(latest.memberCount):'0';
     const daily=members&&Number.isSafeInteger(members.dailyChange)?
-      (members.dailyChange>0?'+':'')+format(members.dailyChange):'—';
+      (members.dailyChange>0?'+':'')+format(members.dailyChange):'0';
     const counters='<dl class="rpt-stats">'+[
-      metric('Free-course button clicks',course?format(course.total):'—',course?'Recorded since click tracking began':'Waiting for verified click data'),
-      metric('Course clicks · 7 days',course?format(course.last7Days):'—','Same tracked Discord button'),
+      metric('Free-course button clicks',course?format(course.total):'0',course?'Recorded since click tracking began':'Waiting for verified click data'),
+      metric('Course clicks · 7 days',course?format(course.last7Days):'0','Same tracked Discord button'),
       metric('Approx. server members',snapshot,latest?'Midday '+esc(latest.date)+' · UK time':'First midday snapshot not yet available'),
       metric('Daily member change',daily,'Compared with previous midday reading')
     ].join('')+'</dl>';
