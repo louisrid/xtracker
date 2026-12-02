@@ -31,7 +31,7 @@ export default async function handler(req){
     return data;
   };
   const discord=async(name,handler,key)=>{
-    try{const data=await read(handler,name);return {ok:true,snapshot:{[key]:data}};}catch{return {ok:false,issue:name+' unavailable'};}
+    try{const data=await read(handler,name+'?refresh=1');return {ok:true,snapshot:{[key]:data}};}catch{return {ok:false,issue:name+' unavailable'};}
   };
   const execute=async(name,{deadline})=>{
     if(name==='x'){
