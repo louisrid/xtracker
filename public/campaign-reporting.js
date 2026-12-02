@@ -2,16 +2,97 @@
 (() => {
   'use strict';
   const tabs = [['article-rt','X Article Boosts'],['guru','Guru X RTs'],['articles','X Articles']];
-  // Paint the last verified report immediately, then refresh without clearing it.
+  // Live reporting starts from the canonical server snapshot, never a device's local storage.
   const validOverview=data=>data?.ok===true&&Array.isArray(data.campaigns)&&data.campaigns.length>0&&
     data.campaigns.every(c=>c&&typeof c==='object'&&typeof c.id==='string');
-  const cachedOverview=window.XTrackerLastGood?.read('campaign-overview',validOverview);
   const validClicks=d=>d?.ok===true&&Number.isSafeInteger(d.total)&&d.total>=0&&Number.isSafeInteger(d.last7Days)&&d.last7Days>=0&&d.last7Days<=d.total;
   const validMembers=d=>d?.ok===true&&Array.isArray(d.history)&&d.latest&&Number.isSafeInteger(d.latest.memberCount)&&d.latest.memberCount>=0;
-  const state={tab:'article-rt',data:cachedOverview?.payload||null,loading:null,error:cachedOverview?'Awaiting the current server snapshot.':'',lastLoadAt:0,
-    discordClicks:window.XTrackerLastGood?.read('discord-course-clicks',validClicks)?.payload||null,
-    discordMembers:window.XTrackerLastGood?.read('discord-members',validMembers)?.payload||null,
-    discordLoading:null,discordLastLoadAt:0,discordVisited:false};
+  const state={tab:'article-rt',data:null,loading:null,error:'',lastLoadAt:0,discordClicks:null,discordMembers:null,
+    discordLoading:null,discordLastLoadAt:0,discordVisited:false,discordError:false,revision:{overview:'',members:'',clicks:''}};
+  const fields={overview:['data',validOverview,'campaign-overview'],members:['discordMembers',validMembers,'discord-members'],clicks:['discordClicks',validClicks,'discord-course-clicks']};
+  const pendingBuilds=new Map(),lastBuildAttempt=new Map();
+  let clockOffset=0,started=false,lastWake=0,releaseChanging=false;
+  const serverClock=()=>Date.now()+clockOffset;
+  function notify(){render();window.dispatchEvent(new Event('xtracker:campaign-overview'));window.dispatchEvent(new Event('xtracker:discord'));}
+  function checkRelease(payload){
+    if(releaseChanging)return false;
+    const meta=name=>document.querySelector?.('meta[name="'+name+'"]')?.content||'';
+    const local=meta('xtracker-deployment'),localCommit=meta('xtracker-commit');
+    const target=payload.deployment||payload.commit;
+    const differs=local&&payload.deployment?local!==payload.deployment:localCommit&&payload.commit?localCommit!==payload.commit:false;
+    if(!differs||!target)return true;
+    state.error='New version available. Reconnecting to the latest release.';
+    // Never discard an unsaved editor. Recheck on the next poll after it closes.
+    if(document.querySelector?.('#editModal:not([hidden]),#fvEditor [role="dialog"],#fvEditor[aria-modal="true"]'))return false;
+    const next=new URL(location.href);
+    if(next.searchParams.get('_xt_release')===target)return false;
+    releaseChanging=true;next.searchParams.set('_xt_release',target);location.replace(next.href);return false;
+  }
+  function requestBuild(name,{force=false,reuseReports=false}={}){
+    if(pendingBuilds.has(name))return pendingBuilds.get(name);
+    const now=Date.now();
+    if(!force&&lastBuildAttempt.has(name)&&now-lastBuildAttempt.get(name)<60000)return Promise.resolve(false);
+    lastBuildAttempt.set(name,now);
+    const path=fields[name][2],query=force?'?refresh=1'+(reuseReports?'&reuse=1':''):'';
+    const job=(async()=>{
+      try{
+        const response=await fetch('/.netlify/functions/'+path+query,{cache:'no-store',signal:AbortSignal.timeout(100000)});
+        // The response is already published server-side. Never apply it directly.
+        try{await response.body?.cancel?.();}catch{}
+        return response.ok;
+      }catch{return false;}
+      finally{pendingBuilds.delete(name);}
+    })();
+    pendingBuilds.set(name,job);return job;
+  }
+  async function syncShared({wake=false,build=true}={}){
+    started=true;
+    if(state.loading)return state.loading;
+    if(releaseChanging)return false;
+    if(wake&&state.data&&Date.now()-state.lastLoadAt>15000){
+      state.error='Synchronising with the shared server snapshot.';state.discordError=true;notify();
+    }
+    const before=[state.error,state.discordError,JSON.stringify(state.revision)].join('|');
+    state.loading=(async()=>{
+      try{
+        const params=new URLSearchParams({...state.revision,_t:String(Date.now())});
+        const response=await fetch('/.netlify/functions/tracker-snapshot?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+        const payload=await response.json();
+        if(!response.ok||payload?.ok!==true||payload.protocol!==1||!payload.feeds||!Number.isFinite(payload.serverNow))throw Error('Shared server snapshot unavailable.');
+        clockOffset=payload.serverNow-Date.now();
+        if(!checkRelease(payload))return false;
+        // Validate the whole response before applying any revision. Never revive a
+        // different device's local records and never replace missing with zero.
+        const next={},versions={};
+        for(const [name,[field,valid]] of Object.entries(fields)){
+          const feed=payload.feeds[name];if(!feed||typeof feed.available!=='boolean')throw Error('Incomplete shared snapshot.');
+          if(!feed.available){next[field]=null;versions[name]='';continue;}
+          if(typeof feed.revision!=='string'||!feed.revision)throw Error('Invalid shared revision.');
+          const value=feed.data===undefined&&feed.revision===state.revision[name]?state[field]:feed.data;
+          if(!valid(value))throw Error('Invalid shared '+name+' snapshot.');
+          next[field]=value;versions[name]=feed.revision;
+        }
+        Object.assign(state,next);state.revision=versions;
+        state.lastLoadAt=Date.now();state.discordLastLoadAt=state.lastLoadAt;
+        state.error=!state.data?'Waiting for the first shared server report.':payload.feeds.overview.ageMs>180000?'Shared report is overdue; showing the latest server-published snapshot.':'';
+        state.discordError=!state.discordMembers||!state.discordClicks||['members','clicks'].some(name=>payload.feeds[name].ageMs>180000);
+        if(build){
+          for(const name of Object.keys(fields)){
+            if(name!=='overview'&&!state.discordVisited)continue;
+            if(payload.feeds[name].refreshDue&&!pendingBuilds.has(name)){
+              void requestBuild(name).then(changed=>{if(changed)void syncShared({build:false});});
+            }
+          }
+        }
+        return !!state.data&&!state.error;
+      }catch(error){state.error='Shared data connection unavailable. '+txt(error.message||error);state.discordError=true;return false;}
+      finally{
+        state.loading=null;
+        if(before!==[state.error,state.discordError,JSON.stringify(state.revision)].join('|'))notify();
+      }
+    })();
+    return state.loading;
+  }
   const el=id=>document.getElementById(id);
   const txt=v=>String(v??'');
   const esc=v=>txt(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -298,32 +379,13 @@
       connection;
   }
   async function refreshDiscordMetrics(force=false,onProgress){
-    if(state.discordLoading)return state.discordLoading;
-    if(!force&&state.discordLastLoadAt&&Date.now()-state.discordLastLoadAt<60000)return true;
     state.discordVisited=true;
-    state.discordLoading=(async()=>{
-      const endpoints=[
-        ['discord-course-clicks','discordClicks','discord-course-clicks',validClicks],
-        ['discord-members','discordMembers','discord-members',validMembers]
-      ];
+    if(force){
       let completed=0;
-      const results=await Promise.allSettled(endpoints.map(([endpoint,field,key,valid])=>(async()=>{
-        const res=await fetch('/.netlify/functions/'+endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-        if(!res.ok)throw Error('Discord source unavailable');
-        const data=await res.json();
-        if(!valid(data))throw Error('Incomplete Discord source');
-        // The server is authoritative; only reject out-of-order responses from
-        // a concurrent same-session request, not older device-local counters.
-        if(state[field]?.checkedAt&&data.checkedAt&&Date.parse(data.checkedAt)<Date.parse(state[field].checkedAt)&&state.discordLastLoadAt)throw Error('Older Discord response');
-        state[field]=data;
-        window.XTrackerLastGood?.write(key,data,valid);
-      })().finally(()=>{completed++;if(typeof onProgress==='function')onProgress({completed,total:endpoints.length,label:'Refreshing Discord sources…'});})));
-      state.discordLastLoadAt=Date.now();state.discordError=results.some(x=>x.status!=='fulfilled');
-      if(state.tab==='discord')render();
-      window.dispatchEvent(new Event('xtracker:discord'));
-      return results.every(x=>x.status==='fulfilled');
-    })();
-    try{return await state.discordLoading;}finally{state.discordLoading=null;}
+      await Promise.all(['members','clicks'].map(name=>requestBuild(name,{force:true}).finally(()=>{completed++;onProgress?.({completed,total:2,label:'Refreshing shared Discord readings…'});})));
+    }
+    await syncShared({build:!force});
+    return !!state.discordMembers&&!!state.discordClicks&&!state.discordError;
   }
   function unconnectedContent(id,fields,reason){
     const c=item(id);
@@ -368,31 +430,8 @@
     panel.innerHTML=state.data?content():empty(state.error||'Loading…');
   }
   async function load(force=false,{reuseReports=false,cachedOnly=false}={}){
-    if(state.loading)return state.loading;
-    if(!force&&state.data&&Date.now()-state.lastLoadAt<45000){render();return !state.error&&!state.data.stale&&Object.values(state.data.sourceHealth||{}).every(s=>s.ok)&&!state.data.campaigns.some(c=>c.dataWarning||c.sourceStale);}
-    state.loading=(async()=>{
-      try{
-        let data;
-        for(let attempt=0;attempt<2;attempt++){
-          try{
-            const res=await fetch('/.netlify/functions/campaign-overview'+(force&&!cachedOnly&&!attempt?'?refresh=1'+(reuseReports?'&reuse=1':''):''),{cache:'no-store',signal:AbortSignal.timeout(45000)});
-            data=await res.json();
-            if(!res.ok||!validOverview(data))throw Object.assign(Error(data?.error||'Campaign reporting temporarily unavailable'),{permanent:!res.ok&&res.status<500&&![408,429].includes(res.status)});
-            break;
-          }catch(e){if(e.permanent||attempt===1)throw e;await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        // The backend already preserves the last verified campaign groups. Every
-        // browser accepts the same response; no browser-only row merges.
-        // Keep local data only if the network read fails entirely.
-        state.data=data;state.error='';state.lastLoadAt=Date.now();
-        window.XTrackerLastGood?.write('campaign-overview',data,validOverview);
-        return !data.stale&&Object.values(data.sourceHealth||{}).every(source=>source.ok)&&!data.campaigns.some(c=>c.dataWarning||c.sourceStale);
-      }catch(e){state.error=txt(e.message||e);return false;}
-      finally{state.loading=null;render();window.dispatchEvent(new Event('xtracker:campaign-overview'));}
-    })();
-    // Render after state.loading is assigned, so direct links never say "Not loaded".
-    queueMicrotask(render);
-    return state.loading;
+    if(force&&!cachedOnly)await requestBuild('overview',{force:true,reuseReports});
+    return syncShared({build:!force||cachedOnly});
   }
   function changeTab(next){
     if(!tabs.some(([key])=>key===next))return;
@@ -418,14 +457,15 @@
     });
     const wakeReports=()=>{
       if(document.hidden)return;
-      if(state.data||state.lastLoadAt||state.error||location.hash==='#reporting'||location.hash.startsWith('#report-'))void load();
-      if(state.discordVisited)void refreshDiscordMetrics();
+      if(!started)return;
+      const now=Date.now();if(lastWake&&now-lastWake<2000)return;lastWake=now;
+      void syncShared({wake:true});
     };
     document.addEventListener('visibilitychange',wakeReports);
     for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeReports);
-    // Refresh all previously loaded campaign results, not just the visible category.
-    // GET only; the live providers and paid refresh actions are not invoked.
-    setInterval(wakeReports,60000);
+    // Conditional read of the canonical revision, not a provider refresh.
+    // A suspended tab catches up immediately and an active tab within 12 seconds.
+    setInterval(()=>{if(!document.hidden&&started)void syncShared();},12000);
     // app.js runs before this deferred module, so deep links need a first render here.
     // Without this, direct campaign URLs can remain stuck on the loading placeholder.
     const direct=location.hash.match(/^#report-(article-rt|guru|articles)$/);
@@ -439,18 +479,10 @@
       void load();
     },
     reload:options=>load(true,options),
-    syncVerifiedRefresh:async()=>{if(state.loading)await state.loading;return load(true,{cachedOnly:true});},
-    acceptDiscordRefresh:snapshot=>{
-      const members=snapshot?.members,clicks=snapshot?.clicks;
-      if(validMembers(members)&&(!state.discordLastLoadAt||!state.discordMembers?.checkedAt||members.checkedAt>=state.discordMembers.checkedAt)){
-        state.discordMembers=members;window.XTrackerLastGood?.write('discord-members',members,validMembers);
-      }
-      if(validClicks(clicks)&&(!state.discordLastLoadAt||!state.discordClicks?.checkedAt||clicks.checkedAt>=state.discordClicks.checkedAt)){
-        state.discordClicks=clicks;window.XTrackerLastGood?.write('discord-course-clicks',clicks,validClicks);
-      }
-      state.discordVisited=true;state.discordLastLoadAt=Date.now();state.discordError=!validMembers(members)||!validClicks(clicks);
-      if(state.tab==='discord')render();window.dispatchEvent(new Event('xtracker:discord'));
-    },
+    syncVerifiedRefresh:async()=>{if(state.loading)await state.loading;return syncShared({build:false});},
+    acceptDiscordRefresh:async()=>{state.discordVisited=true;if(state.loading)await state.loading;await syncShared({build:false});return !!state.discordMembers&&!!state.discordClicks&&!state.discordError;},
+    serverNow:serverClock,
+    revisions:()=>({...state.revision}),
     ensure:()=>load(),
     getCampaign:id=>item(id),
     // Read-only accessors for the redesigned shell (fanvue-app.js).
