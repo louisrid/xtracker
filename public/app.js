@@ -149,7 +149,7 @@ const ageMarkup=p=>{const d=postDate(p);return d?`<span data-post-age="${d.getTi
 const metricTime=p=>{const d=validDate(p.xUpdated);return d?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:TZ,timeZoneName:'short'}).format(d):'';};
 const metricFullTime=p=>{const d=validDate(p.metricLastVerifiedAt||p.xUpdated);return d?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:TZ,timeZoneName:'short'}).format(d):'';};
 const metricBadge=p=>p.metricError&&p.metricLastVerifiedAt?
-  `<span class="metric-last-known-note" title="X stats temporarily unavailable. Showing last recorded figures. ${esc(p.metricError)} · Last verified ${esc(metricFullTime(p))}">Saved reading</span>`:'';
+  `<span class="metric-last-known-note" title="Last verified ${esc(metricFullTime(p))}">Saved reading</span>`:'';
 const placementPublished=p=>{const d=postDate(p);return d?`Posted ${pubDate(p)}`:(isLive(p)?'Live':'');};
 const eligible=()=>state.placements.filter(p=>p.active&&(state.owner==='ALL'||p.owner===state.owner));
 const selected=()=>eligible().filter(p=>p.active);

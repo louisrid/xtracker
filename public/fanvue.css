@@ -3331,3 +3331,8 @@ body.fv .fv-tooltip.is-click-breakdown{min-width:0;max-width:min(290px,calc(100v
 body.fv .fv-tooltip.is-click-breakdown .fv-click-contributor{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:2px 0;font:750 12px/1.35 var(--fv-font);color:#FFF}
 body.fv .fv-tooltip.is-click-breakdown .fv-click-contributor>span{display:block;min-width:0;overflow-wrap:anywhere;color:#FFF;font:inherit}
 body.fv .fv-tooltip.is-click-breakdown .fv-click-contributor>strong{flex:none;color:#FFF;font:inherit;font-variant-numeric:tabular-nums}
+
+/* Global tooltip presentation: compact values and statuses only. */
+body.fv .fv-tooltip,body.fv .fv-tooltip.is-chart{min-width:0;max-width:min(290px,calc(100vw - 20px));padding:7px 10px;background:#000;border:1px solid #505050;border-radius:6px;color:#FFF;animation:none;font:750 12px/1.35 var(--fv-font)}
+body.fv .fv-tooltip>b,body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>.fv-tip-result,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-result){font:750 12px/1.35 var(--fv-font);color:#FFF;margin:0}
+body.fv .fv-tooltip.is-chart>.fv-tip-result{margin-top:3px}

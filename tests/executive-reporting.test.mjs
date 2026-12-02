@@ -1340,3 +1340,14 @@ test('click hover breakdowns reconcile to the actual daily and headline totals',
  const g=a.ui.getMeasure('gta-chart','clicks').series.find(p=>p.week===date);assert.equal(g.value,12);assert.deepEqual(JSON.parse(JSON.stringify(g.contributors)),[{label:'Alpha',value:7},{label:'Beta',value:5}]);assert.match(gta,/data-click-breakdown="true" data-reason="Alpha: 7\nBeta: 5"/);
  const plot={clientWidth:600,clientHeight:190,innerHTML:''};a.ui.drawChart({querySelector:()=>plot},a.ui.getMeasure('gta-chart','clicks'),'bar');assert.match(plot.innerHTML,/data-click-breakdown="true" data-tip="Alpha: 7\nBeta: 5"/);assert.doesNotMatch(plot.innerHTML,/Human clicks since/);
 });
+
+
+test('all metric and chart hover cards use compact UI values, not diagnostic prose',()=>{
+ const a=app({campaigns:[]},{now:'2026-12-02T15:00:00Z'}),reason='Recorded payments only; unpaid bookings and allocations are excluded. '+('Diagnostic detail. '.repeat(20));
+ const html=a.ui.strip([{label:'CPC',icon:'cursor',metric:C.M.partial(17.14,reason),format:'money'},{label:'Spend',icon:'wallet',metric:C.M.value(600,{reason}),format:'money'},{label:'Views',icon:'eye',metric:C.M.value(248123),format:'compact'}]);
+ assert.deepEqual([...html.matchAll(/data-compact-tip="([^"]+)"/g)].map(x=>x[1]),['Partial data','248,123']);
+ assert.match(a.ui.zeroCell(reason),/data-compact-tip="No verified data"/);
+ const plot={clientWidth:600,clientHeight:190,innerHTML:''};
+ a.ui.drawChart({querySelector:()=>plot},{key:'gained',label:'Daily Views',unit:'Views',title:'Daily Views',period:'Day',weekFrom:'2026-11-30',series:[{week:'2026-12-02',label:'2 Dec',range:'2 Dec 2026',value:248123,extra:reason}]},'bar');
+ assert.match(plot.innerHTML,/data-tip="2 Dec 2026\nViews: 248,123"/);assert.doesNotMatch(plot.innerHTML,/Diagnostic detail|Recorded payments/);
+});

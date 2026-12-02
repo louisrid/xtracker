@@ -83,9 +83,7 @@
     if(isOutcome(reason))cls+=' is-outcome';
     if(/^Not (available|recorded|tracked|connected)/.test(label))cls+=' is-na';
     if(!reason)return '<span class="fv-state '+cls+'">'+esc(label)+'</span>';
-    const id='fvr'+(++reasonSeq);
-    return '<button type="button" class="fv-state fv-reason '+cls+'" data-reason="'+esc(reason)+'" aria-describedby="'+id+'">'+esc(label)+
-      '<span class="fv-sr" id="'+id+'">'+esc(reason)+'</span></button>';
+    return '<span class="fv-state fv-reason '+cls+'" data-reason="'+esc(reason)+'">'+esc(label)+'</span>';
   }
   /* One type tag per row, one colour per type, so each row is clear at a glance. */
   const TYPES={
@@ -101,7 +99,9 @@
     format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='percent'?C.rate(v)+'%':format==='rate'?C.rate(v):C.full(v);
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
-  const numberSpan=(value,reason='')=>{const raw=String(value),len=raw.length,attr=len>=12?' data-num-length="very-long"':len>=9?' data-num-length="long"':'';return '<span class="fv-num"'+attr+(reason?' tabindex="0" data-reason="'+esc(reason)+'"':'')+'>'+esc(raw)+'</span>';};
+  const numberSpan=(value,reason='',shortTip='')=>{const raw=String(value),len=raw.length,attr=len>=12?' data-num-length="very-long"':len>=9?' data-num-length="long"':'';return '<span class="fv-num"'+attr+(reason?' data-reason="'+esc(reason)+'"':'')+(shortTip?' tabindex="0" data-compact-tip="'+esc(shortTip)+'"':'')+'>'+esc(raw)+'</span>';};
+  // Diagnostic prose remains available to the reporting layer, never in hover cards.
+  const metricStatus=m=>m?.state==='loading'?'Loading':m?.placeholder||!C.hasValue(m)?'No verified data':m.state==='stale'?'Last verified':m.state==='partial'?'Partial data':'';
   // A known absence of matched paid traffic displays as zero, not a text status.
   // Keep the original missing ratio in the calculation layer and explain the
   // display convention on hover; an unavailable feed still stays unavailable.
@@ -116,7 +116,7 @@
       const reason=m?.reason||(m?.state==='loading'?'Loading data.':'No verified reading.');
       return zeroCell(reason,format);
     }
-    return numberSpan(formatValue(m.value,format),m.reason&&(m.state!=='value'||m.explain)?m.reason:'');
+    return numberSpan(formatValue(m.value,format),m.reason&&(m.state!=='value'||m.explain)?m.reason:'',metricStatus(m));
   }
   function chipFor(m,note){
     if(!m)return '';
@@ -157,11 +157,12 @@
     const shown=formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
-    const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':tip?' data-reason="'+esc(tip)+'"':'';
+    const shortTip=[!m.placeholder&&exact!==shown?exact:'',metricStatus(m)].filter(Boolean).join(' · ');
+    const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':(tip?' data-reason="'+esc(tip)+'"':'')+(shortTip?' data-compact-tip="'+esc(shortTip)+'"'+(!it.chartId?' tabindex="0"':''):'');
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder&&!clicks?m.reason:'')+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown)+'</'+inner+'>'+
     '</'+tag+'>';
   }
   /* The fixed number boxes never contain status words, chips or dashes. */
@@ -205,7 +206,7 @@
       measures.map(m=>'<option value="'+esc(m.key)+'"'+(m.key===sel.key?' selected':'')+'>'+esc(m.label)+'</option>').join('')+'</select>'+icon('select',14)+'</label>':'';
     const week=C.weekStart(today),from=sel.weekFrom||week;
     const scope=opts.headerNote||(sel.period==='Day'?{text:from===week?'This Week':from===C.addDays(week,-7)?'Last Week':C.dayShort(from),detail:C.dayShort(from)+' – '+C.dayShort(C.addDays(from,6))+' · Daily chart'}:null);
-    const note=scope?'<span class="fv-chart-scope" title="'+esc(scope.detail||scope.text)+'" aria-label="'+esc(scope.detail||scope.text)+'">'+esc(scope.text)+'</span>':'';
+    const note=scope?'<span class="fv-chart-scope" aria-label="'+esc(scope.text)+'">'+esc(scope.text)+'</span>':'';
     return '<section class="fv-panel fv-chart-panel" aria-labelledby="'+esc(opts.id)+'-t">'+panelHead(sel.title,'trend',select+note,opts.id+'-t')+
       '<div class="fv-chart" id="'+esc(opts.id)+'" data-type="'+type+'" data-measure="'+esc(sel.key)+'">'+chartBody(sel,type)+'</div>'+
       '</section>';
@@ -269,7 +270,7 @@
     // Focusable hit targets for keyboard, mouse and touch tooltips.
     const hits=pts.map((p,i)=>{const v=C.num(p.value);const w=bar?iw/n:(n===1?iw:iw/(n-1)),left=Math.max(L,X(i)-w/2),right=Math.min(W-R,X(i)+w/2);
       const clicks=m.key==='clicks'&&m.unit==='Clicks';
-      const tip=clicks?clickTip(p.contributors,v):(p.range||p.label)+'\n'+(m.unit||m.label)+': '+formatValue(v??0,m.tipFormat||(m.format==='moneyShort'?'money':m.format))+(v===null?'\n'+(p.reason||p.state||'No verified reading.')+' Display only.':'')+(p.extra?'\n'+p.extra:'');
+      const tip=clicks?clickTip(p.contributors,v):(p.range||p.label)+'\n'+(v===null?'No verified data':(m.unit||m.label)+': '+formatValue(v,m.tipFormat||(m.format==='moneyShort'?'money':m.format)));
       return '<button type="button" class="fv-hit" data-index="'+i+'" style="left:'+left+'px;width:'+Math.max(1,right-left)+'px"'+(clicks?' data-click-breakdown="true"':'')+' data-tip="'+esc(tip)+'" data-x="'+X(i)+'" data-y="'+(v===null?T+ih/2:Y(v))+'" aria-label="'+esc((clicks?(p.range||p.label)+'. ':'')+tip.replace(/\n/g,'. '))+'"></button>';}).join('');
     plot.innerHTML=s+'<div class="fv-hits">'+hits+'</div>';
   }
@@ -290,7 +291,7 @@
   }
   const zeroCell=(reason,format='count')=>{
     const displayed=formatValue(0,format),why=(reason||'No verified reading.')+' Displayed as '+displayed+' only; the underlying value is unavailable.';
-    return '<span class="fv-dash fv-num" tabindex="0" data-reason="'+esc(why)+'" aria-label="'+esc(displayed+'. '+why)+'">'+esc(displayed)+'</span>';
+    return '<span class="fv-dash fv-num" tabindex="0" data-compact-tip="No verified data" data-reason="'+esc(why)+'" aria-label="'+esc(displayed+'. No verified data')+'">'+esc(displayed)+'</span>';
   };
   const dashCell=reason=>zeroCell(reason);
   function sortValue(col,row){
@@ -441,6 +442,8 @@
   let tip,tipTimer,activeBar;
   function ensureTip(){if(!tip){tip=document.createElement('div');tip.className='fv-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);}return tip;}
   function showTip(target,text){
+    // Only explicit compact UI text is permitted. Never render data-reason prose.
+    if(!text){hideTip();return;}
     clearTimeout(tipTimer);if(activeBar){activeBar.classList.remove('is-hovered');activeBar=null;}
     const t=ensureTip(),chart=target.classList.contains('fv-hit'),breakdown=target.dataset.clickBreakdown==='true',lines=String(text||'').split('\n');t.textContent='';t.classList.toggle('is-chart',chart);t.classList.toggle('is-click-breakdown',breakdown);
     if(breakdown){
@@ -456,12 +459,13 @@
   }
   function hideTip(){clearTimeout(tipTimer);if(tip)tip.hidden=true;if(activeBar){activeBar.classList.remove('is-hovered');activeBar=null;}}
   function bindTips(root){
-    const target=e=>e.target.closest?.('[data-reason],.fv-hit');
-    root.addEventListener('mouseover',e=>{const t=target(e);if(t)showTip(t,t.dataset.reason||t.dataset.tip);});
+    const target=e=>e.target.closest?.('[data-compact-tip],[data-click-breakdown],.fv-hit');
+    const content=t=>t.classList.contains('fv-hit')?t.dataset.tip:t.dataset.clickBreakdown==='true'?t.dataset.reason:t.dataset.compactTip;
+    root.addEventListener('mouseover',e=>{const t=target(e);if(t)showTip(t,content(t));});
     root.addEventListener('mouseout',e=>{const t=target(e);if(t&&!t.contains(e.relatedTarget))tipTimer=setTimeout(hideTip,180);});
-    root.addEventListener('focusin',e=>{const t=target(e);if(t)showTip(t,t.dataset.reason||t.dataset.tip);});
+    root.addEventListener('focusin',e=>{const t=target(e);if(t)showTip(t,content(t));});
     root.addEventListener('focusout',e=>{if(target(e))hideTip();});
-    root.addEventListener('click',e=>{const t=target(e);if(t){e.preventDefault();showTip(t,t.dataset.reason||t.dataset.tip);if(t.classList.contains('fv-hit'))tipTimer=setTimeout(hideTip,3500);}});
+    root.addEventListener('click',e=>{const t=target(e);if(t){if(t.classList.contains('fv-hit'))e.preventDefault();showTip(t,content(t));if(t.classList.contains('fv-hit'))tipTimer=setTimeout(hideTip,3500);}});
     document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();});
     window.addEventListener('scroll',hideTip,{passive:true});
   }
