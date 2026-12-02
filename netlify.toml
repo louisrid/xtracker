@@ -1,6 +1,7 @@
 [build]
   publish = "public"
   functions = "netlify/functions"
+  command = "node scripts/stamp-deployment.mjs"
 
 [functions]
   node_bundler = "esbuild"
@@ -37,4 +38,4 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
-    Cache-Control = "no-cache"
+    Cache-Control = "no-store, no-cache, max-age=0, must-revalidate"
