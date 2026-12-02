@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import {parseLouisExperiments,replyPackageTarget} from '../netlify/functions/gta-report.mjs';
+import {summarisePlacements} from '../netlify/lib/placement-reporting.mjs';
 import {renderReporting,headline,numeric} from '../scripts/reporting-render-harness.mjs';
 const now='2026-12-02T19:00:00Z';
 const url=(n,handle='sample')=>'https://x.com/'+handle+'/status/'+String((BigInt(Date.parse('2026-12-02T12:00:00Z')-1288834974657)<<22n)+BigInt(n));
@@ -31,6 +32,8 @@ test('unique linked replies advance delivery; duplicate URLs, other handles and 
 test('one of five delivered replies is $80 Live Spend, $400 Paid Spend and one live post across campaign and dashboard',()=>{
  for(const count of [0,1,2,5]){
   const r=fixture(Array.from({length:count},(_,i)=>url(i+1)).join('\n'),count+'/5 posted',count===5);
+  const summary=summarisePlacements([r]);
+  assert.equal(summary.paidSpend,400);assert.equal(summary.publishedSpend,80*count);assert.equal(summary.pendingPaidSpend,400-80*count);assert.equal(summary.publishedPosts,count);
   const overview={ok:true,reportingDatePolicyVersion:2,clickHistoryVersion:2,campaigns:[{id:'louis-experiments',source:'CONNECTED',rows:[r]}]};
   const {api}=renderReporting(overview,{now});
   for(const page of ['home','louis-experiments']){

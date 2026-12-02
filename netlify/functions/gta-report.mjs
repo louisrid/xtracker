@@ -334,7 +334,7 @@ export async function getReport(options={}){
   // Mandy QRTs is its own campaign inside GTA VI; its quoted original (the viral tweet) is summarised separately.
   const readIds=source.tabIds||[...new Set(source.rows.map(p=>p.campaign))];
   const mandyRead=readIds.includes('GTAM')&&!skipped.some(n=>tabMatches(defOf('GTAM'),n));
-  return {...qrts,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
+  return {...qrts,replyPackageVersion:2,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
     ...(mandyRead||mandy.publishers.length?{mandy:{...mandy,scope:'mandy-qrts-v1',quotedOriginals:summariseQuotedOriginals(mandy.publishers,metric.metrics,['GTAM'])}}:{}),
     experiments:readIds.includes(EXPERIMENT_TAB.id)?{...experiments,id:EXPERIMENT_TAB.id,name:'Louis Experiments',scope:'louis-experiments-v1',summary:experiments.summary}:{ok:false,ready:false,sourceStale:true,warning:source.experimentError||'Louis Experiments source tab unavailable.'},
     campaignSummary:summarisePlacements(source.rows.filter(p=>p.campaign!==EXPERIMENT_TAB.id)),
@@ -387,7 +387,7 @@ export default async function handler(request){
       if(params.has('status'))return json({ok:true,refresh:await refreshStatus()});
       // A job-status lookup must never invalidate an otherwise verified report.
       const saved=(params.has('job')||params.has('reuse'))?await metricStore().get('latest-refresh-report-v1',{type:'json'}).catch(()=>null):null;
-      const fresh=saved?.report?.ready===true&&((params.has('job')&&saved.id===params.get('job'))||(params.has('reuse')&&Date.now()-Date.parse(saved.at)<120000));
+      const fresh=saved?.report?.ready===true&&saved.report.replyPackageVersion===2&&((params.has('job')&&saved.id===params.get('job'))||(params.has('reuse')&&Date.now()-Date.parse(saved.at)<120000));
       const report=fresh?saved.report:await getReport({force:params.has('refresh')});
       const refresh=await refreshStatus().catch(()=>null);
       return json({...report,refresh});
