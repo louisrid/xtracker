@@ -494,7 +494,6 @@ export default async function handler(request){
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
   if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===1&&saved.data.experimentsVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
-    if(legacy)try{await store.setJSON('latest',{...saved,data:dated});}catch{}
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
       headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
     });
@@ -503,7 +502,9 @@ export default async function handler(request){
   try{
     // An automatic read on a second device must not launch a competing rebuild.
     // The explicit Refresh All worker may still build after its source updates.
-    if(!force&&!await acquireBuild(store,'latest',startedAt)){
+    const refreshJob=force?null:await getStore({name:'fanvue-durable-refresh-v1',consistency:'strong'}).get('latest-v1',{type:'json'}).catch(()=>null);
+    const refreshRunning=refreshJob&&['queued','running'].includes(refreshJob.state)&&refreshJob.expiresAt>startedAt;
+    if(!force&&(refreshRunning||!await acquireBuild(store,'latest',startedAt))){
       if(saved?.data?.ok)return respond({...withReportedSpend(saved.data),cached:true},{headers:noStoreHeaders});
       return Response.json({ok:false,error:'Shared report is being initialised.'},{status:503,headers:noStoreHeaders});
     }
