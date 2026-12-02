@@ -53,6 +53,8 @@ jobs:
           node --check netlify/lib/reporting-history.mjs
           node --check netlify/lib/quoted-originals.mjs
           node --check netlify/lib/gta-x-metrics.mjs
+      - name: Verify partial reply package delivery and spend
+        run: node --test tests/reply-packages.test.mjs
       - name: Run new reporting, GTA, X and integrity tests
         run: node --test tests/guru-reporting.test.mjs tests/current-week-spend.test.mjs tests/cache-reset.test.mjs tests/shared-snapshot.test.mjs tests/durable-refresh.test.mjs tests/shortio-daily-history.test.mjs tests/executive-reporting.test.mjs tests/campaign-reporting.test.mjs tests/gta-all-sources.test.mjs tests/article-rt-source-reconciliation.test.mjs tests/native-table-sort-behaviour.test.mjs tests/final-visual-simplification.test.mjs tests/lifetime-reporting-defaults.test.mjs tests/gta-navigation-simplification.test.mjs tests/gta-x-metrics.test.mjs tests/gta-qrts.test.mjs tests/reporting-integrity.test.mjs tests/boosts.test.mjs tests/fanvue-dashboard.test.mjs tests/campaign-registry.test.mjs
       - name: Compare full regression suite against untouched production main

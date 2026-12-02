@@ -1239,7 +1239,7 @@
     const stat=m=>C.hasValue(m)?esc(C.full(m.value)):dash(m?.reason||'Not recorded');
     const history=rows.map(x=>{
       const date=publicationAge(x),cost=U.value(recordSpend(x),'money'),r=x.raw;
-      const reply=r.format==='reply-package',urls=reply?[...new Set((r.postUrls||[]).filter(u=>C.safeUrl(u)&&C.postId(u)))]:[];
+      const reply=r.format==='reply-package',urls=reply?[...new Set((r.postUrls?.length?r.postUrls:[r.postUrl]).filter(u=>C.safeUrl(u)&&C.postId(u)))]:[];
       const post=reply?urls.map((url,i)=>U.extLink(url,'Reply '+(i+1))).join(' '):x.link?U.extLink(x.link,'View'):x.type==='RT'?U.extLink(r.sourcePostUrl,'Source post'):'';
       const progress=reply?' ('+String(r.publishedReplyCount??0)+(C.num(r.packageTarget)!==null?'/'+r.packageTarget:'')+' replies'+(r.sheetPosted?' · complete':'')+')':'';
       return '<div class="fv-account-history-row"><span class="fv-account-history-date">'+(date?esc(U.ageText(date.at,date.dayOnly)):dash('No publication date recorded.'))+'</span><span class="fv-account-history-campaign">'+esc(x.campaign)+'</span><span>'+esc(x.type+progress)+'</span><span data-label="Clicks">'+stat(x.clicks)+'</span><span data-label="Paid Spend">'+cost+'</span><span>'+esc(x.paid?'Paid':x.planned?'Planned':'Unpaid')+'</span><span>'+(post||dash('No link recorded.'))+'</span></div>';
@@ -1276,6 +1276,25 @@
     const customHist=xHistory(shown);
     return subTabs(tabs,tab)+periodControls(page,{},false)+(linked?kpiStrip(scopedKpis(page,{},tab!=='overview'?xKpis(shown):k,shown,{history:customHist}),{page,chartId:'added-chart'}):kpiStrip({...k,posts:nc},{page}))+chart+conversionsPanel(linked?.liveOnlyConversions===true&&tab==='overview'?linkedOutcomes(linked):null,selectedPeriod(page));
   }
+  // Compact delivery progress for paid reply packages only; do not reintroduce a
+  // general placement list or count a booking once per linked reply.
+  function replyPackagesPanel(records,active,period){
+    const packages=records.filter(x=>x.raw.format==='reply-package'&&actualPaid(x)&&C.num(x.raw.packageTarget??x.raw.purchasedPosts)>0);
+    const byKey=new Map(packages.map(x=>[financeEntry(x)?.key,x]));
+    const booked=paidPostReport(packages,period,{liveOnly:false});
+    const lines=booked.rows.flatMap(b=>{
+      const x=byKey.get(b.id);if(!x)return [];
+      const r=x.raw,target=C.num(r.packageTarget??r.purchasedPosts);
+      const delivered=Math.round(target*C.liveCostFraction(r,period?.to));
+      const remaining=Math.max(0,target-delivered);
+      const spend=spendFor('louis-experiments',active,[x],period);
+      const label=spendLabel('louis-experiments',active);
+      const links=[...new Set((r.postUrls?.length?r.postUrls:[r.postUrl]).filter(u=>C.safeUrl(u)&&C.postId(u)))].filter(u=>!period||C.londonDay(C.xPublicationTime(C.postId(u)))<=period.to);
+      const replyLink=links.length?U.extLink(links[0],'View reply'):'';
+      return [U.supportLine('<b>'+esc(accountKey(x).handle)+'</b> <span>'+esc(delivered+'/'+target+' replies')+'</span> <span>'+esc(remaining+' left')+'</span> '+replyLink,esc(label)+' '+U.value(spend,'money'))];
+    });
+    return lines.length?U.supportPanel('Reply Packages','doc',lines.join('')):'';
+  }
   function experimentsPage(st){
     ensure('overview');ensure('gta');
     const key='louis-experiments',chartId='experiments-chart',ov=D.overview(),source=D.campaign(key),records=experimentRecords();
@@ -1290,7 +1309,7 @@
     const chart=campaignChart(viewsChart(chartId,key,history,{records:shown,active,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'}]}),tab==='untracked'?'Daily Views':'Daily Clicks');
     const outcomes=conversionsPanel(source?.liveOnlyConversions===true&&tab==='overview'?C.campaignSummary(ov,key):null,active);
     const notice='';
-    return {title:'Louis Experiments',chip:key,refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||source?.sourceStale||C.unavailable(source)),body:subTabs(tabs,tab)+periodControls(key,st,false)+strip+chart+outcomes+notice+overviewNotice()};
+    return {title:'Louis Experiments',chip:key,refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||source?.sourceStale||C.unavailable(source)),body:subTabs(tabs,tab)+periodControls(key,st,false)+strip+chart+outcomes+replyPackagesPanel(shown,active,period)+notice+overviewNotice()};
   }
 
   const RENDER={home:homePage,'all-accounts':accountsPage,discord:discordPage,'x-articles':xArticlesPage,'gta-vi':gtaPage,'viral-qrts':viralPage,'of-terms':ofPage,'guru-promotion':guruPage,'louis-experiments':experimentsPage};

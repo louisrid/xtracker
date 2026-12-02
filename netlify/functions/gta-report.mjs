@@ -72,6 +72,16 @@ const safeUrl=(value,host)=>{try{const u=new URL(String(value));return u.protoco
 const X_HOSTS=['x.com','twitter.com'],IG_HOSTS=['www.instagram.com','instagram.com'];
 const xPost=(url)=>{const m=String(url).match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)(?:[/?#]|$)/i);return m?{handle:m[1],id:m[2]}:null;};
 
+// A current delivery fraction (e.g. 1/5 posted) supersedes historical
+// agreement prose. Only distinct recorded reply URLs establish delivery.
+export function replyPackageTarget(notes){
+ const text=String(notes||'');
+ const explicit=[...text.matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\s+(?:repl(?:y|ies)\s+)?(?:posted|delivered|completed)\b|\b(?:repl(?:y|ies)\s+)?(?:posted|delivered|completed)\s*:\s*(\d{1,3})\s*\/\s*(\d{1,3})\b/gi)]
+   .map(m=>Number(m[2]||m[4])).filter(n=>Number.isSafeInteger(n)&&n>0);
+ if(explicit.length)return explicit.at(-1);
+ const quantity=Number(text.match(/\b(\d{1,3})\s+repl(?:y|ies)\s*(?:\/\s*week|per\s+week|\b)/i)?.[1]);
+ return Number.isSafeInteger(quantity)&&quantity>0?quantity:null;
+}
 // One sheet row = one booking, regardless of publisher or number of reply URLs.
 export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resolved={}){
  const def=EXPERIMENT_TAB,sheet=findSheet(workbook,def,resolved);
@@ -90,8 +100,7 @@ export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resol
    if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl&&cost===null)continue;
    if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl)continue;
    const isReply=/\b(?:weekly\s+reply|repl(?:y|ies)\s*\/\s*week|reply\s+links?|reply\s+package)\b/i.test(notes);
-   const quantity=Number(notes.match(/\b(\d{1,3})\s+repl(?:y|ies)\s*(?:\/\s*week|per\s+week|\b)/i)?.[1]);
-   const target=isReply&&Number.isSafeInteger(quantity)&&quantity>0?quantity:null;
+   const target=isReply?replyPackageTarget(notes):null;
    const postCell=cell('LINK'),raw=[link(postCell),String(postCell?.value?.hyperlink||''),txt(postCell)].join(' ');
    const urls=[...new Map((raw.match(/https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/\d+/gi)||[]).map(u=>[xPost(u)?.id,u])).values()].filter(u=>xPost(u)&&(!publisher||xPost(u).handle.toLowerCase()===publisher.replace(/^@/,'').toLowerCase())).sort((a,b)=>{const x=BigInt(xPost(a).id),y=BigInt(xPost(b).id);return x<y?-1:x>y?1:0;});
    // For a reply package the checkbox records completion; recorded individual reply
@@ -237,8 +246,8 @@ async function readWorkbook(){
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===7&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:7,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
+  if(!force&&cache?.schema===8&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:8,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
