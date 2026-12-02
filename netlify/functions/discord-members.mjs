@@ -1,5 +1,6 @@
 import {getStore} from '@netlify/blobs';
 import {saveDailyReport} from '../lib/reporting-history.mjs';
+import {sharedFeedResponse} from '../lib/shared-snapshot.mjs';
 const STORE='fanvue-discord-member-history-v1';
 import {readBotMemberCount,previousDay} from '../lib/discord-member-count.mjs';
 
@@ -7,7 +8,7 @@ const londonDate=()=>new Intl.DateTimeFormat('en-CA',{
   timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'
 }).format(new Date());
 
-export default async req=>{
+const readLiveMembers=async req=>{
   if(req.method!=='GET'&&req.method!=='HEAD')return Response.json({ok:false,error:'Method not allowed'},{status:405});
   try{
     const store=getStore({name:STORE,consistency:'strong'});
@@ -52,4 +53,9 @@ export default async req=>{
     console.error('Discord member history unavailable:',error);
     return Response.json({ok:false,error:'Discord member history temporarily unavailable'},{status:503});
   }
+};
+
+export default async req=>{
+ if(req.method!=='GET'&&req.method!=='HEAD')return readLiveMembers(req);
+ return sharedFeedResponse({store:getStore({name:'fanvue-live-discord-v1',consistency:'strong'}),key:'members',force:new URL(req.url).searchParams.has('refresh'),build:()=>readLiveMembers(req),valid:d=>d?.ok===true&&Array.isArray(d.history)&&Number.isSafeInteger(d.latest?.memberCount)&&d.latest.memberCount>=0});
 };
