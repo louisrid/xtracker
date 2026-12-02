@@ -1301,3 +1301,18 @@ test('compact conversion panels replace placement listings while keeping verifie
  assert.match(a.pages.discord({}).body,/Weekly History/);
  assert.equal(a.periodTotals('2026-11-30','2026-12-01').spend.value,100);
 });
+
+
+test('explicit unpaid sheet flag vetoes a stale paid flag in every scope and summary',()=>{
+ const now='2026-12-02T14:00:00Z',week='2026-11-30',meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
+ const make=(n,cost,extra={})=>({code:'fixture-'+n,publisher:'Fixture '+n,campaign:'LOUIS_EXPERIMENTS',sourceTab:'Fixture',sourceRow:n,cost,paid:true,sheetPaid:true,posted:false,trackingUrl:'https://example.com/fixture-'+n,...meta,...extra});
+ const rows=[make(1,200),make(2,400),make(3,300,{sheetPaid:false}),make(4,250,{paid:false,sheetPaid:false}),make(5,125,{planned:true})];
+ assert.equal(C.paidLedger(rows).known,600);assert.equal(C.financeEntry(rows[2]),null);
+ assert.equal(C.financeSpend([{paid:false,cost:999}],{from:week,to:'2026-12-02'}).value,0);
+ const a=app({campaigns:[campaign('louis-experiments',rows)]},{now});
+ assert.equal(a.periodTotals(week,'2026-12-02').spend.value,600);
+ assert.equal(a.periodTotals(week,'2026-12-02').paidPosts.value,2);
+ for(const page of ['home','louis-experiments'])for(const p of ['this-week','all-time']){
+  const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/\$600\.00/);
+ }
+});

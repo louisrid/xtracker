@@ -72,7 +72,7 @@ export function parseArticleRtWorkbook(workbook){
       id:batch.idPrefix+i,sourceTab:sheet.name,sourceGid:batch.gid,...metadata,sourceRow:i,publisher,profileUrl:profile,
       postUrl:xPost(postUrl)?postUrl:'',sourcePostUrl:xPost(postUrl)?postUrl:'',trackingUrl:goodUrl(cols['UTM LINK']?cellLink(get('UTM LINK')):''),
       cost:num(cellText(get('ACCOUNT SUM')).replace(/[$,\s]/g,'')),
-      paid:yes(cellValue(get('PAID?'))),posted:yes(cellValue(get('POSTED?'))),
+      paid:yes(cellValue(get('PAID?'))),sheetPaid:yes(cellValue(get('PAID?'))),posted:yes(cellValue(get('POSTED?'))),
       paidAt:explicitDate||payment.paidAt||'',...payment,
       views:null,likes:null,reposts:null,replies:null,clicks:null,signups:null,kyc:null,earningCreators:null
     });
@@ -83,7 +83,7 @@ export function parseArticleRtWorkbook(workbook){
 export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue-campaign-reporting-v1',consistency:'strong'}),now=Date.now(),force=false}={}){
   let saved=null;
   try{saved=await store.get('article-rts-last-good',{type:'json'});}catch{}
-  if(!force&&saved?.schema===3&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
+  if(!force&&saved?.schema===4&&Array.isArray(saved?.rows)&&now-Date.parse(saved.at)<120_000)return {...saved,cached:true,stale:false};
   try{
     const url='https://docs.google.com/spreadsheets/d/'+SHEET+'/export?format=xlsx';
     const res=await fetcher(url,{cache:'no-store',signal:AbortSignal.timeout(19000)});
@@ -91,7 +91,7 @@ export async function readArticleRts({fetcher=fetch,store=getStore({name:'fanvue
     const bytes=await res.arrayBuffer();
     if(bytes.byteLength>13_000_000)throw Error('Article RT workbook exceeds size limit');
     const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(bytes));
-    const result={schema:3,rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
+    const result={schema:4,rows:parseArticleRtWorkbook(book),at:new Date(now).toISOString(),source:'GOOGLE_SHEETS_LIVE'};
     try{await store.setJSON('article-rts-last-good',result);}catch{}
     return {...result,cached:false,stale:false};
   }catch(e){
@@ -282,7 +282,7 @@ function gtaCampaign(data,group='qrts'){
     xMetricErrors:(entry.xStatus?.errors||[]).length,
     quotedOriginals:group==='qrts'?data.quotedOriginals||null:group==='mandy'?entry.quotedOriginals||null:null,
     // Posts bought: one per paid row unless the sheet records more (e.g. one payment for two posts).
-    purchasedPosts:rows.some(r=>r.purchasedPosts!==undefined)?rows.filter(r=>r.paid===true).reduce((n,r)=>n+(Number(r.purchasedPosts)||1),0):null,
+    purchasedPosts:rows.some(r=>r.purchasedPosts!==undefined)?rows.filter(Finance.isPaidPlacement).reduce((n,r)=>n+(Number(r.purchasedPosts)||1),0):null,
     ...(group==='qrts'?{budget:data.budget||null,missingTabs:data.missingTabs||[]}:{})
   });
   if(group==='experiments'){
@@ -492,7 +492,7 @@ export default async function handler(request){
   let saved=null;
   try{saved=await store.get('latest',{type:'json'});}catch{}
   const legacy=saved?.data?.ok&&saved.data.reportingDatePolicyVersion!==2?saved.data:null;
-  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===1&&saved.data.experimentsVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
+  if(!force&&saved?.data?.ok&&saved.data.clickHistoryVersion===2&&saved.data.viewHistoryVersion===2&&saved.data.rtSourcePolicyVersion===4&&saved.data.sheetWeekAuthorityVersion===2&&saved.data.paidLedgerVersion===2&&saved.data.experimentsVersion===1&&Date.now()-Date.parse(saved.at)<OVERVIEW_CACHE_TTL){
     const dated=await persistReportingDates(store,saved.data,{legacy});
     return respond({...withReportedSpend(dated),cached:true,cacheAgeMs:Math.max(0,Date.now()-Date.parse(saved.at))},{
       headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
@@ -510,7 +510,7 @@ export default async function handler(request){
     }
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
-    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:1,experimentsVersion:1};
+    const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:2,experimentsVersion:1};
     // A failed unrelated provider must not roll back verified clicks or current placements.
     // Keep the failed source's own canonical groups; update healthy groups from the new snapshot.
     if(saved?.data?.ok&&(Object.values(parts).some(part=>part.error)||result.campaigns.some(c=>c.source!=='NOT_CONNECTED'&&c.kind!=='planned'&&(c.unavailable||c.sourceStale)))){

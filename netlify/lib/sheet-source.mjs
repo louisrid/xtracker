@@ -86,7 +86,7 @@ export function parseWorkbook(workbook,now=Date.now()){
       const paidDate=sheetPaidDate||paymentDay(value(extra(7))),payment=paid&&!paidDate?paymentDetailsDate(m.paymentDetails?value(c('paymentDetails')):null,number(c('cost'))):{};
       placements.push({code,publisher,owner,sourceTab:name,sourceRow:row,
         profileUrl:link(c('profile')),articleUrl:link(c('article')),articleLabel:text(c('article')),
-        cost:number(c('cost')),active,paid,posted,postUrl:link(c('post')),platform:'X',
+        cost:number(c('cost')),active,paid,sheetPaid:paid,posted,postUrl:link(c('post')),platform:'X',
         campaignId:resolveCampaignId(publisher,campaignByName.get(campaign)||campaign||text(extra(2))),
         stage:text(extra(3))||(posted?'published':paid||active?'booked':'planned'),
         postedAt:metricDate(text(extra(5))),bookedAt:metricDate(text(extra(6))),
@@ -104,7 +104,7 @@ export function parseWorkbook(workbook,now=Date.now()){
     const at=metricDate(text(c(21)));
     placements.push({code,publisher,owner:text(c(3)).toUpperCase(),sourceTab:'PROMO PLACEMENTS',sourceRow:i,
       profileUrl:link(c(4)),platform:text(c(5))||'X',campaignId:resolveCampaignId(publisher,text(c(6))),cost:number(c(7)),stage:text(c(8))||'planned',
-      active:true,paid:bool(c(9)),posted:bool(c(10)),postUrl:link(c(11)),postedAt:metricDate(text(c(12))),bookedAt:metricDate(text(c(13))),paidAt:paymentDay(value(c(14))),
+      active:true,paid:bool(c(9)),sheetPaid:bool(c(9)),posted:bool(c(10)),postUrl:link(c(11)),postedAt:metricDate(text(c(12))),bookedAt:metricDate(text(c(13))),paidAt:paymentDay(value(c(14))),
       articleUrl:link(c(15)),articleLabel:'',xViews:number(c(17)),xLikes:number(c(18)),xComments:number(c(19)),xShares:number(c(20)),xUpdated:at,
       unavailable:bool(c(22)),metricStatus:bool(c(22))?'unavailable':!at?'unverified':now-Date.parse(at)>4*3600000?'stale':'ok'});
   }

@@ -97,7 +97,7 @@ export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resol
    const posted=sheetPosted||(isReply&&urls.length>0);
    const paidAt=paymentDay(val(cell('PAID DATE'))),payment=paid&&!paidAt?paymentDetailsDate(val(cell('PAYMENT DETAILS')),cost):{};
    rows.push({code:def.id+'-'+def.gid+'-'+i+'-'+createHash('sha256').update(trackingUrl||profileUrl||publisher).digest('hex').slice(0,12),campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,...metadata,platform:'x',
-    format:isReply?'reply-package':/\bvideo\b/i.test(notes)?'video-post':'post',publisher,profileUrl,trackingUrl,notes,cost,paid,sheetPosted,posted,
+    format:isReply?'reply-package':/\bvideo\b/i.test(notes)?'video-post':'post',publisher,profileUrl,trackingUrl,notes,cost,paid,sheetPaid:paid,sheetPosted,posted,
     packageTarget:target,purchasedPosts:isReply?(target??1):1,publishedReplyCount:isReply?urls.length:null,
     postUrl:urls[0]||'',postUrls:urls,paidAt:paidAt||payment.paidAt||'',...payment,clicks:null});
  }
@@ -148,7 +148,7 @@ export function parseRows(workbook,report={read:[],skipped:[]},resolved={}){
       const format=instagram?(formatKey||'').toLowerCase()||null:(QUOTE_CAMPAIGNS.has(campaign)?'qrt':'original');
       result.push({code,campaign,sourceRow:i,sourceTab:tab,sourceGid:gid,...metadata,platform:instagram?'instagram':'x',format,
         publisher:publisher.replace(/\s*\((?:TBC|TBD)\)/gi,'').trim(),publisherPending:!publisher,profileUrl:accountUrl||(!instagram&&/^\w{1,20}$/.test(publisher)?`https://x.com/${publisher}`:''),postUrl:xPost(postUrl)?postUrl:'',
-        cost,paid,posted,trackingUrl,clicks:null,
+        cost,paid,sheetPaid:paid,posted,trackingUrl,clicks:null,
         paidAt:explicitDate||payment.paidAt||'',...payment,
         plannedAt:paymentDay(val(col['PLANNED DATE']?cell('PLANNED DATE'):col['BOOKING DATE']?cell('BOOKING DATE'):col['BOOKED DATE']?cell('BOOKED DATE'):col['PLANNED AT']?cell('PLANNED AT'):col['BOOKED AT']?cell('BOOKED AT'):null)),
         ...(postUrls.length>1?{postUrls}:{}),...(campaign==='GTAM'?{purchasedPosts:Number.isSafeInteger(noted)&&noted>0?noted:paid?1:null}:{})});
@@ -235,8 +235,8 @@ async function readWorkbook(){
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===6&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:6,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
+  if(!force&&cache?.schema===7&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:7,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
@@ -252,7 +252,8 @@ async function readSourceRows(force=false){
 // Keep the export name for existing consumers; planned rows are never paid spend.
 const PLANNED_CAMPAIGNS=new Set(['GTAQ2','GTAM']);
 export const countPlannedAsPaid=rows=>(rows||[]).map(p=>{
-  const {duplicateOf,...r}=p;
+  const {duplicateOf,...source}=p;
+  const r=source.sheetPaid===false?{...source,paid:false}:source;
   if(r.planned===true)return {...r,paid:false};
   return PLANNED_CAMPAIGNS.has(r.campaign)&&r.paid!==true&&typeof r.cost==='number'&&r.cost>0?{...r,planned:true}:r;
 });
@@ -324,7 +325,7 @@ export async function getReport(options={}){
   const mandyRead=readIds.includes('GTAM')&&!skipped.some(n=>tabMatches(defOf('GTAM'),n));
   return {...qrts,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
     ...(mandyRead||mandy.publishers.length?{mandy:{...mandy,scope:'mandy-qrts-v1',quotedOriginals:summariseQuotedOriginals(mandy.publishers,metric.metrics,['GTAM'])}}:{}),
-    experiments:readIds.includes(EXPERIMENT_TAB.id)?{...experiments,id:EXPERIMENT_TAB.id,name:'Louis Experiments',scope:'louis-experiments-v1',summary:{...experiments.summary,agreedSpend:experiments.summary.totalSpend,totalSpend:experiments.summary.paidSpend}}:{ok:false,ready:false,sourceStale:true,warning:source.experimentError||'Louis Experiments source tab unavailable.'},
+    experiments:readIds.includes(EXPERIMENT_TAB.id)?{...experiments,id:EXPERIMENT_TAB.id,name:'Louis Experiments',scope:'louis-experiments-v1',summary:experiments.summary}:{ok:false,ready:false,sourceStale:true,warning:source.experimentError||'Louis Experiments source tab unavailable.'},
     campaignSummary:summarisePlacements(source.rows.filter(p=>p.campaign!==EXPERIMENT_TAB.id)),
     budget:GTA_BUDGET,
     // Optional tabs that could not be read (or Instagram missing) are flagged, never silently dropped.

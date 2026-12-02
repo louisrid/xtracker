@@ -9,7 +9,7 @@ const post='https://x.com/publisher/status/2122351628162641990';
 const memory=()=>{const data=new Map();return {get:async k=>structuredClone(data.get(k)),setJSON:async(k,v)=>data.set(k,structuredClone(v))};};
 function fixture(){const w=new ExcelJS.Workbook(),s=w.addWorksheet(tab);s.getRow(7).values=['ACCOUNT','LINK','ACCOUNT SUM','PAID?','POSTED?','LINK','UTM LINK'];s.getRow(8).values=['One','https://x.com/one',{formula:'10*2',result:20},true,true,post,'https://example.s.gy/one'];s.getRow(9).values=['Two','https://x.com/two',30,true,false,'','https://example.s.gy/two'];s.getRow(10).values=['Three','',40,false,true,'','https://example.s.gy/three'];return {w,s};}
 test('financial categories follow Paid and Posted independently using formula results',()=>{
- const {w,s}=fixture();assert.deepEqual(summarisePlacements(parseRows(w)),{totalSpend:90,paidSpend:50,publishedSpend:20,pendingPaidSpend:30,publishedPosts:1,paidCount:2,unpaidCount:1,missingPaidCosts:0});
+ const {w,s}=fixture();assert.deepEqual(summarisePlacements(parseRows(w)),{totalSpend:50,paidSpend:50,agreedSpend:90,publishedSpend:20,pendingPaidSpend:30,publishedPosts:1,paidCount:2,unpaidCount:1,missingPaidCosts:0});
  s.getRow(9).getCell(4).value=false;assert.equal(summarisePlacements(parseRows(w)).paidSpend,20);
  s.getRow(9).getCell(4).value=true;s.getRow(9).getCell(5).value=true;
  assert.equal(summarisePlacements(parseRows(w)).publishedSpend,50);assert.equal(summarisePlacements(parseRows(w)).publishedPosts,1);

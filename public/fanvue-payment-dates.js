@@ -93,7 +93,9 @@ function ownerWeekRule(row){
 function ownerReportingWeek(row){return ownerWeekRule(row)?.week||'';}
 const ownerArticleNoSpendWeeks=['2026-11-16','2026-11-23'];
 function reconcileRow(row,campaign,paidRepost=false){
- const source=confirmedPlan(confirmedPayment(row)),rule=ownerWeekRule(source),week=rule?.week||'';
+ // The explicit source checkbox vetoes a stale or synthetic paid flag.
+ const verified=row.sheetPaid===false&&row.paid!==false?{...row,paid:false}:row;
+ const source=confirmedPlan(confirmedPayment(verified)),rule=ownerWeekRule(source),week=rule?.week||'';
  // Remove stale historical classification from cached rows when a later real payment is known.
  const {reportingWeekStart,reportingWeekSource,...rest}=source;
  const tagged=['assigned','unassigned'].includes(source.sourceReportingWeekPolicy);

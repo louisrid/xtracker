@@ -21,7 +21,7 @@ export function parseOfWorkbook(workbook){
     if(cost!==null&&(!Number.isFinite(cost)||cost<0))throw new Error('Invalid OF amount at row '+row);
     const truth=n=>value(c(n))===true||String(value(c(n))).trim().toUpperCase()==='TRUE';
     const explicitDate=paymentDay(paymentColumn?value(c(paymentColumn)):null),payment=truth(21)&&!explicitDate?paymentDetailsDate(detailsColumn?value(c(detailsColumn)):null,cost):{};
-    publishers.push({code,publisher,campaignId:'C001',sourceRow:row,sourceTab:OF_TAB,sourceGid:510249882,...metadata,profileUrl:link(c(3)),articleUrl:link(c(4)),trackingUrl,postUrl:link(c(7)),cost,paid:truth(21),posted:truth(22),paidAt:explicitDate||payment.paidAt||'',...payment});
+    publishers.push({code,publisher,campaignId:'C001',sourceRow:row,sourceTab:OF_TAB,sourceGid:510249882,...metadata,profileUrl:link(c(3)),articleUrl:link(c(4)),trackingUrl,postUrl:link(c(7)),cost,paid:truth(21),sheetPaid:truth(21),posted:truth(22),paidAt:explicitDate||payment.paidAt||'',...payment});
   }
   return publishers;
 }

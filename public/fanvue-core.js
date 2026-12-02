@@ -466,8 +466,9 @@
   const isGtaRow=r=>['GTA1','GTA2','GTAQ','GTAQ2','GTAM','GTAIG'].includes(r?.campaign);
   // Shared paid-only financial ledger. Preserve verified historical reporting weeks
   // and source payment dates; a planned or committed placement is never spend.
+  const isPaidPlacement=row=>row?.paid===true&&row?.sheetPaid!==false&&row?.planned!==true;
   function financeEntry(row,gta=isGtaRow(row)){
-    const paid=row?.paid===true&&row?.planned!==true,cost=num(row?.cost);
+    const paid=isPaidPlacement(row),cost=num(row?.cost);
     const valid=cost!==null&&cost>=0;
     if(!paid)return null;
     const date=row.paidAt||'';
@@ -488,7 +489,7 @@
   }
   function financeSpend(entries,{from,to}={}){
     const seen=new Set(),scoped=!!from&&!!to;let total=0,known=0,dated=0,unknown=0,assumed=0,unallocated=0,classified=0;const assumedByBasis=new Map();
-    for(const e of entries.filter(Boolean)){
+    for(const e of entries.filter(e=>e?.paid===true&&e?.planned!==true&&e?.sheetPaid!==false)){
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
       const excluded=d=>!!d&&(e.noSpendWeeks||[]).includes(weekStart(d));
       if(scoped&&(e.noSpendWeeks||[]).length){
@@ -634,7 +635,7 @@
     for(const r of rows){if(r.posted!==true)continue;
       if(r.trackingUrl)links.set(r.trackingUrl,(links.get(r.trackingUrl)||0)+1);
       const id=postId(r.postUrl);if(id)posts.set(id,(posts.get(id)||0)+1);}
-    const paid=r=>r.paid===true&&r.planned!==true&&num(r.cost)!==null&&r.posted===true;
+    const paid=r=>isPaidPlacement(r)&&num(r.cost)!==null&&r.posted===true;
     const clickRow=r=>paid(r)&&!!r.trackingUrl&&links.get(r.trackingUrl)===1&&!r.sharedTracking&&r.clickTracked!==false&&num(r.clicks)!==null;
     // CPM only when every post on the payment has a reading, so views are never understated.
     const viewRow=r=>paid(r)&&!!postId(r.postUrl)&&num(r.views??r.xViews)!==null&&!(r.postViews&&Object.values(r.postViews).some(v=>num(v)===null));
@@ -807,6 +808,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,reconcileDailyViews,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,isPaidPlacement,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

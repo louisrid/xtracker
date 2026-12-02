@@ -154,7 +154,7 @@
   // One restrained dash for an unavailable cell; the reason is available on hover, focus and to screen readers.
   const dash=reason=>U.zeroCell(reason||'No verified reading.');
   const section=title=>'<h2 class="fv-section-title">'+esc(title)+'</h2>';
-  const payState=r=>r.planned===true?'Planned':r.paid===true?'Paid':C.isGtaRow(r)&&C.num(r.cost)>0?'Committed':C.num(r.cost)!==null?'Unpaid':'';
+  const payState=r=>r.planned===true?'Planned':C.isPaidPlacement(r)?'Paid':C.isGtaRow(r)&&C.num(r.cost)>0?'Committed':C.num(r.cost)!==null?'Unpaid':'';
   const payStatus=r=>{const s=payState(r);return s==='Paid'?U.status('Paid','good'):s?U.status(s):'';};
   // A post X reports as not found (HTTP 404) was deleted or hidden by its publisher after going live.
   const isDeleted=r=>r?.posted===true&&(/not_found/i.test(String(r.metricErrorCategory||''))||/HTTP 404/.test(String(r.metricError||'')));
@@ -192,7 +192,7 @@
     const deleted=isDeleted(r);
     const link=ownLink&&!deleted&&r.posted===true&&C.safeUrl(r.postUrl)&&C.postId(r.postUrl)?r.postUrl:'';
     return {raw:r,campaign,parent:parent||campaign,platform,type:typeName(type),account:accountLabel(r),price:C.num(r.cost),
-      live:deleted?false:r.posted===true?true:r.posted===false?false:null,deleted,link,paid:r.paid===true&&r.planned!==true,planned:r.planned===true,
+      live:deleted?false:r.posted===true?true:r.posted===false?false:null,deleted,link,paid:C.isPaidPlacement(r),planned:r.planned===true,
       views:views?views(r):viewsOfRow(r),clicks:unattributedClicks(r)?M.na('Tracking is shared or its placement identity is unverified; individual clicks cannot be attributed.'):clicks?clicks(r):M.na('No tracked link for this placement.')};
   }
   // Only publication evidence is eligible; reposts may point to somebody else's original.
@@ -282,7 +282,7 @@
   }
   // RT bookings contribute distinct measured original exposure, not reposter impressions.
   const gtaFinance=x=>x.parent==='GTA VI'||C.isGtaRow(x.raw);
-  const actualPaid=x=>x.raw?.paid===true&&x.raw?.planned!==true;
+  const actualPaid=x=>C.isPaidPlacement(x.raw);
   const financeEntry=x=>C.financeEntry(x.raw,gtaFinance(x));
   const bookedCost=x=>!!financeEntry(x);
   function recordSpend(x){
@@ -799,7 +799,7 @@
     const addRecord=(r,account,original=false)=>{
       if(r.posted!==true)return;
       const reportingWeek=original?'':window.FanvuePaymentDates?.ownerReportingWeek(r)||'';
-      const eligible=!original&&r.paid===true&&r.planned!==true;
+      const eligible=!original&&C.isPaidPlacement(r);
       const urls=original?[r.sourcePostUrl||r.postUrl]:(r.postUrls?.length?r.postUrls:[r.postUrl]);
       let identified=false;
       for(const url of urls){
