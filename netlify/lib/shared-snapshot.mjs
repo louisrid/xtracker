@@ -1,6 +1,7 @@
 // Strong, shared published snapshots. Devices read these instead of rebuilding
 // data independently. Optimistic writes prevent a slower rebuild from replacing
 // a more recently started report. The lease only limits automatic refreshes.
+import {randomUUID} from 'node:crypto';
 export const SNAPSHOT_TTL=60000, BUILD_LEASE_MS=90000;
 export function snapshotRevision(record){
   return record?.data?.ok===true?String(record.revision||record.at||record.data.checkedAt||''):'';
@@ -32,7 +33,7 @@ export async function publishSnapshot(store,key,data,{startedAt,clock=Date.now}=
     const previousStart=Number.isFinite(old?.startedAt)?old.startedAt:Date.parse(old?.at||'');
     if(snapshotRevision(old)&&previousStart>began)return old;
     const finished=clock(),at=new Date(finished).toISOString();
-    const record={at,startedAt:began,revision:began+'-'+finished+'-'+(i+1),data};
+    const record={at,startedAt:began,revision:began+'-'+randomUUID(),data};
     const result=await store.setJSON(key,record,prior?{onlyIfMatch:prior.etag}:{onlyIfNew:true});
     if(result.modified!==false)return record;
   }
@@ -58,7 +59,7 @@ export async function sharedFeedResponse({store,key,force=false,build,valid,cloc
     const published=await publishSnapshot(store,key,data,{startedAt,clock});
     return Response.json(published.data,{headers:noStoreHeaders});
   }catch{
-    if(snapshotRevision(prior))return Response.json(prior.data,{headers:noStoreHeaders});
+    if(!force&&snapshotRevision(prior))return Response.json(prior.data,{headers:noStoreHeaders});
     return Response.json({ok:false,error:'Shared feed temporarily unavailable.'},{status:503,headers:noStoreHeaders});
   }
 }
