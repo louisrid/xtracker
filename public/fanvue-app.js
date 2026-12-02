@@ -489,9 +489,9 @@
   function discordMetrics(stats,period,dashboard=false){
     const memberMetrics=[metric('Members','users',stats.members,'count'),metric('Daily Growth','trend',stats.dailyGrowth,'signed'),metric(period==='all-time'?'Monthly Growth':'Weekly Growth','trend',stats.growth,'signed')];
     return [...memberMetrics,...(dashboard?[
-      metric('Daily Course Clicks','graduation',stats.dailyCourseClicks),
-      metric('Weekly Course Clicks','graduation',stats.weeklyCourseClicks),
-      metric('Monthly Course Clicks','graduation',stats.monthlyCourseClicks)
+      metric('Daily Clicks','graduation',stats.dailyCourseClicks,'signed'),
+      metric('7-Day Clicks','graduation',stats.weeklyCourseClicks,'signed'),
+      metric('30-Day Clicks','graduation',stats.monthlyCourseClicks,'signed')
     ]:[metric(period==='all-time'?'Total Course Clicks':'Weekly Course Clicks','graduation',stats.clicks)])];
   }
   function discordStats(ws,today,lws,lwe){
@@ -546,11 +546,12 @@
       const incomplete=(historical()&&total===null)||gap||firstDay>from||end<to||dd.error;
       return incomplete?M.partial(n,reason+' Only recorded dated clicks are included; complete period coverage is not verified.'):M.value(n,{reason});
     };
-    // All three windows end at the selected period's last day, not a rolling 7/30 days.
+    // Dashboard click windows are nested UK calendar-day ranges ending at
+    // the selected period cutoff, so month boundaries cannot reverse the totals.
     const clickWindows=end=>({
       dailyCourseClicks:clicksIn(end,end),
-      weeklyCourseClicks:clicksIn(C.weekStart(end),end),
-      monthlyCourseClicks:clicksIn(end.slice(0,7)+'-01',end)
+      weeklyCourseClicks:clicksIn(C.addDays(end,-6),end),
+      monthlyCourseClicks:clicksIn(C.addDays(end,-29),end)
     });
     // Calendar month in Europe/London, measured from the last day of the previous
     // month. Never pass lifetime growth off as monthly growth.

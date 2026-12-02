@@ -334,7 +334,7 @@ test('reporting labels identify weekly vs lifetime course clicks and preserve an
  for(const period of ['this-week','last-week','all-time']){
   const label=period==='all-time'?'Total Course Clicks':'Weekly Course Clicks';
   const home=a.pages.home({view:period}).body,discord=a.pages.discord({period}).body;
-  for(const name of ['Daily Course Clicks','Weekly Course Clicks','Monthly Course Clicks'])assert.ok(home.includes('>'+name+'<'));
+  for(const name of ['Daily Clicks','7-Day Clicks','30-Day Clicks'])assert.ok(home.includes('>'+name+'<'));
   assert.doesNotMatch(home,/>Total Course Clicks</);assert.ok(discord.includes('>'+label+'<'));assert.ok(discord.includes('>Weekly History<'));assert.ok(discord.includes('fv-table-panel'));
  }
  for(const key of ['gta-vi','x-articles','viral-qrts','of-terms','guru-promotion','louis-experiments']){const html=a.pages[key]({}).body;assert.doesNotMatch(html,/All-Time Listings|is-placement-list/,key);assert.match(html,/aria-label="Conversions"/,key);assert.ok(html.includes('fv-chart-scope'),key);}
@@ -1240,23 +1240,25 @@ test('Louis reply package provider calls use one tracking link, earliest reply, 
 });
 
 
-test('dashboard Discord clicks use UK calendar day, week and month without lifetime duplication',()=>{
+test('dashboard Discord clicks use nested UK 1, 7 and 30-day windows across month boundaries',()=>{
  const now='2026-12-01T21:07:00Z',today='2026-12-01',ws='2026-11-30',lws='2026-11-23',lwe='2026-11-29';
  const clicks={total:200,last7Days:80,daysTotal:100,checkedAt:now,days:{'2026-11-20':10,'2026-11-24':20,'2026-11-29':30,'2026-11-30':15,'2026-12-01':25,'2026-12-02':999}};
  const a=app({campaigns:[]},{now,discord:{clicks}});
  const d=a.discordStats(ws,today,lws,lwe);
  for(const stats of [d.all,d.week]){
-  assert.equal(stats.dailyCourseClicks.value,25);assert.equal(stats.weeklyCourseClicks.value,40);assert.equal(stats.monthlyCourseClicks.value,25);
+  assert.equal(stats.dailyCourseClicks.value,25);assert.equal(stats.weeklyCourseClicks.value,70);assert.equal(stats.monthlyCourseClicks.value,100);
+  assert.ok(stats.dailyCourseClicks.value<=stats.weeklyCourseClicks.value&&stats.weeklyCourseClicks.value<=stats.monthlyCourseClicks.value);
   assert.equal(stats.weeklyCourseClicks.state,'partial');
  }
  assert.equal(d.last.dailyCourseClicks.value,30);assert.equal(d.last.weeklyCourseClicks.value,50);assert.equal(d.last.monthlyCourseClicks.value,60);
  assert.equal(d.all.clicks.value,200);
  const html=a.pages.home({view:'overview',period:'all-time'}).body.split('aria-label="Discord metrics"')[1].split('</section>')[0];
- for(const label of ['Members','Daily Growth','Monthly Growth','Daily Course Clicks','Weekly Course Clicks','Monthly Course Clicks'])assert.ok(html.includes('>'+label+'<'));
+ for(const label of ['Members','Daily Growth','Monthly Growth','Daily Clicks','7-Day Clicks','30-Day Clicks'])assert.ok(html.includes('>'+label+'<'));
  assert.equal((html.match(/class="fv-metric"/g)||[]).length,6);
  assert.doesNotMatch(html,/>Total Course Clicks</);
+ for(const value of ['+25','+70','+100'])assert.ok(html.includes('>'+value+'<'),value);
  const missing=app({campaigns:[]},{now,discord:{clicks:{total:200,checkedAt:'2026-11-30T20:00:00Z',days:{'2026-11-30':15},daysTotal:15}}}).discordStats(ws,today,lws,lwe);
- assert.equal(missing.all.dailyCourseClicks.value,null);assert.equal(missing.all.weeklyCourseClicks.value,15);assert.equal(missing.all.monthlyCourseClicks.value,null);
+ assert.equal(missing.all.dailyCourseClicks.value,null);assert.equal(missing.all.weeklyCourseClicks.value,15);assert.equal(missing.all.monthlyCourseClicks.value,15);assert.equal(missing.all.monthlyCourseClicks.state,'partial');
 });
 test('current server click histories are authoritative across device-local caches',()=>{
  const now='2026-12-01T21:00:00Z',date='2026-12-01',link='https://createmyai.app/test',post='https://x.com/publisher/status/'+String((BigInt(Date.parse(date+'T10:00:00Z')-1288834974657)<<22n)+1n);
