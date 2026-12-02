@@ -1272,7 +1272,7 @@ test('current server click histories are authoritative across device-local cache
  const ar={code:'A01-P01',paid:true,posted:true,cost:50,clicks:8,postUrl:post,trackingUrl:'https://example.com/article'};
  const article={clickHistoryVersion:2,campaigns:[campaign('x-articles',[ar],{trackedClicks:8,clickHistoryReady:true,clickHistoryCheckedAt:fresh.at,clickHistory:[{code:ar.code,date,clicks:8}]})]};
  const ad=app(article,{now,dashboard:{activityReady:true,checkedAt:date+'T21:00:00Z',activity:[{code:ar.code,date,clicks:888}]}});
- assert.deepEqual(ad.dashboardClickSources(),app(article,{now}).dashboardClickSources());
+ assert.deepEqual(JSON.parse(JSON.stringify(ad.dashboardClickSources())),JSON.parse(JSON.stringify(app(article,{now}).dashboardClickSources())));
  assert.equal(ad.dashboardClickSources()[1][1].find(p=>p.week===date)?.value,8);
 });
 

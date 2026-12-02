@@ -160,10 +160,11 @@
     const cpcInputs=it.label==='CPC'&&!m.placeholder&&C.num(m.liveSpend)!==null&&C.num(m.matchedClicks)>0?C.money(m.liveSpend)+' / '+C.full(m.matchedClicks)+' clicks':'';
     const shortTip=[!m.placeholder&&exact!==shown?exact:'',cpcInputs,metricStatus(m)].filter(Boolean).join(' · ');
     const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':(tip?' data-reason="'+esc(tip)+'"':'')+(shortTip?' data-compact-tip="'+esc(shortTip)+'"'+(!it.chartId?' tabindex="0"':''):'');
+    const cpcAudit=cpcInputs?' data-cpc-cost="'+esc(String(m.liveSpend))+'" data-cpc-clicks="'+esc(String(m.matchedClicks))+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown)+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+cpcAudit+'>'+numberSpan(shown)+'</'+inner+'>'+
     '</'+tag+'>';
   }
   /* The fixed number boxes never contain status words, chips or dashes. */

@@ -30,7 +30,7 @@ test('shared snapshot protocol is authoritative, conditional, and race-safe',asy
  const q=new URLSearchParams(Object.fromEntries(Object.entries(a.feeds).map(([k,v])=>[k,v.revision]))).toString();
  const same=await read(q);assert.equal(same.feeds.overview.data,undefined);assert.equal(same.feeds.members.data,undefined);assert.equal(same.feeds.clicks.data,undefined);assert.equal(same.feeds.overview.revision,first.revision);
  const meta=await read('meta=1');assert.equal(meta.feeds.overview.data,undefined);assert.equal(meta.feeds.overview.checkedAt,a.feeds.overview.checkedAt);
- assert.match((await handler({url:endpoint,method:'GET'})).headers['cache-control'],/no-store/);
+ assert.match((await handler({url:endpoint,method:'GET'})).headers.get('cache-control'),/no-store/);
  now+=120000;
  const newer=await lib.publishSnapshot(overview,'latest',report(900),{startedAt:now,clock});
  now+=5000;

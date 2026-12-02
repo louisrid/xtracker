@@ -288,12 +288,19 @@ try{
   const trafficRoute=route=>route!=='discord';
   const reconcileHeadlineCpc=async(label)=>{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
-    assert.ok(cards.Spend!==undefined,label+' Spend exists');
-    if(cards.Clicks===undefined||cards.CPC===undefined)return; // Untracked or unmeasured traffic uses N/A, never a fabricated click count.
+    const spendLabel=cards['Live Spend']===undefined?'Spend':'Live Spend';
+    assert.ok(cards[spendLabel]!==undefined,label+' Spend exists');
+    if(cards.Clicks===undefined||cards.CPC===undefined)return;
     const numeric=v=>Number(v.replace(/[$,]/g,''));
-    const spend=numeric(cards.Spend),clicks=numeric(cards.Clicks),cpc=numeric(cards.CPC);
-    assert.ok([spend,clicks,cpc].every(Number.isFinite),label+' numeric KPI values');
-    assert.ok(Math.abs(cpc-(clicks>0?spend/clicks:0))<=.005000001,label+' CPC equals displayed spend / clicks: '+JSON.stringify(cards));
+    const cpc=numeric(cards.CPC);
+    assert.ok([numeric(cards[spendLabel]),numeric(cards.Clicks),cpc].every(Number.isFinite),label+' numeric KPI values');
+    const matched=await page.locator('#fvPage>.fv-strip [data-cpc-cost][data-cpc-clicks]').evaluateAll(es=>es.map(e=>({cost:Number(e.dataset.cpcCost),clicks:Number(e.dataset.cpcClicks)})));
+    if(!matched.length){assert.equal(cpc,0,label+' unavailable CPC display');return;}
+    assert.equal(matched.length,1,label+' one matched CPC cohort');
+    const {cost,clicks}=matched[0];
+    assert.ok(Number.isFinite(cost)&&cost>=0&&Number.isFinite(clicks)&&clicks>0,label+' valid matched cohort');
+    assert.ok(Math.abs(cpc-cost/clicks)<=.005000001,label+' CPC equals matched paid live cost / attributed clicks');
+    if(label==='gta-vi/overview all-time'){assert.equal(cost,69);assert.equal(clicks,43);assert.equal(cards.CPC,'$1.60');}
   };
   // Period controls on every KPI page use real period state without altering the listing scope.
   for(const [route,title] of routes){
@@ -320,7 +327,7 @@ try{
       if(route.endsWith('/untracked'))assert.equal(await page.evaluate(()=>{const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');return (window.FanvueUI.getMeasure(host.id,'clicks')?.series||[]).some(p=>p.value>0)}),false,route+' does not inherit tracked click history');
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       if(trafficRoute(route)&&route!=='guru-promotion/overview')await reconcileHeadlineCpc(route+' '+period);
-      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views','Spend','Engagement Rate','RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
+      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views',period==='this-week'?'Live Spend':'Spend','Engagement Rate','Live RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }

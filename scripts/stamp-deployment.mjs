@@ -9,3 +9,6 @@ for(const [token,value] of [['__XTRACKER_DEPLOY_ID__',clean(process.env.DEPLOY_I
  html=html.replaceAll(token,value);
 }
 writeFileSync(path,html);
+
+// Bundle build identity into functions, without relying on runtime build variables.
+writeFileSync('netlify/lib/release-stamp.mjs','export const buildRelease=Object.freeze('+JSON.stringify({deployment:clean(process.env.DEPLOY_ID),commit:clean(process.env.COMMIT_REF)})+');\n');

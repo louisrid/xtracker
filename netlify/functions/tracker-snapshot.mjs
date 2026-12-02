@@ -1,5 +1,6 @@
 import {getStore} from '@netlify/blobs';
 import {snapshotEnvelope,noStoreHeaders} from '../lib/shared-snapshot.mjs';
+import {buildRelease} from '../lib/release-stamp.mjs';
 export function makeSnapshotHandler({overviewStore,discordStore,clock=Date.now,deployment=()=>'',commit=()=>''}){
  return async (req,context)=>{
   if(req.method!=='GET'&&req.method!=='HEAD')return Response.json({ok:false},{status:405,headers:noStoreHeaders});
@@ -16,4 +17,4 @@ export function makeSnapshotHandler({overviewStore,discordStore,clock=Date.now,d
  };
 }
 const store=name=>getStore({name,consistency:'strong'});
-export default makeSnapshotHandler({overviewStore:()=>store('fanvue-campaign-overview-v1'),discordStore:()=>store('fanvue-live-discord-v1'),deployment:()=>process.env.DEPLOY_ID||'',commit:()=>process.env.COMMIT_REF||''});
+export default makeSnapshotHandler({overviewStore:()=>store('fanvue-campaign-overview-v1'),discordStore:()=>store('fanvue-live-discord-v1'),deployment:()=>buildRelease.deployment||process.env.DEPLOY_ID||'',commit:()=>buildRelease.commit||process.env.COMMIT_REF||''});

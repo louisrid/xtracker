@@ -20,6 +20,6 @@ jobs:
         with:
           node-version: '22'
       - name: Verify client reset
-        run: node --test tests/cache-reset.test.mjs
+        run: node --test tests/cache-reset.test.mjs tests/production-release.test.mjs
       - name: Refresh all sources once and verify shared first-load baseline
         run: node scripts/refresh-production-baseline.mjs
