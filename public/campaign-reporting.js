@@ -11,12 +11,16 @@
     discordLoading:null,discordLastLoadAt:0,discordVisited:false,discordError:false,revision:{overview:'',members:'',clicks:''}};
   const fields={overview:['data',validOverview,'campaign-overview'],members:['discordMembers',validMembers,'discord-members'],clicks:['discordClicks',validClicks,'discord-course-clicks']};
   const pendingBuilds=new Map(),lastBuildAttempt=new Map();
-  let clockOffset=0,started=false,lastWake=0,releaseChanging=false;
+  let clockOffset=0,started=false,lastWake=0,releaseChanging=false,activeRead=null,readGeneration=0;
   const serverClock=()=>Date.now()+clockOffset;
   function notify(){render();window.dispatchEvent(new Event('xtracker:campaign-overview'));window.dispatchEvent(new Event('xtracker:discord'));}
+  // AbortController works on iOS versions without AbortSignal.timeout. A suspended
+  // request is replaced on return instead of blocking the next server read.
+  function timedRead(ms){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);return {controller,clear:()=>clearTimeout(timer)};}
+  function cancelSharedRead(){if(!activeRead)return;readGeneration++;activeRead.controller.abort();activeRead.clear();activeRead=null;state.loading=null;}
   function checkRelease(payload){
     if(releaseChanging)return false;
-    const meta=name=>document.querySelector?.('meta[name="'+name+'"]')?.content||'';
+    const meta=name=>{const v=document.querySelector?.('meta[name="'+name+'"]')?.content||'';return /^__[A-Z_]+__$/.test(v)?'':v;};
     const local=meta('xtracker-deployment'),localCommit=meta('xtracker-commit');
     const target=payload.deployment||payload.commit;
     const differs=local&&payload.deployment?local!==payload.deployment:localCommit&&payload.commit?localCommit!==payload.commit:false;
@@ -34,30 +38,33 @@
     if(!force&&lastBuildAttempt.has(name)&&now-lastBuildAttempt.get(name)<60000)return Promise.resolve(false);
     lastBuildAttempt.set(name,now);
     const path=fields[name][2],query=force?'?refresh=1'+(reuseReports?'&reuse=1':''):'';
-    const job=(async()=>{
+    const timer=timedRead(100000);
+    const job=Promise.resolve().then(async()=>{
       try{
-        const response=await fetch('/.netlify/functions/'+path+query,{cache:'no-store',signal:AbortSignal.timeout(100000)});
+        const response=await fetch('/.netlify/functions/'+path+query,{cache:'no-store',signal:timer.controller.signal});
         // The response is already published server-side. Never apply it directly.
         try{await response.body?.cancel?.();}catch{}
         return response.ok;
       }catch{return false;}
-      finally{pendingBuilds.delete(name);}
-    })();
+      finally{timer.clear();pendingBuilds.delete(name);}
+    });
     pendingBuilds.set(name,job);return job;
   }
   async function syncShared({wake=false,build=true}={}){
     started=true;
-    if(state.loading)return state.loading;
     if(releaseChanging)return false;
+    if(state.loading){if(!wake)return state.loading;cancelSharedRead();}
     if(wake&&state.data&&Date.now()-state.lastLoadAt>15000){
       state.error='Synchronising with the shared server snapshot.';state.discordError=true;notify();
     }
     const before=[state.error,state.discordError,JSON.stringify(state.revision)].join('|');
-    state.loading=(async()=>{
+    const generation=++readGeneration,timer=timedRead(15000);activeRead=timer;
+    state.loading=Promise.resolve().then(async()=>{
       try{
         const params=new URLSearchParams({...state.revision,_t:String(Date.now())});
-        const response=await fetch('/.netlify/functions/tracker-snapshot?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+        const response=await fetch('/.netlify/functions/tracker-snapshot?'+params,{cache:'no-store',signal:timer.controller.signal});
         const payload=await response.json();
+        if(generation!==readGeneration)return false;
         if(!response.ok||payload?.ok!==true||payload.protocol!==1||!payload.feeds||!Number.isFinite(payload.serverNow))throw Error('Shared server snapshot unavailable.');
         clockOffset=payload.serverNow-Date.now();
         if(!checkRelease(payload))return false;
@@ -85,12 +92,13 @@
           }
         }
         return !!state.data&&!state.error;
-      }catch(error){state.error='Shared data connection unavailable. '+txt(error.message||error);state.discordError=true;return false;}
+      }catch(error){if(generation===readGeneration){state.error='Shared data connection unavailable. '+txt(error.message||error);state.discordError=true;}return false;}
       finally{
-        state.loading=null;
-        if(before!==[state.error,state.discordError,JSON.stringify(state.revision)].join('|'))notify();
+        timer.clear();
+        if(generation===readGeneration){activeRead=null;state.loading=null;
+          if(before!==[state.error,state.discordError,JSON.stringify(state.revision)].join('|'))notify();}
       }
-    })();
+    });
     return state.loading;
   }
   const el=id=>document.getElementById(id);
@@ -461,7 +469,8 @@
       const now=Date.now();if(lastWake&&now-lastWake<2000)return;lastWake=now;
       void syncShared({wake:true});
     };
-    document.addEventListener('visibilitychange',wakeReports);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSharedRead();else wakeReports();});
+    window.addEventListener('pagehide',cancelSharedRead);
     for(const event of ['pageshow','focus','online'])window.addEventListener(event,wakeReports);
     // Conditional read of the canonical revision, not a provider refresh.
     // A suspended tab catches up immediately and an active tab within 12 seconds.
