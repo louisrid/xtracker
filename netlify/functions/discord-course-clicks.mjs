@@ -1,5 +1,6 @@
 import {getStore} from '@netlify/blobs';
 import {saveDailyReport} from '../lib/reporting-history.mjs';
+import {sharedFeedResponse} from '../lib/shared-snapshot.mjs';
 
 // Reuse the GET/HEAD beacon already sent by the Academy's tracked Discord button.
 // This is separate from X placements, Short.io reports and paid campaign clicks.
@@ -115,9 +116,10 @@ export function makeCourseClicksHandler({
 
 const liveHandler=makeCourseClicksHandler();
 export default async function handler(req){
- const response=await liveHandler(req);
- if(req.method==='GET'&&!isCourseBeacon(req)&&response.ok){
-  try{await saveDailyReport('discord-clicks',await response.clone().json());}catch{}
- }
- return response;
+ // Beacon writes keep their original routing and counting behaviour.
+ if(req.method!=='GET'||isCourseBeacon(req))return liveHandler(req);
+ return sharedFeedResponse({store:getStore({name:'fanvue-live-discord-v1',consistency:'strong'}),key:'clicks',force:new URL(req.url).searchParams.has('refresh'),
+  valid:d=>d?.ok===true&&Number.isSafeInteger(d.total)&&d.total>=0&&Number.isSafeInteger(d.last7Days)&&d.last7Days>=0&&d.last7Days<=d.total,
+  build:async()=>{const response=await liveHandler(req);if(response.ok){try{await saveDailyReport('discord-clicks',await response.clone().json());}catch{}}return response;}
+ });
 }
