@@ -288,9 +288,9 @@ try{
   const trafficRoute=route=>route!=='discord';
   const reconcileHeadlineCpc=async(label)=>{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
-    const spendLabel=cards['Live Spend']===undefined?'Spend':'Live Spend';
+    const spendLabel=cards['Live Spend']===undefined?'Paid Spend':'Live Spend';
     assert.ok(cards[spendLabel]!==undefined,label+' Spend exists');
-    assert.equal(spendLabel,label.endsWith(' this-week')?'Live Spend':'Spend',label+' correct period spend basis');
+    assert.equal(spendLabel,label.endsWith(' this-week')?'Live Spend':'Paid Spend',label+' correct period spend basis');
     if(cards.Clicks===undefined||cards.CPC===undefined)return;
     const numeric=v=>Number(v.replace(/[$,]/g,''));
     const cpc=numeric(cards.CPC);
@@ -328,7 +328,7 @@ try{
       if(route.endsWith('/untracked'))assert.equal(await page.evaluate(()=>{const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');return (window.FanvueUI.getMeasure(host.id,'clicks')?.series||[]).some(p=>p.value>0)}),false,route+' does not inherit tracked click history');
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       if(trafficRoute(route)&&route!=='guru-promotion/overview')await reconcileHeadlineCpc(route+' '+period);
-      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views',period==='this-week'?'Live Spend':'Spend','Engagement Rate',period==='this-week'?'Live RTs':'Paid RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
+      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views',period==='this-week'?'Live Spend':'Paid Spend','Engagement Rate',period==='this-week'?'Live RTs':'Paid RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }
@@ -606,7 +606,7 @@ try{
    await auditPhone('Dashboard '+period);
    if(!homeReference)homeReference=g;else for(const k of ['strip','chart','plot'])close([g[k][0],g[k][2],g[k][3]],[homeReference[k][0],homeReference[k][2],homeReference[k][3]],viewport.width+' dashboard period '+period+' '+k);
    assert.equal(await page.locator('#home-comparison').count(),0);
-   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views','Spend','CPC','Paid Posts']);
+   assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Clicks','Views',period==='this-week'?'Live Spend':'Paid Spend','CPC','Live Posts']);
    await reconcileHeadlineCpc('Dashboard '+period);
    assert.equal(await page.locator('.fv-home-discord .fv-home-community-strip>.fv-metric').count(),4);
    assert.deepEqual(await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents(),['Members','Daily Growth',period==='all-time'?'Total Growth':'Weekly Growth',period==='all-time'?'Total Course Clicks':'Weekly Course Clicks']);

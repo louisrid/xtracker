@@ -223,7 +223,7 @@ function currentMetrics(all=eligible()){
 const metricDefs=(extra,records=eligible())=>{
   const v=currentMetrics(records);return [
     {id:'articles',label:'Articles · last 7 days',value:fmt(v.articles)},
-    {id:'money',label:extra?(v.monthSpendBasis==='paidAt'?'Spend this month':'Paid total'):'Paid total',value:money(extra?v.monthDollars:v.totalPaid),badge:`${fmt(extra?v.monthPaidCount:records.filter(p=>p.paid).length)} paid articles`},
+    {id:'money',label:extra?(v.monthSpendBasis==='paidAt'?'Paid Spend this month':'Paid Spend'):'Paid Spend',value:money(extra?v.monthDollars:v.totalPaid),badge:`${fmt(extra?v.monthPaidCount:records.filter(p=>p.paid).length)} paid articles`},
     {id:'clicks',label:'Clicks · last 7 days',value:display(v.weekClicks),support:'This month',suppValue:display(v.monthClicks)},
     {id:'views',label:'Views · last 7 days',value:display(v.views)},
     ...(extra?[{id:'likes',label:'Likes · last 7 days',value:display(v.likes)},
@@ -326,7 +326,7 @@ function renderKpis(){if(!legacyView('dashboardKpis'))return;
   const views=verifiedViews.reduce((sum,p)=>sum+number(p.xViews),0);
   const clicksLifetime=verifiedClicks.reduce((sum,p)=>sum+number(p.clicks),0);
   const headline=[
-    {id:'money',label:'Spend · all time',value:state.homeVerified?
+    {id:'money',label:'Paid Spend · all time',value:state.homeVerified?
       (knownPaid.length?money(spend):paid.length?'0':money(0)):'0'},
     {id:'clicks',label:'UTM clicks · all time',value:state.trackingReady?
       (verifiedClicks.length||!placements.length?fmt(clicksLifetime):'0'):'0'},
@@ -984,7 +984,7 @@ function renderOfReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:d
   const lifetimeClicks=ready?
     (knownClicks.length?knownClicks.reduce((sum,p)=>sum+number(p.clicks),0):0):null;
   const paidTotal=paid.some(p=>p.cost===null)?null:paid.reduce((sum,p)=>sum+p.cost,0);
-  const defs=[['spend','Spend · all time',ready?money(paidTotal):'0',ready?
+  const defs=[['spend','Paid Spend · all time',ready?money(paidTotal):'0',ready?
     `${paid.length} paid · ${paid.length-posted.filter(p=>p.paid).length} not live`:
     'Waiting for verified campaign data'],
     ['seven','X views · all time',gtaNumber(posted.some(p=>number(p.xViews)!==null)?
@@ -1200,7 +1200,7 @@ function renderGtaQuotedSources(){
       '<thead><tr><th>Original X post</th><th>Original views</th>'+
       '<th>QRT views</th><th>Paid QRT spend</th><th>QRTs</th><th data-no-sort-col="true">Details</th></tr></thead>'+
       '<tbody>'+entries+'</tbody></table></div></details>'+
-    '<p class="gta-quoted-footnote">Original and QRT views are separate. Spend is included above.</p>';
+    '<p class="gta-quoted-footnote">Original and QRT views are separate. Paid Spend is included above.</p>';
 }
 
 function renderGtaReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:data'));if(!legacyView('gtaMetrics'))return;
@@ -1237,7 +1237,7 @@ function renderGtaReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:
     const live=p.posted===true,link=live?safeUrl(p.postUrl):safeUrl(p.profileUrl);
     const tag=link?'a':'div',attributes=link?` href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(p.publisher)} ${live?'live X post':'X profile'}"`:'';
     const prepared={...p,articleLabel:p.campaign==='GTAQ'?'GTA VI QRT':p.campaign==='GTA2'?'GTA VI V2 post':'GTA VI post',xViews:p.views,xLikes:p.likes,xComments:p.replies,xShares:p.reposts,xUpdated:p.metricAt||'',metricStatus:p.metricAt?(p.metricError?'last-known-good':'ok'):'unverified',campaignId:p.campaign,platform:'X',active:true};
-    const info=articleCardContent(prepared,{live,promo:true,metricsOverride:[['views','X Views',p.views],['likes','Likes',p.likes],['spend','Paid total',p.paid?gtaMoney(p.cost):'Unpaid']]});
+    const info=articleCardContent(prepared,{live,promo:true,metricsOverride:[['views','X Views',p.views],['likes','Likes',p.likes],['spend','Paid Spend',p.paid?gtaMoney(p.cost):'Unpaid']]});
     const clickNote=' · Post-publication clicks: '+gtaNumber(p.clicks)+' · All-time human clicks: '+gtaNumber(p.allTimeClicks);
 
     return `<article class="of-publisher-entry"><${tag}${attributes} data-shortio-tracked="${Boolean(p.trackingUrl&&p.clickTracked!==false)}" data-shortio-clicks="${esc(p.clicks??'')}" data-shortio-cpc="${esc(p.cpc??'')}" data-shortio-note="${esc(p.clickError||clickNote)}" data-placement-code="${esc(p.code)}" data-post-url="${esc(safeUrl(p.postUrl))}" class="article-card of-post-card ${live?'live-article of-is-posted':''}">${info}</${tag}><div class="of-publisher-links">${gtaSafeLink(p.profileUrl,'X profile')}${gtaSafeLink(p.postUrl,'View post')}</div></article>`;

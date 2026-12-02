@@ -261,7 +261,7 @@
       {key:'type',label:'Type',type:'text',html:x=>esc(x.type),sort:x=>x.type},
       {key:'clicks',label:'Clicks',keep:true,get:x=>x.clicks},
       {key:'views',label:'Views',keep:true,get:x=>x.views},
-      {key:'spend',label:'Spend',format:'moneyShort',get:recordSpend},
+      {key:'spend',label:'Paid Spend',format:'moneyShort',get:recordSpend},
       {key:'cpc',label:'CPC',format:'money',keep:true,get:x=>liveCpc([x])},
       {key:'post',label:'Post',type:'link',html:x=>x.link?U.extLink(x.link,'Open post',{iconOnly:true}):dash('No live post link.')}
     ];
@@ -272,7 +272,7 @@
       {key:'type',label:'Type',type:'text',html:()=> 'RT',sort:()=> 'RT'},
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
       {key:'views',label:'Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
-      {key:'spend',label:'Spend',format:'moneyShort',get:spend},
+      {key:'spend',label:'Paid Spend',format:'moneyShort',get:spend},
       {key:'cost',label:'Cost/RT',format:'money',get:r=>C.reportedCostPerRt(spend(r),M.value(rtCount(r)))},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
     ];
@@ -303,6 +303,7 @@
   const liveSpend=(records,period=null)=>C.financeSpend(liveRecords(records,period).map(x=>liveFinanceEntry(x,period)),period||{});
   const paidSpend=(records,period=null)=>C.financeSpend((records||[]).map(financeEntry),period||{});
   const useLiveSpend=(page,active)=>page!=='all-accounts'&&active==='this-week';
+  const spendLabel=(page,active)=>useLiveSpend(page,active)?'Live Spend':'Paid Spend';
   const spendFor=(page,active,records,period=null)=>useLiveSpend(page,active)?liveSpend(records,period):paidSpend(records,period);
   function liveQuantity(x,period=null){
     if(!liveRecord(x,period))return 0;
@@ -414,7 +415,7 @@
     const cpc=k.cpc||(k.clicks?.state==='loading'?M.loading():M.na('No verified live paid clicks.'));
     const performanceCpc=spend?.strictMissing||((weekly||page==='louis-experiments')&&C.hasValue(spend)&&spend.value>0&&!C.hasValue(cpc))?M.na(cpc.reason||'CPC requires verified spend and clicks.',{displayDash:true,strictMissing:true}):cpc;
     const guru=page==='guru-promotion';
-    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric(useLiveSpend(page||'home',period)?'Live Spend':'Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
+    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric(spendLabel(page||'home',period),'wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
   }
   const trafficLoading=(page,st,chartId)=>{const m=feedDown()?M.na(FEED_DOWN):M.loading();return kpiStrip({clicks:m,views:m,spend:m,posts:m},{page,period:selectedPeriod(page,st),chartId});};
@@ -854,7 +855,7 @@
         {key:'name',label:nameLabel,type:'name',html:r=>'<span class="fv-name">'+U.marker(r.icon||icon,'',{plain:true})+(r.view?'<a class="fv-sub-link" href="#'+esc(page+'/'+r.view)+'">'+esc(r.name)+'</a>':'<span>'+esc(r.name)+'</span>')+'</span>',sort:r=>r.name.toLowerCase()},
         {key:'placements',label:'Placements',type:'count',get:r=>r.placements},
         {key:'live',label:'Live Posts',type:'count',get:r=>r.live},
-        {key:'spend',label:'Spend',format:'moneyShort',get:r=>r.k.spend},
+        {key:'spend',label:'Paid Spend',format:'moneyShort',get:r=>r.k.spend},
         {key:'views',label:'Views',get:r=>r.k.views},
         {key:'clicks',label:'Clicks',get:r=>r.k.clicks},
         {key:'cpc',label:'CPC',format:'money',get:r=>r.k.cpc}
@@ -976,7 +977,7 @@
       const assigned=rows.filter(r=>!r.day).reduce((n,r)=>n+r.quantity,0);
       if(assigned)series.push({week:'assigned',label:'Assigned week',range:'Confirmed reporting week',value:assigned,extra:(liveOnly?'Live':'Paid')+' placements assigned to this reporting week.'});
     }
-    return {rows,total,metric,series,unknown};
+    return {rows,total,metric,series,unknown,liveOnly};
   }
   function paidPostsPanel(page,id,report,period){
     const ts=tableState(page,id+'-posts');if(!ts.sort||!['account','quantity','date','spend'].includes(ts.sort.key))ts.sort={key:'quantity',dir:-1};
@@ -986,7 +987,7 @@
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
       {key:'quantity',label:'Count',get:r=>M.value(r.quantity)},
       {key:'date',label:'Payment / Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):r.day?esc(C.dayShort(r.day)+' '+r.day.slice(0,4))+(r.assumed?' (assigned)':''):dash('No verified date.'),sort:r=>r.reportingWeek||r.day},
-      {key:'spend',label:'Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
+      {key:'spend',label:report.liveOnly?(period?.from===C.weekStart(C.londonDay(reportNow()))?'Live Spend':'Delivered Cost'):'Paid Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
       {key:'post',label:'Post',type:'link',html:r=>r.link?U.extLink(r.link,'Open post',{iconOnly:true}):dash('No verified post link.')}
     ]},ts);
   }
@@ -1007,7 +1008,7 @@
         ...(report.guruRtOnly||report.rtCount?[{key:'kind',label:'Type',type:'text',html:r=>r.rt?'RT':r.original?'Original':'Post'},{key:'quantity',label:'Count',get:r=>M.value(r.rt?r.quantity:r.count)}]:[]),
         ...(!report.guruRtOnly?[{key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):dash('No verified date.'),sort:r=>r.published}]:[]),
         ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):dash('No verified date.'),sort:r=>r.reportingWeek||r.published}]:[]),
-        ...(report.guruRtOnly?[{key:'spend',label:'Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
+        ...(report.guruRtOnly?[{key:'spend',label:'Paid Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
         ...(!allTime&&!report.guruRtOnly?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
         {key:'post',label:'Post',type:'link',html:r=>r.url?U.extLink(r.url,'Open original post',{iconOnly:true}):dash('No verified post link.')}
       ]},ts);
@@ -1081,7 +1082,7 @@
     const b=s?.budget;
     const budget=tab==='overview'&&b?U.supportPanel('All-Time Budget','wallet',U.inlineMetrics([
       ['Budget',U.numericValue(b.budget,'money')],
-      ['Spend',U.numericValue(paidSpend(records),'money')],
+      ['Paid Spend',U.numericValue(paidSpend(records),'money')],
     ].filter(Boolean))):'';
     // Views chart for the posts in this tab (every post, including extra posts on a booking); Spend by group on the Overview.
     const ids=postIdsOf(shown);
@@ -1241,9 +1242,9 @@
       const reply=r.format==='reply-package',urls=reply?[...new Set((r.postUrls||[]).filter(u=>C.safeUrl(u)&&C.postId(u)))]:[];
       const post=reply?urls.map((url,i)=>U.extLink(url,'Reply '+(i+1))).join(' '):x.link?U.extLink(x.link,'View'):x.type==='RT'?U.extLink(r.sourcePostUrl,'Source post'):'';
       const progress=reply?' ('+String(r.publishedReplyCount??0)+(C.num(r.packageTarget)!==null?'/'+r.packageTarget:'')+' replies'+(r.sheetPosted?' · complete':'')+')':'';
-      return '<div class="fv-account-history-row"><span class="fv-account-history-date">'+(date?esc(U.ageText(date.at,date.dayOnly)):dash('No publication date recorded.'))+'</span><span class="fv-account-history-campaign">'+esc(x.campaign)+'</span><span>'+esc(x.type+progress)+'</span><span data-label="Clicks">'+stat(x.clicks)+'</span><span data-label="Spend">'+cost+'</span><span>'+esc(x.paid?'Paid':x.planned?'Planned':'Unpaid')+'</span><span>'+(post||dash('No link recorded.'))+'</span></div>';
+      return '<div class="fv-account-history-row"><span class="fv-account-history-date">'+(date?esc(U.ageText(date.at,date.dayOnly)):dash('No publication date recorded.'))+'</span><span class="fv-account-history-campaign">'+esc(x.campaign)+'</span><span>'+esc(x.type+progress)+'</span><span data-label="Clicks">'+stat(x.clicks)+'</span><span data-label="Paid Spend">'+cost+'</span><span>'+esc(x.paid?'Paid':x.planned?'Planned':'Unpaid')+'</span><span>'+(post||dash('No link recorded.'))+'</span></div>';
     }).join('');
-    return '<div class="fv-account-history"><div class="fv-account-history-title"><strong>Post history</strong>'+(C.hasValue(account.perDollar)?'<span>'+esc(C.rate(account.perDollar.value))+' clicks per $</span>':'')+'</div><div class="fv-account-history-head"><span>Posted</span><span>Campaign</span><span>Type</span><span>Clicks</span><span>Spend</span><span>Payment</span><span>Post</span></div>'+history+'</div>';
+    return '<div class="fv-account-history"><div class="fv-account-history-title"><strong>Post history</strong>'+(C.hasValue(account.perDollar)?'<span>'+esc(C.rate(account.perDollar.value))+' clicks per $</span>':'')+'</div><div class="fv-account-history-head"><span>Posted</span><span>Campaign</span><span>Type</span><span>Clicks</span><span>Paid Spend</span><span>Payment</span><span>Post</span></div>'+history+'</div>';
   }
   function accountsPage(st){
     ensure('overview');ensure('gta');ensure('directory');
@@ -1260,7 +1261,7 @@
       expand:accountHistory,
       columns:[
         {key:'name',label:'Account',type:'name',html:a=>{const raw=a.records.find(r=>r.raw?.profileUrl||r.link||r.raw?.handle||String(r.account||'').startsWith('@')),candidate=String(raw?.raw?.profileUrl||raw?.link||a.profileUrl||''),match=candidate.match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9_.]{1,30})(?:[/?#]|$)/i),explicit=String(raw?.raw?.handle||a.name||'').match(/^@([A-Za-z0-9_.]{1,30})$/),handle=match?.[1]||explicit?.[1],url=handle?(a.platform==='Instagram'?'https://www.instagram.com/':'https://x.com/')+handle:'';const label='<span class="fv-name">'+U.accountMark(a.name)+'<span class="fv-account-plain" title="'+esc(a.name)+'">'+esc(a.name)+'</span></span>';return url?'<a class="fv-account-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label;},sort:a=>a.name.toLowerCase()},
-        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Live Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
+        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Paid Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Live Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
       ]},ts);
     const note='';
     return {title:'Accounts',chipHtml:'<span class="fv-campaign-chip" style="background:#475569" aria-hidden="true">'+U.icon('users',15)+'</span>',refreshLabel:'Refresh All',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:table+overviewNotice()+note};

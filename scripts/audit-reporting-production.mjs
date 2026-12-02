@@ -66,9 +66,9 @@ const audit={},failures=[];
 const check=(name,fn)=>{try{fn();}catch(e){failures.push(name+': '+e.message);}};
 const sumSeries=m=>m.series.reduce((n,r)=>n+(C.num(r.value)||0),0);
 for(const page of Object.keys(sources))for(const period of periods)for(const view of views){
- const key=page+' '+period+' '+view,p=ranges[period],live=period==='this-week',body=api.pages[page]({view,period}).body,c=headline(body),label=live?'Live Spend':'Spend',count=page==='guru-promotion'?(live?'Live RTs':'Paid RTs'):'Live Posts',e=ledger(page,view,period);
+ const key=page+' '+period+' '+view,p=ranges[period],live=period==='this-week',body=api.pages[page]({view,period}).body,c=headline(body),label=live?'Live Spend':'Paid Spend',count=page==='guru-promotion'?(live?'Live RTs':'Paid RTs'):'Live Posts',e=ledger(page,view,period);
  audit[key]={spend:c[label],clicks:c.Clicks,views:c.Views,cpc:c.CPC,posts:c[count],missingCosts:e.missing};
- check(key+' spend',()=>{assert.equal(c[live?'Spend':'Live Spend'],undefined);close(numeric(c[label]),e.cost,'independent paid ledger');});
+ check(key+' spend',()=>{assert.equal(c[live?'Paid Spend':'Live Spend'],undefined);assert.equal(c.Spend,undefined);close(numeric(c[label]),e.cost,'independent paid ledger');});
  check(key+' conversion panel',()=>{assert.match(body,/aria-label="Conversions"/);for(const name of ['Signups','KYC','Earning Creators'])assert.ok(body.includes(name),name);assert.doesNotMatch(body,/is-placement-list|is-summary|fv-account-history/);});
  check(key+' CPC',()=>{const x=body.match(/data-cpc-cost="([^"]+)" data-cpc-clicks="([^"]+)"/);if(x)close(numeric(c.CPC),Number(x[1])/Number(x[2]),'matched CPC',.005000001);});
  if(p){
@@ -176,7 +176,7 @@ try{
       await page.waitForFunction(v=>document.querySelector('#fvPage>.fv-subnav [data-view="'+v+'"]')?.getAttribute('aria-pressed')==='true',view);
       await page.locator('#fvPage>.fv-kpi-periods [data-period="'+period+'"]').click();
       await page.waitForFunction(v=>document.querySelector('#fvPage>.fv-kpi-periods [data-period="'+v+'"]')?.getAttribute('aria-pressed')==='true',period);
-      const actual=await read(),want=audit[key+' '+period+' '+view],label=period==='this-week'?'Live Spend':'Spend';
+      const actual=await read(),want=audit[key+' '+period+' '+view],label=period==='this-week'?'Live Spend':'Paid Spend';
       if(actual[label]!==want.spend||actual.Clicks!==want.clicks||actual.CPC!==want.cpc||actual.Views!==want.views||actual[key==='guru-promotion'?(period==='this-week'?'Live RTs':'Paid RTs'):'Live Posts']!==want.posts)browserFailures.push('Rendered mismatch '+width+' '+key+' '+period+' '+view+' '+JSON.stringify(actual)+' expected '+JSON.stringify(want));
      }
     }

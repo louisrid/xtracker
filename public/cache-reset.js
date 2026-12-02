@@ -2,7 +2,7 @@
    Runs before any deferred application scripts. Old tabs cannot seed new report state. */
 (()=>{
  'use strict';
- const generation='20261202-v1.52-clean-ui';
+ const generation='20261202-v1.53-spend-labels';
  const marker='xtracker-cache-generation';
  const preference=/^xtracker-(?:owner|section-order|dashboard-week-choice)(?:-|$)/;
  const staleKey=k=>typeof k==='string'&&k.startsWith('xtracker-')&&k!==marker&&!preference.test(k);

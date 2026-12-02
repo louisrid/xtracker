@@ -18,20 +18,20 @@ test('Guru historic paid RT counts, current live delivery, unique original views
  const {api,ui,C}=renderReporting(data,{now});
  for(const view of ['overview','untracked']){
   const all=headline(api.pages['guru-promotion']({view,period:'all-time'}).body);
-  assert.equal(all.Spend,'$1,505.00');assert.equal(all['Paid RTs'],'39');assert.equal(all['Live RTs'],undefined);
+  assert.equal(all['Paid Spend'],'$1,505.00');assert.equal(all['Paid RTs'],'39');assert.equal(all['Live RTs'],undefined);
   assert.equal(all.Likes,'150');assert.equal(all.Views,C.compact(15000));assert.equal(all['Engagement Rate'],'2.00%');
   const weekly=headline(api.pages['guru-promotion']({view,period:'this-week'}).body);
   assert.equal(weekly['Live Spend'],'$30.00');assert.equal(weekly['Live RTs'],'1');assert.equal(weekly.Likes,'150');
   const count=ui.getMeasure('guru-chart','posts');assert.equal(count.series.reduce((n,p)=>n+(p.value||0),0),1);
   const last=headline(api.pages['guru-promotion']({view,period:'last-week'}).body);
-  assert.equal(last.Spend,'$1,305.00');assert.equal(last['Paid RTs'],'34');assert.equal(last.Likes,'80');assert.equal(last['Engagement Rate'],'2.00%');
+  assert.equal(last['Paid Spend'],'$1,305.00');assert.equal(last['Paid RTs'],'34');assert.equal(last.Likes,'80');assert.equal(last['Engagement Rate'],'2.00%');
   assert.equal(ui.getMeasure('guru-chart','posts').series.reduce((n,p)=>n+(p.value||0),0),34);
  }
  for(const period of ['all-time','this-week','last-week']){
   const body=api.pages['guru-promotion']({view:'tracked',period}).body,c=headline(body),live=period==='this-week';
-  assert.equal(c[live?'Live Spend':'Spend'],'$0.00');assert.equal(c[live?'Live RTs':'Paid RTs'],'0');
+  assert.equal(c[live?'Live Spend':'Paid Spend'],'$0.00');assert.equal(c[live?'Live RTs':'Paid RTs'],'0');
   assert.equal(c.Likes,'0');assert.equal(c.Views,'0');
  }
  const all=api.pages['guru-promotion']({view:'untracked',period:'all-time'}).body;assert.match(all,/>Untracked<span class="fv-subnav-n">39<\/span>/);
- const home=headline(api.pages.home({view:'untracked',period:'all-time'}).body);assert.equal(home.Views,C.compact(15000));assert.equal(home.Spend,'$1,505.00');
+ const home=headline(api.pages.home({view:'untracked',period:'all-time'}).body);assert.equal(home.Views,C.compact(15000));assert.equal(home['Paid Spend'],'$1,505.00');
 });

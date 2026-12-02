@@ -232,7 +232,7 @@
       ];
     }else{
       values=[
-        metric('Spend · all time',usd(c.spendKnown??c.paidSpendKnown)),
+        metric('Paid Spend · all time',usd(c.spendKnown??c.paidSpendKnown)),
         metric('Published posts · all time',hasFeed(c)?format(c.published):'Not connected'),
         metric('X views · all time',num(c.views)===null?'No verified X reading':format(c.views)),
         metric('Tracked clicks · all time',num(clicks(c))===null?'No connected click source':format(clicks(c)))
@@ -252,7 +252,7 @@
       (r.trackingUrl?' · '+link(r.trackingUrl,'Tracking'):'')+'</span>';
     const cols=isArticleRt?
       ['Publisher','RT status','Paid RT spend','Original X views','Tracked clicks','Original X post / publisher']:
-      ['Publisher','Status','Spend','X views','Clicks','Links'];
+      ['Publisher','Status','Paid Spend','X views','Clicks','Links'];
     const rendered=rows.map(r=>[
       '<strong>'+esc(r.publisher||r.name||r.handle||'Unnamed')+'</strong>',
       isArticleRt?(r.posted?'Marked posted':r.paid?'Paid · not marked posted':'Unconfirmed'):
@@ -321,7 +321,7 @@
       '<details class="rpt-unlinked-detail"><summary>'+esc(format(unlinked.length))+
       ' paid RTs still need original-post links · '+esc(usd(summary.unlinkedPaidSpendKnown))+
       '</summary>'+
-      grid(['Paid RT publisher','Spend','Sheet row','Profile'],
+      grid(['Paid RT publisher','Paid Spend','Sheet row','Profile'],
         unlinked.map(p=>[
           '<strong>'+esc(p.publisher)+'</strong>',
           esc(usd(p.cost)),esc(format(p.sourceRow)),link(p.profileUrl,'View profile')
@@ -329,7 +329,7 @@
     return '<section class="rpt-rt-source-summary rpt-source-compact">'+
       header(title)+
       '<p class="rpt-note">'+esc(format(summary.paidCount))+' paid RTs · '+
-      esc(usd(summary.paidSpendKnown))+' spend · '+
+      esc(usd(summary.paidSpendKnown))+' paid spend · '+
       esc(format(used.length))+' linked posts. Source views include organic traffic.</p>'+
       linked+unmatched+'</section>';
   }

@@ -20,15 +20,15 @@ test('Dashboard Tracked -> This Week uses the actual paid-and-live sum, not tota
  for(const route of ['#home/this-week','#home/tracked/this-week']){
   const parsed=parseHash(route);assert.equal(parsed.view,'tracked');assert.equal(parsed.period,'this-week');
   const body=api.pages.home(parsed).body,c=headline(body);
-  assert.equal(c['Live Spend'],'$700.00');assert.equal(c.Spend,undefined);assert.equal(c.Clicks,'70');assert.equal(c.CPC,'$10.00');assert.equal(c['Live Posts'],'6');
+  assert.equal(c['Live Spend'],'$700.00');assert.equal(c['Paid Spend'],undefined);assert.equal(c.Clicks,'70');assert.equal(c.CPC,'$10.00');assert.equal(c['Live Posts'],'6');
   const sum=ui.getMeasure('home-chart','clicks').series.filter(p=>p.week>=week&&p.week<=date).reduce((n,p)=>n+p.value,0);assert.equal(sum,70);
  }
  for(const [page,expected] of [['gta-vi',500],['louis-experiments',200]])assert.equal(numeric(headline(api.pages[page]({view:'tracked',period:'this-week'}).body)['Live Spend']),expected);
  const v=(view,period)=>headline(api.pages.home({view,period}).body);
  assert.equal(v('overview','this-week')['Live Spend'],'$850.00');
  assert.equal(v('untracked','this-week')['Live Spend'],'$150.00');
- assert.equal(v('tracked','all-time').Spend,'$1,470.00');
- assert.equal(v('tracked','last-week').Spend,'$90.00');
+ assert.equal(v('tracked','all-time')['Paid Spend'],'$1,470.00');
+ assert.equal(v('tracked','last-week')['Paid Spend'],'$90.00');
  assert.equal(v('tracked','all-time')['Live Spend'],undefined);
  assert.equal(v('tracked','last-week')['Live Spend'],undefined);
 });
@@ -41,4 +41,16 @@ test('partial reply delivery adds precisely the delivered cost and matched click
   assert.equal(numeric(c.CPC),cost/clicks);
   assert.equal(numeric(c['Live Posts']),count);
  }
+});
+
+test('every reporting scope uses exactly one explicit spend label; account and budget totals are paid',()=>{
+ const {api}=setup();
+ for(const page of ['home','gta-vi','x-articles','viral-qrts','of-terms','guru-promotion','louis-experiments'])for(const view of ['overview','tracked','untracked'])for(const period of ['all-time','last-week','this-week']){
+  const body=api.pages[page]({view,period}).body,c=headline(body),live=period==='this-week';
+  assert.ok(Object.hasOwn(c,live?'Live Spend':'Paid Spend'),page+' '+view+' '+period);
+  assert.equal(c[live?'Paid Spend':'Live Spend'],undefined,page+' '+view+' '+period);
+  assert.equal(c.Spend,undefined);
+ }
+ const accounts=api.pages['all-accounts']({view:'overview',period:'all-time'}).body;
+ assert.match(accounts,/Paid Spend/);
 });
