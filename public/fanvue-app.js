@@ -186,7 +186,7 @@
   const hasTracking=r=>!!C.safeUrl(r?.trackingUrl);
   const isBooking=r=>C.num(r.cost)!==null||r.paid===true||r.posted===true||!!r.stage||hasTracking(r)||C.num(r.clicks)>0;
   const trackingScope=(records,scope)=>scope==='overview'?records:records.filter(x=>hasTracking(x.raw)===(scope==='tracked'));
-  const trackingTabs=(records,counts=true)=>[{key:'overview',label:'Overview'},...['tracked','untracked'].map(key=>({key,label:key==='tracked'?'Tracked':'Untracked',...(counts?{n:trackingScope(records,key).length}:{})}))];
+  const trackingTabs=(records,counts=true,period=null)=>[{key:'overview',label:'Overview'},...['tracked','untracked'].map(key=>({key,label:key==='tracked'?'Tracked':'Untracked',...(counts?{n:paidPostReport(trackingScope(records,key),period).total}:{})}))];
   const unattributedClicks=r=>!!(r.sharedTracking||r.crossCampaignTracking||r.identityAmbiguous);
   function xRecord(r,{campaign,parent,platform='X',type,clicks,views,ownLink=true}){
     const deleted=isDeleted(r);
@@ -261,7 +261,7 @@
       {key:'type',label:'Type',type:'text',html:x=>esc(x.type),sort:x=>x.type},
       {key:'clicks',label:'Clicks',keep:true,get:x=>x.clicks},
       {key:'views',label:'Views',keep:true,get:x=>x.views},
-      {key:'spend',label:'Spend',format:'moneyShort',get:recordSpend},
+      {key:'spend',label:'Live Spend',format:'moneyShort',get:recordSpend},
       {key:'cpc',label:'CPC',format:'money',keep:true,get:x=>liveCpc([x])},
       {key:'post',label:'Post',type:'link',html:x=>x.link?U.extLink(x.link,'Open post',{iconOnly:true}):dash('No live post link.')}
     ];
@@ -272,7 +272,7 @@
       {key:'type',label:'Type',type:'text',html:()=> 'RT',sort:()=> 'RT'},
       {key:'rts',label:'RTs',get:r=>M.value(rtCount(r))},
       {key:'views',label:'Views',get:r=>{const m=views(r);return C.hasValue(m)?{...m,reason:'Views of the promoted post, including organic exposure. Separate RT impressions are not tracked.'}:m;}},
-      {key:'spend',label:'Spend',format:'moneyShort',get:spend},
+      {key:'spend',label:'Live Spend',format:'moneyShort',get:spend},
       {key:'cost',label:'Cost/RT',format:'money',get:r=>C.reportedCostPerRt(spend(r),M.value(rtCount(r)))},
       {key:'post',label:'Post',type:'link',html:r=>U.extLink(url(r),'Original post',{iconOnly:true})||dash('No verified original post link.')}
     ];
@@ -284,12 +284,35 @@
   const gtaFinance=x=>x.parent==='GTA VI'||C.isGtaRow(x.raw);
   const actualPaid=x=>C.isPaidPlacement(x.raw);
   const financeEntry=x=>C.financeEntry(x.raw,gtaFinance(x));
-  const bookedCost=x=>!!financeEntry(x);
+  // Live reporting is a read-only projection of confirmed payment rows.
+  function liveRecord(x,period=null){
+    if(!x||x.deleted||x.live===false||!C.isPaidPlacement(x.raw)||!C.isLivePlacement(x.raw))return false;
+    if(period){
+      const at=publicationAge(x)?.at;
+      if(at&&C.londonDay(at)>period.to)return false;
+    }
+    return C.liveCostFraction(x.raw,period?.to)>0;
+  }
+  const liveRecords=(records,period=null)=>(records||[]).filter(x=>liveRecord(x,period));
+  function liveFinanceEntry(x,period=null){
+    if(!liveRecord(x,period))return null;
+    const e=financeEntry(x),fraction=C.liveCostFraction(x.raw,period?.to);
+    if(!e)return null;
+    return {...e,cost:e.cost===null?null:e.cost*fraction,amount:e.amount===null?null:e.amount*fraction};
+  }
+  const liveSpend=(records,period=null)=>C.financeSpend(liveRecords(records,period).map(x=>liveFinanceEntry(x,period)),period||{});
+  function liveQuantity(x,period=null){
+    if(!liveRecord(x,period))return 0;
+    const r=x.raw,qty=C.num(r.purchasedPosts??r.packageTarget);
+    if(r.format==='reply-package')return Math.round((qty||0)*C.liveCostFraction(r,period?.to));
+    if(x.type==='RT')return Number.isSafeInteger(qty)&&qty>0?qty:1;
+    const ids=[...new Set(postIdsOfRecord(x))];
+    return ids.length?ids.filter(id=>!period||!C.xPublicationTime(id)||C.londonDay(C.xPublicationTime(id))<=period.to).length:1;
+  }
   function recordSpend(x){
-    const entry=financeEntry(x);
-    if(!entry)return M.na('Not paid.');
-    const cost=entry.cost;
-    return cost===null?M.na('Cost missing.'):M.value(cost,{reason:'Recorded payment.'});
+    const entry=liveFinanceEntry(x);
+    if(!entry)return M.na('Not live.');
+    return entry.cost===null?M.na('Cost missing.'):M.value(entry.cost,{reason:'Live spend.'});
   }
   // The same deduplicated click readings drive the displayed number and hover breakdown.
   const addContributor=(map,label,value)=>{
@@ -301,10 +324,11 @@
   const combineContributors=points=>{const out=new Map();for(const p of points)for(const r of p.contributors||[])addContributor(out,r.label,r.value);return contributorRows(out);};
   const contributorSource=name=>({'Short.io':'GTA VI','Article links':'X Articles','OF links':'OF Terms','Experiments Short.io':'Louis Experiments'}[name]||name);
   function recordClickTotal(records,{byCampaign=false}={}){
+    records=liveRecords(records);
     const links=new Map();
     let stale=false,partial=false;
     for(const x of records){
-      if(!hasTracking(x.raw)||!C.hasValue(x.clicks)||unattributedClicks(x.raw))continue;
+      if(!C.liveClickEligible(x.raw)||!hasTracking(x.raw)||!C.hasValue(x.clicks)||unattributedClicks(x.raw))continue;
       const key=x.raw.trackingUrl||rowKeyOf(x.raw);
       const prior=links.get(key),value=x.clicks.value;
       if(!prior||value>prior.value)links.set(key,{value,label:byCampaign?x.parent:x.account});
@@ -350,10 +374,15 @@
     const value=cost/clicks;
     return stale?{state:'stale',value,reason,...extra}:missing||partial?M.partial(value,reason,extra):M.value(value,{reason,...extra});
   }
+  function liveOriginals(records){
+    const ids=new Set(liveRecords(records).filter(x=>x.parent==='Guru RTs'&&x.type==='RT').map(x=>String(C.postId(x.raw.sourcePostUrl||x.raw.postUrl)||'')).filter(Boolean));
+    return (D.campaign('guru-rts')?.rows||[]).filter(r=>C.isLivePlacement(r)&&ids.has(String(r.id||C.postId(r.postUrl))));
+  }
   function xKpis(records){
+    records=liveRecords(records);
     const own=records.filter(x=>x.platform!=='Instagram'&&x.raw?.platform!=='instagram'&&x.type!=='RT').map(x=>x.raw);
-    const spend=C.financeSpend(records.map(financeEntry));
-    const views=C.viewsOf([{source:'FILTER',rows:own},{id:'article-rts',rows:records.filter(x=>x.type==='RT').map(x=>x.raw)}]);
+    const spend=liveSpend(records);
+    const views=C.viewsOf([{source:'FILTER',rows:[...own,...liveOriginals(records)]},{id:'article-rts',rows:records.filter(x=>x.type==='RT'&&x.parent!=='Guru RTs').map(x=>x.raw)}]);
     const clicks=recordClickTotal(records);
     return {spend,views,clicks,cpc:liveCpc(records)};
   }
@@ -361,12 +390,12 @@
   // earlier posts; a spend allocation is not the date of the resulting views.
   function kpiStrip(k,{page,period=selectedPeriod(page||'home'),chartId}={}){
     const weekly=period!=='all-time',posts=k.paidPosts||k.posts||M.loading(),spend=k.spend;
-    const postMetric={...metric(page==='guru-promotion'?'RTs':'Paid Posts',page==='guru-promotion'?'refresh':'doc',posts),chartId};
-    // Paid spend includes pending bookings; CPC uses matched live spend only.
+    const postMetric={...metric(page==='guru-promotion'?'Live RTs':'Live Posts',page==='guru-promotion'?'refresh':'doc',posts),chartId};
+    // Both spend and CPC use published paid placements; CPC additionally requires matched tracked clicks.
     const cpc=k.cpc||(k.clicks?.state==='loading'?M.loading():M.na('No verified live paid clicks.'));
     const performanceCpc=spend?.strictMissing||((weekly||page==='louis-experiments')&&C.hasValue(spend)&&spend.value>0&&!C.hasValue(cpc))?M.na(cpc.reason||'CPC requires verified spend and clicks.',{displayDash:true,strictMissing:true}):cpc;
     const guru=page==='guru-promotion';
-    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric('Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
+    const items=[guru?metric('Likes','heart',k.likes||k.clicks):metric('Clicks','cursor',k.clicks),metric('Views','eye',k.views,'compact',weekly?'Observed view gains in the selected week; listing rows show lifetime views.':'Latest lifetime public post views.'),metric('Live Spend','wallet',spend,'moneyShort'),guru?metric('Engagement Rate','trend',k.engagementRate||k.clicks,'percent'):metric('CPC','cursor',performanceCpc,'money'),postMetric];
     return U.strip(items);
   }
   const trafficLoading=(page,st,chartId)=>{const m=feedDown()?M.na(FEED_DOWN):M.loading();return kpiStrip({clicks:m,views:m,spend:m,posts:m},{page,period:selectedPeriod(page,st),chartId});};
@@ -404,16 +433,16 @@
   function homePage(st){
     ensure('overview');ensure('discord');ensure('gta');ensure('of');
     const ov=D.overview(),S=summaries(),today=C.londonDay(reportNow()),ws=C.weekStart(today),lws=C.addDays(ws,-7),lwe=C.addDays(ws,-1);
-    const records=allPromotionRecords(),tabs=trackingTabs(records,false),scope=pickTab(st.view,tabs);
+    const records=liveRecords(allPromotionRecords()),tabs=trackingTabs(records,false),scope=pickTab(st.view,tabs);
     const active=KPI_PERIODS.some(([k])=>k===st.view)?st.view:selectedPeriod('home',st);
     const period=active==='all-time'?null:active==='this-week'?{from:ws,to:today}:{from:lws,to:lwe};
     const selected=scope==='overview'?null:trackingScope(records,scope);
     const dc=discordStats(ws,today,lws,lwe),community=active==='all-time'?dc.all:active==='this-week'?dc.week:dc.last;
     const load=M.loading();let paid={clicks:load,views:load,spend:load,cpc:load};
     if(S){
-      if(selected){paid=period?periodTotals(period.from,period.to,selected):xKpis(selected);paid.clicks=clickBreakdown(period?.from,period?.to,selected);}
-      else if(period)paid=periodTotals(period.from,period.to);
-      else{const T=C.homeTotals(ov,S);paid={clicks:clickBreakdown(),views:T.views,spend:T.spend};}
+      const cohort=selected||records;
+      paid=period?periodTotals(period.from,period.to,cohort):xKpis(cohort);
+      paid.clicks=clickBreakdown(period?.from,period?.to,cohort);
     }
     // An incomplete source cannot establish zero spend in a live reporting period.
     if(S&&period&&!historical()){
@@ -430,7 +459,7 @@
     const discord='<section class="fv-panel fv-home-discord" aria-label="Discord">'+discordHeading+U.strip(discordMetrics(community,active,true),{cls:'fv-home-community-strip',ariaLabel:'Discord metrics'})+'</section>';
     const chart=dashboardChart(period,selected);
     // Only explicitly deduplicated aggregate attribution can populate global conversions.
-    const aggregate=ov?.conversions?.deduplicated===true?linkedOutcomes(ov.conversions):null;
+    const aggregate=ov?.conversions?.deduplicated===true&&ov.conversions.liveOnly===true&&scope==='overview'?linkedOutcomes(ov.conversions):null;
     const outcomes=conversionsPanel(aggregate,active,aggregate?'':'No verified deduplicated cross-campaign creator attribution is connected.');
     const lower=dashboardLayout==='8'?discord+chart+outcomes:chart+outcomes+discord;
     return {title:'Dashboard',refreshLabel:'Refresh All',chipHtml:'<span class="fv-campaign-chip" aria-hidden="true">'+U.icon('home',15)+'</span>',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:header+figures+lower+overviewNotice()};
@@ -439,10 +468,10 @@
   // Event dates remain real dates. Earlier batches cannot reduce the CPC of
   // this week's spend merely because their links continue to receive traffic.
   function weeklyClickRecords(records,period){
+    records=liveRecords(records,period).filter(x=>C.liveClickEligible(x.raw)&&hasTracking(x.raw)&&x.type!=='RT');
     if(!period)return records;
     return records.filter(x=>{
-      if(!hasTracking(x.raw)||x.type==='RT')return false;
-      const entry=financeEntry(x);
+      const entry=liveFinanceEntry(x,period);
       if(!entry)return false;
       const spend=C.financeSpend([entry],period);
       return C.hasValue(spend)&&spend.value>0;
@@ -491,15 +520,15 @@
     for(const [name,series] of sources)for(const p of series){const d=values.get(p.week)||{value:0,sources:[],byName:new Map(),incomplete:false};d.value+=p.value;d.sources.push(name+': '+C.full(p.value));addContributor(d.byName,contributorSource(name),p.value);d.incomplete||=p.incomplete===true;values.set(p.week,d);}
     const series=[...values].sort(([a],[b])=>a.localeCompare(b)).map(([date,d])=>({week:date,label:C.dayShort(date),range:C.dayLong(date),value:d.value,contributors:contributorRows(d.byName),incomplete:d.incomplete||d.sources.length<sources.length||date===C.londonDay(reportNow()),extra:d.sources.join(' · ')+'. Dated recorded clicks only; unavailable sources are excluded. Provider filtering differs.'}));
     const active=period?(period.from===C.weekStart(C.londonDay(reportNow()))?'this-week':'last-week'):'all-time';
-    const records=selected||allPromotionRecords(),viewHistory=xHistory(records,{includeGuru:!selected});
+    const records=liveRecords(selected||allPromotionRecords(),p),viewHistory=xHistory(records,{includeGuru:!selected});
     const booked=paidPostReport(records,p),state=chartState('home','home-chart');
     if(state.measure==='published')state.measure='posts';
     const viewDays=C.reconcileDailyViews(C.dailySeries(viewHistory,{born:postBorn,days:21,now:reportNow()}).gained,C.periodViewMetric(viewHistory,p.from,p.to,{born:postBorn}),p).series;
-    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,dailyRange:p,headerNote:dailyChartScope(active,p),measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:p.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:p.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Paid Posts',title:'Daily Paid Posts',series:booked.series,period:'Day',weekFrom:p.from,unit:'Paid Posts'}]},state);
+    const chart=U.chartPanel({id:'home-chart',allowEmptyWeek:true,dailyRange:p,headerNote:dailyChartScope(active,p),measures:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:p.from,unit:'Clicks'},{key:'gained',label:'Daily Views',title:'Daily Views',series:viewDays,period:'Day',weekFrom:p.from,unit:'Views',format:'compact',tipFormat:'count'},{key:'posts',label:'Live Posts',title:'Daily Live Posts',series:booked.series,period:'Day',weekFrom:p.from,unit:'Live Posts'}]},state);
     return chart;
   }
   function clickBreakdown(from,to,records=null){
-    if(records&&!from)return recordClickTotal(records,{byCampaign:true});
+    if(!from)return recordClickTotal(records||allPromotionRecords(),{byCampaign:true});
     if(records&&!records.some(x=>hasTracking(x.raw)))return M.na('No tracking links in this selection.');
     const s=summaries();if(!s)return M.loading();
     const get=k=>s.find(x=>x.key===k)?.clicks||M.na('Unavailable');
@@ -525,9 +554,8 @@
   // All campaigns use paid-only spend, with confirmed source reporting-week assignments.
   // Undated recorded costs use their persistent assumed reporting week.
   function periodTotals(from,to,records,financeOnly){
-    const all=records||allPromotionRecords();
-    const spendOnly=financeOnly||[];
-    const spend=C.financeSpend([...all,...spendOnly].map(financeEntry),{from,to});
+    const all=liveRecords(records||allPromotionRecords(),{from,to});
+    const spend=liveSpend([...all,...(financeOnly||[])],{from,to});
     const history=xHistory(all,{includeGuru:!records});
     return {clicks:records?M.na('Scoped clicks are calculated separately.'):clickBreakdown(from,to),
       spend,views:C.periodViewMetric(history,from,to,{born:postBorn}),
@@ -722,7 +750,7 @@
       views:()=>M.na('Instagram views are not measured.'),clicks:()=>M.na('No tracked link for this placement.')}));
   }
   const ofRecords=()=>(D.campaign('of-terms')?.rows||[]).filter(isBooking).map(r=>xRecord(r,{campaign:'OF Terms',parent:'OF Terms',type:r.type||r.format||'post',clicks:r=>C.num(r.clicks)===null?M.na('No /of/ link events recorded.'):M.value(r.clicks,{reason:'Events on the /of/ tracking link.'})}));
-  const guruRecords=()=>(D.campaign('guru-rts')?.paidReposts||[]).map(r=>xRecord({...r,posted:null,postedAt:'',metricError:'',metricErrorCategory:''},{campaign:'Guru RTs',parent:'Guru RTs',type:'rt',ownLink:false,
+  const guruRecords=()=>(D.campaign('guru-rts')?.paidReposts||[]).map(r=>xRecord(r,{campaign:'Guru RTs',parent:'Guru RTs',type:'rt',ownLink:false,
     views:()=>M.na('RT impressions are not measured. The original post’s views are in its group.'),clicks:()=>M.na('Paid RTs have no tracked link.')}));
 
   const experimentRecords=()=>(D.campaign('louis-experiments')?.rows||[]).map(r=>xRecord(r,{campaign:'Louis Experiments',parent:'Louis Experiments',type:r.format||'post',clicks:gtaClicks}));
@@ -777,11 +805,9 @@
   function scopedKpis(page,st,allTime,records,{finance=[],history,sourceKey=page}={}){
     const period=periodRange(selectedPeriod(page,st));
     if(!allTime)return allTime;
+    records=liveRecords(records,period);
     if(!period){
-      const detail=recordClickTotal(records),clicks=allTime.clicks;
-      // An aggregate may include clicks that cannot be attributed to an account.
-      // Attach an account breakdown only when the independently reconciled totals agree.
-      return {...allTime,cpc:liveCpc(records),clicks:C.hasValue(clicks)&&C.hasValue(detail)&&clicks.value===detail.value?{...clicks,contributors:detail.contributors}:clicks,posts:headlinePosts(records,null,{history}),paidPosts:paidPostReport(records,null).metric};
+      return {...allTime,...xKpis(records),posts:headlinePosts(records,null,{history}),paidPosts:paidPostReport(records,null).metric};
     }
     const t=periodTotals(period.from,period.to,records,finance);
     const cohort=weeklyClickRecords(records,period);
@@ -813,7 +839,7 @@
         {key:'name',label:nameLabel,type:'name',html:r=>'<span class="fv-name">'+U.marker(r.icon||icon,'',{plain:true})+(r.view?'<a class="fv-sub-link" href="#'+esc(page+'/'+r.view)+'">'+esc(r.name)+'</a>':'<span>'+esc(r.name)+'</span>')+'</span>',sort:r=>r.name.toLowerCase()},
         {key:'placements',label:'Placements',type:'count',get:r=>r.placements},
         {key:'live',label:'Live Posts',type:'count',get:r=>r.live},
-        {key:'spend',label:'Spend',format:'moneyShort',get:r=>r.k.spend},
+        {key:'spend',label:'Live Spend',format:'moneyShort',get:r=>r.k.spend},
         {key:'views',label:'Views',get:r=>r.k.views},
         {key:'clicks',label:'Clicks',get:r=>r.k.clicks},
         {key:'cpc',label:'CPC',format:'money',get:r=>r.k.cpc}
@@ -829,8 +855,8 @@
   function guruRtPlacements(records,period,{allTime=false}={}){
     const seen=new Set(),out=[];
     for(const x of records||[]){
-      if(x.type!=='RT'||x.parent!=='Guru RTs'||!actualPaid(x))continue;
-      const r=x.raw,e=financeEntry(x),key=e?.key||rowKeyOf(r),day=paidDay(r);
+      if(x.type!=='RT'||x.parent!=='Guru RTs'||!liveRecord(x,allTime?null:period))continue;
+      const r=x.raw,e=liveFinanceEntry(x,allTime?null:period),key=e?.key||rowKeyOf(r),day=paidDay(r);
       if(seen.has(key))continue;seen.add(key);
       if(!allTime&&(!day||day<period.from||day>period.to))continue;
       const qty=C.num(r.purchasedPosts),quantity=Number.isSafeInteger(qty)&&qty>0?qty:1;
@@ -871,8 +897,8 @@
         add('sheet:'+r.sourceTab+':'+r.sourceRow,'',account,false,true,reportingWeek,actual);
       }
     };
-    for(const x of records||[]){if(x.platform!=='X')continue;if(x.type==='RT'){if(x.raw.paid===true)addRecord(x.raw,x.account,true);}else addRecord(x.raw,x.account);}
-    if(includeGuru)for(const r of D.campaign('guru-rts')?.rows||[])addRecord(r,r.publisher||r.handle,true);
+    for(const x of liveRecords(records,allTime?null:period)){if(x.platform!=='X')continue;if(x.type==='RT'){addRecord(x.raw,x.account,true);}else addRecord(x.raw,x.account);}
+    if(includeGuru)for(const r of liveOriginals(records))addRecord(r,r.publisher||r.handle,true);
     for(const h of history||[]){
       const id=String(h.id||'');if(!id||!h.at||C.num(h.views)===null)continue;
       if(!by.has(id))add(id,'https://x.com/i/status/'+id,'Original post',true);
@@ -909,8 +935,8 @@
   function paidPostReport(records,period){
     const seen=new Set(),rows=[];let unknown=0;
     for(const x of records||[]){
-      if(x.platform!=='X'||(x.type==='RT'&&x.parent!=='Guru RTs'))continue;
-      const r=x.raw,e=financeEntry(x);if(!e)continue;
+      if(!liveRecord(x,period))continue;
+      const r=x.raw,e=liveFinanceEntry(x,period);if(!e)continue;
       if(e.key){if(seen.has(e.key))continue;seen.add(e.key);}
       const day=e.reportingWeek||e.day||e.assumedDay||'';
       const excluded=d=>d&&(e.noSpendWeeks||[]).includes(C.weekStart(d));
@@ -920,31 +946,31 @@
         if(!day){unknown++;continue;}
         if(day<period.from||day>period.to||excluded(day))continue;
       }
-      const qty=C.num(r.purchasedPosts),quantity=Number.isSafeInteger(qty)&&qty>0?qty:Math.max(1,new Set(postIdsOfRecord(x)).size);
-      rows.push({id:e.key||rowKeyOf(r)+'|'+rows.length,account:x.account,quantity,day:e.reportingWeek?'':day,reportingWeek:e.reportingWeek||'',cost:e.cost,rt:x.type==='RT',posted:x.type==='RT'?null:r.posted===true,link:x.link||'',assumed:!e.reportingWeek&&!e.day&&!!e.assumedDay});
+      const quantity=liveQuantity(x,period);if(!quantity)continue;
+      rows.push({id:e.key||rowKeyOf(r)+'|'+rows.length,account:x.account,quantity,day:e.reportingWeek?'':day,reportingWeek:e.reportingWeek||'',cost:e.cost,rt:x.type==='RT',posted:true,link:x.link||'',assumed:!e.reportingWeek&&!e.day&&!!e.assumedDay});
     }
     const total=rows.reduce((n,r)=>n+r.quantity,0),series=[];
-    const reason='Paid X posts and paid Guru RTs, including bookings awaiting publication. Other reposts remain separate. Each paid booking is counted once using its recorded quantity and reporting week.';
+    const reason='Published paid placements only; reply packages count delivered replies. Reporting weeks are unchanged.';
     const metric=unknown?(rows.length?M.partial(total,reason+' '+unknown+' paid bookings have no usable payment reporting date.'):M.na(reason+' '+unknown+' paid bookings have no usable payment reporting date.')):M.value(total,{reason});
     if(period){
       for(let day=period.from;day<=period.to;day=C.addDays(day,1)){
         const n=rows.filter(r=>r.day===day).reduce((n,r)=>n+r.quantity,0);
-        series.push({week:day,label:C.dayShort(day),range:C.dayLong(day),value:n,incomplete:day===C.londonDay(reportNow()),extra:'Paid bookings assigned to this date.'});
+        series.push({week:day,label:C.dayShort(day),range:C.dayLong(day),value:n,incomplete:day===C.londonDay(reportNow()),extra:'Live placements assigned to this date.'});
       }
       const assigned=rows.filter(r=>!r.day).reduce((n,r)=>n+r.quantity,0);
-      if(assigned)series.push({week:'assigned',label:'Assigned week',range:'Confirmed reporting week',value:assigned,extra:'Paid bookings assigned to this week without an exact payment day.'});
+      if(assigned)series.push({week:'assigned',label:'Assigned week',range:'Confirmed reporting week',value:assigned,extra:'Live placements assigned to this reporting week.'});
     }
     return {rows,total,metric,series,unknown};
   }
   function paidPostsPanel(page,id,report,period){
     const ts=tableState(page,id+'-posts');if(!ts.sort||!['account','quantity','date','spend'].includes(ts.sort.key))ts.sort={key:'quantity',dir:-1};
     const label=!period?'All Time':period.from===C.weekStart(C.londonDay(reportNow()))?'This Week':'Last Week';
-    const note='<p class="fv-filter-note">'+C.full(report.total)+' paid posts / RTs · Payment reporting dates.'+(report.unknown?' '+report.unknown+' bookings have unknown payment dates.':'')+'</p>';
-    return note+U.tablePanel({id:id+'-posts',title:'Paid Post Breakdown · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No dated paid posts in this period.',columns:[
+    const note='<p class="fv-filter-note">'+C.full(report.total)+' live posts / RTs</p>';
+    return note+U.tablePanel({id:id+'-posts',title:'Live Post Breakdown · '+label,icon:'doc',rows:report.rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>r.account,cls:'is-list is-placement-list',reserveEmpty:true,hideEmpty:false,minWidth:760,empty:'No live posts in this period.',columns:[
       {key:'account',label:'Account',type:'name',html:r=>accountName({publisher:r.account}),sort:r=>r.account.toLowerCase()},
       {key:'quantity',label:'Count',get:r=>M.value(r.quantity)},
       {key:'date',label:'Payment / Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):r.day?esc(C.dayShort(r.day)+' '+r.day.slice(0,4))+(r.assumed?' (assigned)':''):dash('No verified date.'),sort:r=>r.reportingWeek||r.day},
-      {key:'spend',label:'Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
+      {key:'spend',label:'Live Spend',format:'money',get:r=>r.cost===null?M.na('Cost missing.'):M.value(r.cost)},
       {key:'post',label:'Post',type:'link',html:r=>r.link?U.extLink(r.link,'Open post',{iconOnly:true}):dash('No verified post link.')}
     ]},ts);
   }
@@ -965,7 +991,7 @@
         ...(report.guruRtOnly||report.rtCount?[{key:'kind',label:'Type',type:'text',html:r=>r.rt?'RT':r.original?'Original':'Post'},{key:'quantity',label:'Count',get:r=>M.value(r.rt?r.quantity:r.count)}]:[]),
         ...(!report.guruRtOnly?[{key:'published',label:'Published',type:'text',html:r=>r.published?esc(C.dayShort(r.published)+' '+r.published.slice(0,4)):dash('No verified date.'),sort:r=>r.published}]:[]),
         ...(report.rows.some(r=>r.reportingWeek)?[{key:'reportingWeek',label:'Reporting Week',type:'text',html:r=>r.reportingWeek?esc(C.weekLabel(r.reportingWeek)):dash('No verified date.'),sort:r=>r.reportingWeek||r.published}]:[]),
-        ...(report.guruRtOnly?[{key:'spend',label:'Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
+        ...(report.guruRtOnly?[{key:'spend',label:'Live Spend',format:'money',get:r=>C.num(r.spend)===null?M.na('Cost missing.'):M.value(r.spend)}]:[{key:'gained',label:'Views',get:r=>r.gain}]),
         ...(!allTime&&!report.guruRtOnly?[{key:'ending',label:'End Views',get:r=>r.ending}]:[]),
         {key:'post',label:'Post',type:'link',html:r=>r.url?U.extLink(r.url,'Open original post',{iconOnly:true}):dash('No verified post link.')}
       ]},ts);
@@ -979,7 +1005,7 @@
     const chart=U.chartPanel({id,allowEmptyWeek:true,dailyRange:period,headerNote:dailyChartScope(active,period),measures:[
       ...extra,
       {key:'gained',label:'Daily '+noun,title:'Daily '+noun,series:gained,period:'Day',weekFrom,format:'compact',tipFormat:'count',unit:noun},
-      {key:'posts',label:guruRtOnly?'RTs':'Paid Posts',title:guruRtOnly?'RTs':'Daily Paid Posts',series:guruRtOnly?report.series:booked.series,period:'Day',weekFrom,unit:guruRtOnly?'Paid RTs':'Paid Posts'}
+      {key:'posts',label:guruRtOnly?'RTs':'Live Posts',title:guruRtOnly?'RTs':'Daily Live Posts',series:guruRtOnly?report.series:booked.series,period:'Day',weekFrom,unit:guruRtOnly?'Paid RTs':'Live Posts'}
     ].filter(Boolean)},state);
     return chart;
   }
@@ -989,14 +1015,14 @@
   function xHistory(records,{includeGuru=false}={}){
     const gr=D.gta().report,dash=D.dashboard(),of=D.of().report;
     const exposure=[];
+    records=liveRecords(records);
     for(const x of records){
       if(x.platform!=='X')continue;
       const r=x.raw;
       if(x.type!=='RT')exposure.push(r);
       else {const original=C.rtViewRow(r);if(original)exposure.push(original);}
     }
-    if(includeGuru)exposure.push(...(D.campaign('guru-rts')?.rows||[]));
-    else if(records.some(x=>x.parent==='Guru RTs')){const ids=new Set(records.filter(x=>x.parent==='Guru RTs').map(x=>C.postId(x.raw.sourcePostUrl||x.raw.postUrl)));exposure.push(...(D.campaign('guru-rts')?.rows||[]).filter(r=>ids.has(String(r.id||C.postId(r.postUrl)))));}
+    exposure.push(...liveOriginals(records));
     // All sources are joined by the exact X status ID, not placement count.
     // One coherent reporting snapshot; only legacy feeds fall back to separate caches.
     const ov=D.overview(),canonical=C.campaignViewHistory(ov);
@@ -1008,13 +1034,13 @@
   function xArticlesPage(st){
     ensure('overview');
     const ov=D.overview(),s=ov?C.campaignSummary(ov,'x-articles'):null,xa=D.campaign('x-articles');
-    const records=xaRecords(),tabs=trackingTabs(records),tab=pickTab(st.view,tabs,{articles:'tracked',rts:'untracked','original-posts':'tracked','paid-reposts':'untracked'});
+    const records=liveRecords(xaRecords()),tabs=trackingTabs(records,true,periodRange(selectedPeriod('x-articles',st))),tab=pickTab(st.view,tabs,{articles:'tracked',rts:'untracked','original-posts':'tracked','paid-reposts':'untracked'});
     const shown=trackingScope(records,tab);
     const history=xHistory(shown),k=scopedKpis('x-articles',st,!s?null:tab==='overview'?{spend:s.spend,views:s.views,clicks:s.clicks,cpc:s.cpc}:xKpis(shown),shown,{history});
     const strip=k?kpiStrip(k,{page:'x-articles',period:selectedPeriod('x-articles',st),chartId:'xa-chart'}):trafficLoading('x-articles',st,'xa-chart');
     const series=datedClicks('x-articles',shown,periodRange(selectedPeriod('x-articles',st))||periodRange('this-week'));
     const chart=campaignChart(viewsChart('xa-chart','x-articles',history,{records:shown,active:selectedPeriod('x-articles',st),extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod('x-articles',st))?.from,unit:'Clicks'}]}),tab==='untracked'?'Daily Views':'Daily Clicks');
-    const outcomes=conversionsPanel(s,selectedPeriod('x-articles',st));
+    const outcomes=conversionsPanel(xa?.liveOnlyConversions===true&&tab==='overview'?s:null,selectedPeriod('x-articles',st));
     return {title:'X Articles',chip:'x-articles',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||xa?.sourceStale||xa?.dataWarning),
       body:subTabs(tabs,tab)+periodControls('x-articles',st,false)+strip+chart+outcomes+overviewNotice()};
   }
@@ -1024,8 +1050,8 @@
   function gtaPage(st){
     ensure('overview');ensure('gta');
     const ov=D.overview(),gr=D.gta().report,s=ov?C.campaignSummary(ov,'gta-vi',{gtaReport:gr}):null,qr=D.campaign('gta-qrts'),og=D.campaign('gta-originals'),mq=D.campaign('gta-mandy');
-    const records=gtaRecords();
-    const tabs=trackingTabs(records),tab=pickTab(st.view,tabs,{lucia:'overview',mandy:'tracked',instagram:'untracked','all-formats':'overview','x-original-posts':'untracked','x-quote-posts':'tracked','mandy-qrts':'tracked'});
+    const records=liveRecords(gtaRecords());
+    const tabs=trackingTabs(records,true,periodRange(selectedPeriod('gta-vi',st))),tab=pickTab(st.view,tabs,{lucia:'overview',mandy:'tracked',instagram:'untracked','all-formats':'overview','x-original-posts':'untracked','x-quote-posts':'tracked','mandy-qrts':'tracked'});
     const shown=trackingScope(records,tab);
     let strip;
     if(!s)strip=trafficLoading('gta-vi',st,'gta-chart');
@@ -1039,15 +1065,14 @@
     const b=s?.budget;
     const budget=tab==='overview'&&b?U.supportPanel('All-Time Budget','wallet',U.inlineMetrics([
       ['Budget',U.numericValue(b.budget,'money')],
-      ['Paid',U.numericValue(s.paidSpend,'money')],
-      ['Remaining',U.numericValue(b.remaining,'money')],
+      ['Live Spend',U.numericValue(liveSpend(records),'money')],
     ].filter(Boolean))):'';
     // Views chart for the posts in this tab (every post, including extra posts on a booking); Spend by group on the Overview.
     const ids=postIdsOf(shown);
     const history=xHistory(shown);
     const clickDays=datedClicks('gta-vi',shown,periodRange(selectedPeriod('gta-vi',st))||periodRange('this-week'));
     const chart=campaignChart(viewsChart('gta-chart','gta-vi',history,{records:shown,active:selectedPeriod('gta-vi',st),extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:clickDays,period:'Day',weekFrom:periodRange(selectedPeriod('gta-vi',st))?.from,unit:'Clicks'}]}));
-    const body=chart+conversionsPanel(s,selectedPeriod('gta-vi',st))+(tab==='overview'?budget:'');
+    const body=chart+conversionsPanel(qr?.liveOnlyConversions===true&&tab==='overview'?s:null,selectedPeriod('gta-vi',st))+(tab==='overview'?budget:'');
     // Shown only when a spreadsheet tab could not be read, so its rows are missing from the totals.
     const tabWarning=(qr?.missingTabs||[]).map(t=>'<div class="fv-notice" role="status">'+U.icon('alert',15)+'<span>'+U.reasonButton('Missing Data',t+' could not be read from the spreadsheet, so its rows are not counted.','fv-notice-reason')+'</span></div>').join('');
     const label=tab==='overview'?'Campaign Performance':tabs.find(t=>t.key===tab).label+' Performance';
@@ -1095,7 +1120,7 @@
     // This legacy view reuses a subset of GTA VI; it has no independent conversion feed.
     // The LADbible QRT batch shares the main GTA QRT source, not the Mandy source.
     // Reuse the canonical objects; only change its display group within this view.
-    const records=gtaRecords().filter(x=>x.raw.campaign==='GTAM'||x.raw.campaign==='GTAQ2').map(x=>({...x,campaign:x.raw.campaign==='GTAQ2'?'LADbible':'Mandy'}));
+    const records=liveRecords(gtaRecords()).filter(x=>x.raw.campaign==='GTAM'||x.raw.campaign==='GTAQ2').map(x=>({...x,campaign:x.raw.campaign==='GTAQ2'?'LADbible':'Mandy'}));
     const shown=records;
     const ids=postIdsOf(shown),daily=datedClicks('viral-qrts',shown,periodRange(selectedPeriod('viral-qrts',st))||periodRange('this-week')),chart=campaignChart(viewsChart('viral-chart','viral-qrts',xHistory(shown),{records:shown,active:selectedPeriod('viral-qrts',st),extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:daily,period:'Day',weekFrom:periodRange(selectedPeriod('viral-qrts',st))?.from,unit:'Clicks'}]}));
     const outcomes=conversionsPanel(null,selectedPeriod('viral-qrts',st),'No verified attribution for this GTA VI subset.');
@@ -1107,21 +1132,21 @@
   function ofPage(st){
     ensure('overview');ensure('of');
     const ov=D.overview(),s=ov?C.campaignSummary(ov,'of-terms'):null,c=D.campaign('of-terms'),rep=D.of().report;
-    const all=ofRecords(),tabs=trackingTabs(all),tab=pickTab(st.view,tabs),shown=trackingScope(all,tab);
+    const all=liveRecords(ofRecords()),tabs=trackingTabs(all,true,periodRange(selectedPeriod('of-terms',st))),tab=pickTab(st.view,tabs),shown=trackingScope(all,tab);
     const k=scopedKpis('of-terms',st,s?(tab==='overview'?s:xKpis(shown)):null,shown);
     const codes=new Set(shown.map(x=>String(x.raw.code)));
     const series=datedClicks('of-terms',shown,periodRange(selectedPeriod('of-terms',st))||periodRange('this-week'));
     const chart=campaignChart(viewsChart('of-chart','of-terms',xHistory(shown),{records:shown,active:selectedPeriod('of-terms',st),extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod('of-terms',st))?.from,unit:'Clicks'}]}));
-    const outcomes=conversionsPanel(s,selectedPeriod('of-terms',st));
+    const outcomes=conversionsPanel(c?.liveOnlyConversions===true&&tab==='overview'?s:null,selectedPeriod('of-terms',st));
     return {title:'OF Terms',chip:'of-terms',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!c?.sourceStale,
       body:subTabs(tabs,tab)+periodControls('of-terms',st,false)+(!k?trafficLoading('of-terms',st,'of-chart'):kpiStrip(k,{page:'of-terms',period:selectedPeriod('of-terms',st),chartId:'of-chart'}))+chart+outcomes+overviewNotice()};
   }
 
   function guruPage(st){
     ensure('overview');
-    const ov=D.overview(),g=D.campaign('guru-rts'),s=ov?C.campaignSummary(ov,'guru-promotion'):null,all=guruRecords(),tabs=trackingTabs(all),tab=pickTab(st.view,tabs),records=trackingScope(all,tab);
+    const ov=D.overview(),g=D.campaign('guru-rts'),s=ov?C.campaignSummary(ov,'guru-promotion'):null,all=liveRecords(guruRecords()),tabs=trackingTabs(all,true,periodRange(selectedPeriod('guru-promotion',st))),tab=pickTab(st.view,tabs),records=trackingScope(all,tab);
     const groups=new Map();for(const x of records){const key=C.postId(x.raw.sourcePostUrl||x.raw.postUrl)||'unlinked';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);}
-    const originals=(g?.rows||[]).filter(r=>tab==='overview'||groups.has(String(r.id)));
+    const originals=liveOriginals(records);
     const rows=originals.map(r=>{const list=groups.get(String(r.id))||[];groups.delete(String(r.id));return {key:String(r.id),r,list,name:guruName(r,g.rows),spend:xKpis(list).spend};});
     for(const [key,list] of groups)rows.push({key,r:{},list,name:'Unmatched original post',spend:xKpis(list).spend});
     const guruHistory=xHistory(records,{includeGuru:tab==='overview'});
@@ -1141,17 +1166,15 @@
     // engagement as of the selected date, not the change in counters this week.
     // The Views card and daily graph retain measured within-period gains.
     const engagement=C.originalEngagementMetrics(engagementHistory,period,{born:postBorn,ids:[...originalIds],snapshot:true});
-    const k=s?{spend:period?periodTotals(period.from,period.to,records,[]).spend:tab==='overview'?s.spend:xKpis(records).spend,
-      views:period?scopedViews(guruHistory,period):tab==='overview'?s.views:C.viewsOf([{rows:originals}]),
+    const k=s?{spend:liveSpend(records,period),
+      views:period?scopedViews(guruHistory,period):xKpis(records).views,
       clicks:s.clicks,...engagement,
-      posts:M.value(rtReport.published,{reason:'Paid Guru RT placements '+(period?'assigned to the selected reporting week':'across all time')+'. Counts paid RTs independently of publication status. Original posts are not counted separately.'})}:null;
-    const outcomes=conversionsPanel(s,selectedPeriod('guru-promotion',st));
-    const adSpend=tab==='overview'?C.num(g?.boostSpendKnown):null;
-    const chart=campaignChart(viewsChart('guru-chart','guru-promotion',guruHistory,{noun:'Views',records,includeGuru:tab==='overview',active:selectedPeriod('guru-promotion',st)}),'Daily Views');
+      posts:paidPostReport(records,period).metric}:null;
+    const outcomes=conversionsPanel(g?.liveOnlyConversions===true&&tab==='overview'?s:null,selectedPeriod('guru-promotion',st));
+     const chart=campaignChart(viewsChart('guru-chart','guru-promotion',guruHistory,{noun:'Views',records,includeGuru:tab==='overview',active:selectedPeriod('guru-promotion',st)}),'Daily Views');
     return {title:'Guru RTs',chip:'guru-promotion',refreshLabel:'Refresh',updated:ov?.checkedAt,
       body:subTabs(tabs,tab)+periodControls('guru-promotion',st,false)+(k?kpiStrip(k,{page:'guru-promotion',period:selectedPeriod('guru-promotion',st),chartId:'guru-chart'}):trafficLoading('guru-promotion',st,'guru-chart'))+
-      chart+outcomes+overviewNotice()+
-      (adSpend!==null?U.supportPanel('All-Time X Advertising','wallet',U.inlineMetrics([['X Ad Spend',U.numericValue(M.value(adSpend),'money')]])+'<p class="fv-detail-note">Separate from publisher RT spend and excluded from the RT total above.</p>'):'')};
+      chart+outcomes+overviewNotice()};
   }
   // Two promoted posts by the same account are told apart by their post date.
   const postDay=id=>{try{return C.dayShort(C.londonDay(Number((BigInt(String(id))>>22n)+1288834974657n)));}catch{return '';}};
@@ -1174,7 +1197,7 @@
   }
   function accountRows(records){
     const by=new Map();
-    for(const x of records){const k=accountKey(x);if(!by.has(k.key))by.set(k.key,{key:k.key,name:k.handle,platform:x.platform,records:[]});by.get(k.key).records.push(x);}
+    for(const x of liveRecords(records)){const k=accountKey(x);if(!by.has(k.key))by.set(k.key,{key:k.key,name:k.handle,platform:x.platform,records:[]});by.get(k.key).records.push(x);}
     return [...by.values()].map(a=>{
       // Count the same paid bookings as the Dashboard; tracking links and views remain deduplicated independently.
       const seen=new Set(),recs=a.records.filter(x=>{const k=rowKeyOf(x.raw)+'|'+x.parent;if(seen.has(k))return false;seen.add(k);return true;});
@@ -1182,8 +1205,8 @@
       const matchedClicks=liveCpc(recs).matchedClicks||0;
       const totalPosts=paidPostReport(recs,null).total,clicks=recordClickTotal(recs);
       // All efficiency values use the same account totals shown in the table.
-      const spend=recs.some(bookedCost)?C.financeSpend(recs.map(financeEntry)):M.na('No recorded costs.');
-      const views=C.viewsOf([{source:'ACCOUNTS',rows:own}]);
+      const spend=liveSpend(recs);
+      const views=xKpis(recs).views;
       const cpc=liveCpc(recs),perPost=C.reportedClicksPerPost(clicks,M.value(totalPosts)),perDollar=C.reportedClicksPerDollar(clicks,spend);
       return {...a,records:recs,campaigns:[...new Set(recs.map(x=>x.parent))],posts:totalPosts,
         spend,
@@ -1198,35 +1221,33 @@
   }
   function accountHistory(account){
     if(!account.records.length)return '<p class="fv-detail-note">No placements recorded for this account.</p>';
-    const rows=[...account.records].sort((a,b)=>(publicationAge(b)?.at||0)-(publicationAge(a)?.at||0));
+    const rows=liveRecords(account.records).sort((a,b)=>(publicationAge(b)?.at||0)-(publicationAge(a)?.at||0));
     const stat=m=>C.hasValue(m)?esc(C.full(m.value)):dash(m?.reason||'Not recorded');
     const history=rows.map(x=>{
-      const date=publicationAge(x),cost=x.price===null?dash('No price recorded.'):esc(C.money(x.price)),r=x.raw;
+      const date=publicationAge(x),cost=U.value(recordSpend(x),'money'),r=x.raw;
       const reply=r.format==='reply-package',urls=reply?[...new Set((r.postUrls||[]).filter(u=>C.safeUrl(u)&&C.postId(u)))]:[];
       const post=reply?urls.map((url,i)=>U.extLink(url,'Reply '+(i+1))).join(' '):x.link?U.extLink(x.link,'View'):x.type==='RT'?U.extLink(r.sourcePostUrl,'Source post'):'';
       const progress=reply?' ('+String(r.publishedReplyCount??0)+(C.num(r.packageTarget)!==null?'/'+r.packageTarget:'')+' replies'+(r.sheetPosted?' · complete':'')+')':'';
-      return '<div class="fv-account-history-row"><span class="fv-account-history-date">'+(date?esc(U.ageText(date.at,date.dayOnly)):dash('No publication date recorded.'))+'</span><span class="fv-account-history-campaign">'+esc(x.campaign)+'</span><span title="'+esc(r.notes||'')+'">'+esc(x.type+progress)+'</span><span data-label="Clicks">'+stat(x.clicks)+'</span><span data-label="Price">'+cost+'</span><span>'+esc(x.paid?'Paid':x.planned?'Planned':'Unpaid')+'</span><span>'+(post||dash('No link recorded.'))+'</span></div>';
+      return '<div class="fv-account-history-row"><span class="fv-account-history-date">'+(date?esc(U.ageText(date.at,date.dayOnly)):dash('No publication date recorded.'))+'</span><span class="fv-account-history-campaign">'+esc(x.campaign)+'</span><span>'+esc(x.type+progress)+'</span><span data-label="Clicks">'+stat(x.clicks)+'</span><span data-label="Live Spend">'+cost+'</span><span>'+esc(x.paid?'Paid':x.planned?'Planned':'Unpaid')+'</span><span>'+(post||dash('No link recorded.'))+'</span></div>';
     }).join('');
-    return '<div class="fv-account-history"><div class="fv-account-history-title"><strong>Post history</strong>'+(C.hasValue(account.perDollar)?'<span>'+esc(C.rate(account.perDollar.value))+' clicks per $</span>':'')+'</div><div class="fv-account-history-head"><span>Posted</span><span>Campaign</span><span>Type</span><span>Clicks</span><span>Price</span><span>Payment</span><span>Post</span></div>'+history+'</div>';
+    return '<div class="fv-account-history"><div class="fv-account-history-title"><strong>Post history</strong>'+(C.hasValue(account.perDollar)?'<span>'+esc(C.rate(account.perDollar.value))+' clicks per $</span>':'')+'</div><div class="fv-account-history-head"><span>Posted</span><span>Campaign</span><span>Type</span><span>Clicks</span><span>Live Spend</span><span>Payment</span><span>Post</span></div>'+history+'</div>';
   }
   function accountsPage(st){
     ensure('overview');ensure('gta');ensure('directory');
     const directory=reportDirectory();
     const ov=D.overview();
-    const all=ov?allPromotionRecords():[];
+    const all=ov?liveRecords(allPromotionRecords()):[];
     const ts=tableState('all-accounts','acc-table');
     // Accounts uses the shared table controls. No extra filters or preselected sort arrow.
     // Keep every publisher available, and apply numeric colour only on explicit sorting.
     const rows=accountRows(all);
-    {
-      const keys=new Set(rows.map(a=>a.key));for(const a of directory.accounts||[]){if(keys.has(a.key))continue;rows.push({key:a.key,name:a.handle,platform:a.platform,profileUrl:a.profileUrl,campaigns:[],posts:0,records:[],spend:M.na('No paid placement.'),views:M.na('No measured post.'),clicks:M.na('No tracked placement.'),cpc:M.na('No matched traffic.'),perDollar:M.na('No matched traffic.')});keys.add(a.key);}
-    }
+    // Only publishers with live paid placements are shown in reporting.
     rows.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
     const table=U.tablePanel({id:'acc-table',title:'Listings',icon:'users',age:a=>latestAge(a.records),ageLabel:'Last Post',search:true,searchPlaceholder:'Search accounts',rows,cls:'is-list is-accounts',hideEmpty:false,rowKey:a=>a.key,rowLabel:a=>a.name,minWidth:820,searchText:a=>[a.name,...a.records.map(x=>x.account)].join(' '),empty:ov?'No accounts found':waiting('Loading…'),
       expand:accountHistory,
       columns:[
         {key:'name',label:'Account',type:'name',html:a=>{const raw=a.records.find(r=>r.raw?.profileUrl||r.link||r.raw?.handle||String(r.account||'').startsWith('@')),candidate=String(raw?.raw?.profileUrl||raw?.link||a.profileUrl||''),match=candidate.match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9_.]{1,30})(?:[/?#]|$)/i),explicit=String(raw?.raw?.handle||a.name||'').match(/^@([A-Za-z0-9_.]{1,30})$/),handle=match?.[1]||explicit?.[1],url=handle?(a.platform==='Instagram'?'https://www.instagram.com/':'https://x.com/')+handle:'';const label='<span class="fv-name">'+U.accountMark(a.name)+'<span class="fv-account-plain" title="'+esc(a.name)+'">'+esc(a.name)+'</span></span>';return url?'<a class="fv-account-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label;},sort:a=>a.name.toLowerCase()},
-        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Paid Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
+        {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Live Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Live Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
       ]},ts);
     const note=directory.error||directory.stale?'<p class="fv-filter-note">Publisher directory is temporarily unavailable. Placement history remains available.</p>':'';
     return {title:'Accounts',chipHtml:'<span class="fv-campaign-chip" style="background:#475569" aria-hidden="true">'+U.icon('users',15)+'</span>',refreshLabel:'Refresh All',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:table+overviewNotice()+note};
@@ -1234,16 +1255,16 @@
 
   // Linked or empty custom campaigns use the same frame as built-in campaigns.
   function customCampaignBody(slug,raw,linked,name){
-    const page='added:'+slug,all=raw.filter(isBooking).map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)})),tabs=trackingTabs(all),tab=pickTab(pageState(page).view||'tracked',tabs),records=trackingScope(all,tab);
-    const nc=M.notConnected('No linked data source.'),k=linked?{clicks:C.num(linked.trackedClicks)===null?M.na('No recorded clicks.'):M.value(linked.trackedClicks),views:C.num(linked.xViews)===null?M.na('No verified X reading.'):M.value(linked.xViews),spend:C.financeSpend(all.map(financeEntry)),cpc:null}:{clicks:nc,views:nc,spend:nc,cpc:nc};
+    const page='added:'+slug,all=liveRecords(raw.filter(isBooking).map(r=>xRecord(r,{campaign:name,parent:name,type:r.type||'article',clicks:r=>C.num(r.clicks)===null?M.na('No verified click count.'):M.value(r.clicks)}))),tabs=trackingTabs(all,true,periodRange(selectedPeriod(page))),tab=pickTab(pageState(page).view||'tracked',tabs),records=trackingScope(all,tab);
+    const nc=M.notConnected('No linked data source.'),k=linked?xKpis(all):{clicks:nc,views:nc,spend:nc,cpc:nc};
     const shown=records,series=datedClicks(page,shown,periodRange(selectedPeriod(page))||periodRange('this-week'));
     const chart=viewsChart('added-chart',page,xHistory(shown),{records:shown,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:periodRange(selectedPeriod(page))?.from,unit:'Clicks'}]});
     const customHist=xHistory(shown);
-    return subTabs(tabs,tab)+periodControls(page,{},false)+(linked?kpiStrip(scopedKpis(page,{},tab!=='overview'?xKpis(shown):k,shown,{history:customHist}),{page,chartId:'added-chart'}):kpiStrip({...k,posts:nc},{page}))+chart+conversionsPanel(linkedOutcomes(linked),selectedPeriod(page));
+    return subTabs(tabs,tab)+periodControls(page,{},false)+(linked?kpiStrip(scopedKpis(page,{},tab!=='overview'?xKpis(shown):k,shown,{history:customHist}),{page,chartId:'added-chart'}):kpiStrip({...k,posts:nc},{page}))+chart+conversionsPanel(linked?.liveOnlyConversions===true&&tab==='overview'?linkedOutcomes(linked):null,selectedPeriod(page));
   }
   function experimentsPage(st){
     ensure('overview');ensure('gta');
-    const key='louis-experiments',chartId='experiments-chart',ov=D.overview(),source=D.campaign(key),records=experimentRecords();
+    const key='louis-experiments',chartId='experiments-chart',ov=D.overview(),source=D.campaign(key),records=liveRecords(experimentRecords());
     const active=selectedPeriod(key,st),period=periodRange(active);
     // The badges use the exact same paid quantities and period as Paid Posts, never planned bookings.
     const tabs=trackingTabs(records,false).map(t=>t.key==='overview'?t:{...t,n:paidPostReport(trackingScope(records,t.key),period).total});
@@ -1253,7 +1274,7 @@
     const strip=k?kpiStrip(k,{page:key,period:active,chartId}):source?kpiStrip({clicks:M.na('Experiment source unavailable.',{strictMissing:true,displayDash:true}),views:M.na('Experiment source unavailable.',{strictMissing:true,displayDash:true}),spend:M.na('Experiment source unavailable.',{strictMissing:true,displayDash:true}),paidPosts:M.na('Experiment source unavailable.',{strictMissing:true,displayDash:true})},{page:key,period:active,chartId}):trafficLoading(key,st,chartId);
     const series=datedClicks(key,shown,period||periodRange('this-week'));
     const chart=campaignChart(viewsChart(chartId,key,history,{records:shown,active,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'}]}),tab==='untracked'?'Daily Views':'Daily Clicks');
-    const outcomes=conversionsPanel(source?C.campaignSummary(ov,key):null,active);
+    const outcomes=conversionsPanel(source?.liveOnlyConversions===true&&tab==='overview'?C.campaignSummary(ov,key):null,active);
     const notice=source&&C.unavailable(source)?'<div class="fv-notice" role="status">Louis Experiments source is unavailable. Paid spend and performance are not estimated.</div>':'';
     return {title:'Louis Experiments',chip:key,refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||source?.sourceStale||C.unavailable(source)),body:subTabs(tabs,tab)+periodControls(key,st,false)+strip+chart+outcomes+notice+overviewNotice()};
   }
@@ -1866,6 +1887,6 @@
   }
   window.FanvueApp=Object.freeze({hooks,rerender,go,parseHash,RECORDS,LEGACY,PAGES,data:D,state:pageState,tableState,
     reportingDate:Object.freeze({day:reportDay,now:reportNow,historical,selectedHistory,reconstruction,registry:()=>historical()?reportBundle?.registry||{campaigns:[],builtIns:{},loaded:true}:null}),
-    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({xKpis,periodTotals,dashboardCpc,accountRows,accountHistory,conversionsPanel,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,paidPostReport,pages:RENDER})});
+    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({liveRecords,liveSpend,liveQuantity,xKpis,periodTotals,dashboardCpc,accountRows,accountHistory,conversionsPanel,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,paidPostReport,pages:RENDER})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

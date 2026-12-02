@@ -1075,7 +1075,7 @@ test('assigned campaign sheets control tracked weekly spend across rollover and 
  const guru={id:'rt1',sourceGid:1800113026,sourceTab:'X Accounts 18 (Guru RTs V2)',sourceRow:8,paid:true,cost:200,posted:false,paidAt:'2026-12-01',...metadata('2026-11-30','2026-12-06')};
  const ov={reportingDatePolicyVersion:2,campaigns:[campaign('gta-qrts',q),campaign('gta-mandy',[mandy]),campaign('gta-originals',[]),campaign('gta-instagram',[]),campaign('x-articles',[]),campaign('article-rts',[]),campaign('of-terms',[]),campaign('guru-rts',[],{paidReposts:[guru]})]};
  const a=app(ov,{now:'2026-12-01T12:00:00Z'});
- const spendTile=(a,view,period)=>a.pages.home({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Spend</span>')[1].split('</div></div>')[0];
+ const spendTile=(a,view,period)=>a.pages.home({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Live Spend</span>')[1].split('</div></div>')[0];
  assert.ok(spendTile(a,'tracked','this-week').includes(C.money(700)),'tracked this week');
  assert.ok(spendTile(a,'untracked','this-week').includes(C.money(200)),'untracked this week');
  assert.ok(spendTile(a,'overview','this-week').includes(C.money(900)),'overview this week');
@@ -1152,7 +1152,7 @@ test('strict paid-row ledger reconciles cached aggregates, paid unpublished rows
  assert.equal(C.spendOf(campaign('gta-qrts',[...q,missing,negative])).state,'partial');
  assert.equal(C.financeSpend(q.map(r=>C.financeEntry({...r,reportingWeekStart:week})),period).value,700);
  const a=app(ov,{now});
- const spend=(page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Spend</span>')[1].split('</div></div>')[0];
+ const spend=(page,view,period)=>a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0].split('<span>Live Spend</span>')[1].split('</div></div>')[0];
  for(const p of ['all-time','this-week']){
   assert.ok(spend('home','overview',p).includes('$900.00'),p+' global overview');
   assert.ok(spend('home','tracked',p).includes('$700.00'),p+' tracked');
@@ -1310,10 +1310,10 @@ test('explicit unpaid sheet flag vetoes a stale paid flag in every scope and sum
  assert.equal(C.paidLedger(rows).known,600);assert.equal(C.financeEntry(rows[2]),null);
  assert.equal(C.financeSpend([{paid:false,cost:999}],{from:week,to:'2026-12-02'}).value,0);
  const a=app({campaigns:[campaign('louis-experiments',rows)]},{now});
- assert.equal(a.periodTotals(week,'2026-12-02').spend.value,600);
- assert.equal(a.periodTotals(week,'2026-12-02').paidPosts.value,2);
+ assert.equal(a.periodTotals(week,'2026-12-02').spend.value,0);
+ assert.equal(a.periodTotals(week,'2026-12-02').paidPosts.value,0);
  for(const page of ['home','louis-experiments'])for(const p of ['this-week','all-time']){
-  const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/\$600\.00/);
+  const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/\$0\.00/);
  }
 });
 
@@ -1323,7 +1323,7 @@ test('Louis Experiments tracking badges count paid quantities in the selected pe
  const row=(i,extra={})=>({code:'badge-'+i,campaign:'LOUIS_EXPERIMENTS',sourceTab:'Experiments',sourceRow:i,publisher:'Creator '+i,cost:100,paid:false,posted:false,...meta,...extra});
  const rows=[row(1,{paid:true}),row(2),row(3,{planned:true}),row(4,{paid:true,trackingUrl:'https://example.com/reply',purchasedPosts:6})];
  const a=app({campaigns:[campaign('louis-experiments',rows)]},{now});
- for(const period of ['this-week','all-time']){const h=a.pages['louis-experiments']({view:'untracked',period}).body;assert.match(h,/>Untracked<span class="fv-subnav-n">1<\/span>/);assert.match(h,/>Tracked<span class="fv-subnav-n">6<\/span>/);const card=h.split('<span>Paid Posts</span>')[1].split('</button>')[0];assert.match(card,/>1<\/span>/);}
+ for(const period of ['this-week','all-time']){const h=a.pages['louis-experiments']({view:'untracked',period}).body;assert.match(h,/>Untracked<span class="fv-subnav-n">0<\/span>/);assert.match(h,/>Tracked<span class="fv-subnav-n">0<\/span>/);const card=h.split('<span>Live Posts</span>')[1].split('</button>')[0];assert.match(card,/>0<\/span>/);}
  const last=a.pages['louis-experiments']({view:'untracked',period:'last-week'}).body;assert.match(last,/>Untracked<span class="fv-subnav-n">0<\/span>/);
 });
 
@@ -1360,7 +1360,31 @@ test('live CPC excludes pending, deleted, unpaid and untracked bookings across d
  const events=[live,pending,unpaid,deleted,untracked].map(r=>({code:r.code,trackingUrl:r.trackingUrl,date,clicks:r.clicks,end:now,at:now}));
  const a=app({clickHistoryVersion:2,campaigns:[campaign('louis-experiments',[live,pending,unpaid,deleted,untracked],{clickHistory:events})]},{now});
  for(const page of ['home','louis-experiments'])for(const period of ['all-time','this-week']){const h=a.pages[page]({view:'tracked',period}).body;assert.match(h.split('<span>CPC</span>')[1].split('</div></div>')[0],/>\$5\.71</);}
- assert.equal(a.dashboardCpc().value,200/35);assert.equal(a.dashboardCpc({from:week,to:date}).value,200/35);assert.equal(a.periodTotals(week,date).spend.value,800);
+ assert.equal(a.dashboardCpc().value,200/35);assert.equal(a.dashboardCpc({from:week,to:date}).value,200/35);assert.equal(a.periodTotals(week,date).spend.value,300);
  const recs=[live,pending,unpaid,deleted,untracked].map(raw=>({raw,parent:'Louis Experiments',platform:'X',type:'Post',account:'Same account',live:raw.posted,clicks:C.M.value(raw.clicks),views:C.M.na('None')}));
  assert.equal(a.accountRows(recs)[0].cpc.value,200/35);assert.equal(C.efficiency([{rows:[live,pending,unpaid,deleted,untracked]}]).cpc.value,200/35);
+});
+
+
+test('live-only reports exclude pending, unpaid and deleted bookings without changing paid ledger; reply packages count delivered units',()=>{
+ const now='2026-12-02T15:30:00Z',date='2026-12-02',week='2026-11-30';
+ const meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
+ const post=(i)=>'https://x.com/publisher'+i+'/status/'+String((BigInt(Date.parse(date+'T08:00:00Z')-1288834974657)<<22n)+BigInt(i));
+ const mk=(i,extra={})=>({code:'live-only-'+i,campaign:'LOUIS_EXPERIMENTS',sourceTab:'Experiments',sourceRow:i,publisher:'Publisher '+i,paid:true,posted:true,cost:200,trackingUrl:'https://example.com/live-'+i,postUrl:post(i),clicks:35,views:100,metricAt:now,...meta,...extra});
+ const live=mk(1),pending=mk(2,{cost:400,posted:false,postUrl:'',clicks:90}),unpaid=mk(3,{paid:false,clicks:200}),deleted=mk(4,{metricErrorCategory:'not_found',cost:100,clicks:50}),untracked=mk(5,{cost:100,trackingUrl:'',views:50});
+ const rows=[live,pending,unpaid,deleted,untracked],ev=r=>({code:r.code,trackingUrl:r.trackingUrl,date,clicks:r.clicks,end:now,at:now});
+ const ov={clickHistoryVersion:2,campaigns:[campaign('louis-experiments',rows,{clickHistory:rows.map(ev)})]};
+ const a=app(ov,{now});
+ for(const page of ['home','louis-experiments'])for(const period of ['all-time','this-week'])for(const view of ['overview','tracked','untracked']){
+   const strip=a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+   const v=label=>strip.split('<span>'+label+'</span>')[1].match(/class="fv-num"[^>]*>([^<]+)/)[1];
+   assert.equal(v('Live Spend'),view==='tracked'?'$200.00':view==='untracked'?'$100.00':'$300.00');
+   assert.equal(v('Live Posts'),view==='overview'?'2':'1');
+   assert.equal(v('Clicks'),view==='untracked'?'0':'35');
+   assert.equal(v('CPC'),view==='untracked'?'$0.00':'$5.71');
+ }
+ assert.equal(a.periodTotals(week,date).spend.value,300);assert.equal(C.paidLedger(rows).known,800);
+ const pkg=mk(6,{format:'reply-package',purchasedPosts:6,publishedReplyCount:3,cost:400,postUrls:[post(6),post(7),post(8)],clicks:30});
+ const b=app({clickHistoryVersion:2,campaigns:[campaign('louis-experiments',[pkg,pending],{clickHistory:[ev(pkg),ev(pending)]})]},{now});
+ for(const period of ['all-time','this-week']){const strip=b.pages['louis-experiments']({view:'tracked',period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/>\$200\.00</);assert.match(strip,/>\$6\.67</);assert.match(strip.split('<span>Live Posts</span>')[1],/>3<\/span>/);}
 });
