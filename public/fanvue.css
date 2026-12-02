@@ -3336,3 +3336,7 @@ body.fv .fv-tooltip.is-click-breakdown .fv-click-contributor>strong{flex:none;co
 body.fv .fv-tooltip,body.fv .fv-tooltip.is-chart{min-width:0;max-width:min(290px,calc(100vw - 20px));padding:7px 10px;background:#000;border:1px solid #505050;border-radius:6px;color:#FFF;animation:none;font:750 12px/1.35 var(--fv-font)}
 body.fv .fv-tooltip>b,body.fv .fv-tooltip.is-chart>b,body.fv .fv-tooltip.is-chart>.fv-tip-result,body.fv .fv-tooltip.is-chart>span:not(.fv-tip-result){font:750 12px/1.35 var(--fv-font);color:#FFF;margin:0}
 body.fv .fv-tooltip.is-chart>.fv-tip-result{margin-top:3px}
+
+/* Suppress obsolete diagnostic chrome even on legacy linked reporting views. */
+#fvShell #fvPage :is(.fv-notice,.fv-notice-reason,.fv-chip.is-warn){display:none!important}
+#fvShell #fvPage .fv-refresh-status:empty{display:none!important}

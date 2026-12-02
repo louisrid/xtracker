@@ -977,7 +977,7 @@ function renderOfReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:d
   el('ofLiveStatus').textContent=ready?'':state.ofSettled?'Data unavailable':'Loading…';
   el('ofLiveStatus').classList.toggle('is-live',ready);
   el('ofReportError').hidden=ready?!(report.warning||state.ofError):!state.ofSettled;
-  el('ofReportError').textContent=report?.warning||state.ofError||'Campaign data temporarily unavailable. Please try again shortly.';
+  el('ofReportError').textContent='';el('ofReportError').hidden=true;
   const allPublishers=(ready?report.publishers:[]).map(ofPublisherMetrics);
   const rows=allPublishers.filter(p=>p.posted===true),activity=ready?(report.activity||[]):[];
   const paid=allPublishers.filter(p=>p.paid===true),posted=rows;
@@ -1218,8 +1218,8 @@ function renderGtaReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:
   el('gtaWeekLabel').textContent='All-time stats';
   const status=el('gtaLiveStatus');status.textContent=ready?(report.warning?'Saved data':''):gtaState.error?'Data unavailable':'Loading…';
   status.classList.toggle('is-live',ready);
-  if(!gtaState.refreshing){const sourceStatus=gtaSourceStatus(report);if(sourceStatus){el('gtaRefreshStatus').textContent=sourceStatus.failed?'Partial data':'';el('gtaRefreshStatus').className='x-refresh-status '+(sourceStatus.failed?'is-error':'is-success');el('gtaRefreshStatus').title=[report.shortIo?.lastSuccessfulAt?'Short.io last successful: '+gtaUKDate(report.shortIo.lastSuccessfulAt):'',report.metricLastSuccessfulAt?'X last verified: '+gtaUKDate(report.metricLastSuccessfulAt):''].filter(Boolean).join(' · ');}}
-  const error=el('gtaReportError');const issues=rows.flatMap(p=>[p.clickError,p.metricError].filter(Boolean).map(message=>p.publisher+': '+message));const diagnostics=[gtaState.error,report?.warning,...issues].filter(Boolean);error.hidden=!diagnostics.length;error.innerHTML='<summary>Data issues</summary><p>'+esc(diagnostics.join(' · '))+'</p>';
+  if(!gtaState.refreshing){const sourceStatus=gtaSourceStatus(report);if(sourceStatus){el('gtaRefreshStatus').textContent='';el('gtaRefreshStatus').className='x-refresh-status '+(sourceStatus.failed?'is-error':'is-success');el('gtaRefreshStatus').title=[report.shortIo?.lastSuccessfulAt?'Short.io last successful: '+gtaUKDate(report.shortIo.lastSuccessfulAt):'',report.metricLastSuccessfulAt?'X last verified: '+gtaUKDate(report.metricLastSuccessfulAt):''].filter(Boolean).join(' · ');}}
+  const error=el('gtaReportError');const issues=rows.flatMap(p=>[p.clickError,p.metricError].filter(Boolean).map(message=>p.publisher+': '+message));const diagnostics=[gtaState.error,report?.warning,...issues].filter(Boolean);error.hidden=true;error.innerHTML='';
   const paid=placements.filter(p=>p.paid),posted=rows.filter(p=>p.posted===true&&safeUrl(p.postUrl));
   const gtaHistory=fiveDayViewHistory(report?.history||[]);
   renderFiveDayLine('gtaChart','gtaTrendCard',gtaHistory,{title:originals?'Original post views over time':'QRT views over time',context:originals?'GTA VI · Original posts':'GTA VI · QRTs',suffix:'views'});

@@ -101,7 +101,7 @@
      labelled state whose reason is available on hover, focus and tap. */
   const numberSpan=(value,reason='',shortTip='')=>{const raw=String(value),len=raw.length,attr=len>=12?' data-num-length="very-long"':len>=9?' data-num-length="long"':'';return '<span class="fv-num"'+attr+(reason?' data-reason="'+esc(reason)+'"':'')+(shortTip?' tabindex="0" data-compact-tip="'+esc(shortTip)+'"':'')+'>'+esc(raw)+'</span>';};
   // Diagnostic prose remains available to the reporting layer, never in hover cards.
-  const metricStatus=m=>m?.state==='loading'?'Loading':m?.placeholder||!C.hasValue(m)?'No verified data':m.state==='stale'?'Last verified':m.state==='partial'?'Partial data':'';
+  const metricStatus=()=>'';
   // A known absence of matched paid traffic displays as zero, not a text status.
   // Keep the original missing ratio in the calculation layer and explain the
   // display convention on hover; an unavailable feed still stays unavailable.
@@ -120,8 +120,7 @@
   }
   function chipFor(m,note){
     if(!m)return '';
-    if(m.state==='partial')return reasonButton(m.chip||'Partial',m.reason,'fv-chip is-warn');
-    if(m.state==='stale')return reasonButton('Stale',m.reason,'fv-chip is-warn');
+    if(m.state==='partial'||m.state==='stale')return '';
     const label=note||m.chip;
     if(!label)return '';
     // A note only carries the reason when the value itself is shown.
@@ -143,7 +142,7 @@
     return value(numericMetric(m,format),format);
   }
   function clickTip(contributors,value){
-    const n=C.num(value);if(n===null)return 'No verified clicks';
+    const n=C.num(value);if(n===null)return '';
     if(n===0)return 'No clicks';
     const rows=(Array.isArray(contributors)?contributors:[]).filter(r=>C.num(r.value)>0);
     if(rows.reduce((sum,r)=>sum+C.num(r.value),0)!==n)return 'Total clicks: '+C.full(n);
@@ -159,7 +158,7 @@
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const cpcInputs=it.label==='CPC'&&!m.placeholder&&C.num(m.liveSpend)!==null&&C.num(m.matchedClicks)>0?C.money(m.liveSpend)+' / '+C.full(m.matchedClicks)+' clicks':'';
     const shortTip=[!m.placeholder&&exact!==shown?exact:'',cpcInputs,metricStatus(m)].filter(Boolean).join(' · ');
-    const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':(tip?' data-reason="'+esc(tip)+'"':'')+(shortTip?' data-compact-tip="'+esc(shortTip)+'"'+(!it.chartId?' tabindex="0"':''):'');
+    const precise=(m.placeholder?' aria-label="Unavailable"':'')+(clicks&&!m.placeholder?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.value))+'"':(tip?' data-reason="'+esc(tip)+'"':'')+(shortTip?' data-compact-tip="'+esc(shortTip)+'"'+(!it.chartId?' tabindex="0"':''):''));
     const cpcAudit=cpcInputs?' data-cpc-cost="'+esc(String(m.liveSpend))+'" data-cpc-clicks="'+esc(String(m.matchedClicks))+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
@@ -272,7 +271,7 @@
     // Focusable hit targets for keyboard, mouse and touch tooltips.
     const hits=pts.map((p,i)=>{const v=C.num(p.value);const w=bar?iw/n:(n===1?iw:iw/(n-1)),left=Math.max(L,X(i)-w/2),right=Math.min(W-R,X(i)+w/2);
       const clicks=m.key==='clicks'&&m.unit==='Clicks';
-      const tip=clicks?clickTip(p.contributors,v):(p.range||p.label)+'\n'+(v===null?'No verified data':(m.unit||m.label)+': '+formatValue(v,m.tipFormat||(m.format==='moneyShort'?'money':m.format)));
+      const tip=v===null?'':clicks?clickTip(p.contributors,v):(p.range||p.label)+'\n'+(m.unit||m.label)+': '+formatValue(v,m.tipFormat||(m.format==='moneyShort'?'money':m.format));
       return '<button type="button" class="fv-hit" data-index="'+i+'" style="left:'+left+'px;width:'+Math.max(1,right-left)+'px"'+(clicks?' data-click-breakdown="true"':'')+' data-tip="'+esc(tip)+'" data-x="'+X(i)+'" data-y="'+(v===null?T+ih/2:Y(v))+'" aria-label="'+esc((clicks?(p.range||p.label)+'. ':'')+tip.replace(/\n/g,'. '))+'"></button>';}).join('');
     plot.innerHTML=s+'<div class="fv-hits">'+hits+'</div>';
   }
@@ -293,7 +292,7 @@
   }
   const zeroCell=(reason,format='count')=>{
     const displayed=formatValue(0,format),why=(reason||'No verified reading.')+' Displayed as '+displayed+' only; the underlying value is unavailable.';
-    return '<span class="fv-dash fv-num" tabindex="0" data-compact-tip="No verified data" data-reason="'+esc(why)+'" aria-label="'+esc(displayed+'. No verified data')+'">'+esc(displayed)+'</span>';
+    return '<span class="fv-dash fv-num" data-reason="'+esc(why)+'" aria-label="Unavailable">'+esc(displayed)+'</span>';
   };
   const dashCell=reason=>zeroCell(reason);
   function sortValue(col,row){

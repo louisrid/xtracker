@@ -428,14 +428,8 @@
   }
 
   /* ---------- pages ---------- */
-  function overviewNotice(){
-    if(historical())return '';
-    const st=D.overviewStatus(),ov=D.overview();
-    if(st.error&&ov)return '<div class="fv-notice" role="status">'+'<span>'+U.reasonButton('Last Verified '+C.stamp(ov.checkedAt),String(st.error),'fv-notice-reason')+'</span><button type="button" data-retry>Retry</button></div>';
-    if(st.error&&!ov)return '<div class="fv-notice is-error" role="alert">'+'<span>Data Unavailable</span><button type="button" data-retry>Retry</button></div>';
-    if(ov?.stale)return '<div class="fv-notice" role="status">'+U.icon('alert',15)+'<span>'+U.reasonButton('Cached Data','The reporting feed is showing its last verified snapshot.','fv-notice-reason')+'</span></div>';
-    return '';
-  }
+  // The header timestamp communicates source freshness without extra banners.
+  function overviewNotice(){return '';}
   const summaries=()=>{const ov=D.overview();return ov?C.CAMPAIGNS.map(c=>C.campaignSummary(ov,c.key,{gtaReport:D.gta().report})):null;};
   // Live Posts: distinct verified paid promotional X publications (each post once, extra posts on a booking included).
   const LIVE_SOURCES={'x-articles':['x-articles'],'gta-vi':['gta-qrts','gta-originals','gta-mandy'],'of-terms':['of-terms'],'louis-experiments':['louis-experiments']};
@@ -1096,9 +1090,9 @@
     const chart=campaignChart(viewsChart('gta-chart','gta-vi',history,{records:shown,active:selectedPeriod('gta-vi',st),extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series:clickDays,period:'Day',weekFrom:periodRange(selectedPeriod('gta-vi',st))?.from,unit:'Clicks'}]}));
     const body=chart+conversionsPanel(qr?.liveOnlyConversions===true&&tab==='overview'?s:null,selectedPeriod('gta-vi',st))+(tab==='overview'?budget:'');
     // Shown only when a spreadsheet tab could not be read, so its rows are missing from the totals.
-    const tabWarning=(qr?.missingTabs||[]).map(t=>'<div class="fv-notice" role="status">'+U.icon('alert',15)+'<span>'+U.reasonButton('Missing Data',t+' could not be read from the spreadsheet, so its rows are not counted.','fv-notice-reason')+'</span></div>').join('');
+    const tabWarning='';
     const label=tab==='overview'?'Campaign Performance':tabs.find(t=>t.key===tab).label+' Performance';
-    return {title:'GTA VI',chip:'gta-vi',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||qr?.sourceStale||og?.sourceStale),
+    return {title:'GTA VI',chip:'gta-vi',refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||qr?.sourceStale||og?.sourceStale||qr?.missingTabs?.length),
       body:subTabs(tabs,tab)+periodControls('gta-vi',st,false)+strip+body+overviewNotice()+tabWarning};
   }
 
@@ -1268,7 +1262,7 @@
         {key:'name',label:'Account',type:'name',html:a=>{const raw=a.records.find(r=>r.raw?.profileUrl||r.link||r.raw?.handle||String(r.account||'').startsWith('@')),candidate=String(raw?.raw?.profileUrl||raw?.link||a.profileUrl||''),match=candidate.match(/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9_.]{1,30})(?:[/?#]|$)/i),explicit=String(raw?.raw?.handle||a.name||'').match(/^@([A-Za-z0-9_.]{1,30})$/),handle=match?.[1]||explicit?.[1],url=handle?(a.platform==='Instagram'?'https://www.instagram.com/':'https://x.com/')+handle:'';const label='<span class="fv-name">'+U.accountMark(a.name)+'<span class="fv-account-plain" title="'+esc(a.name)+'">'+esc(a.name)+'</span></span>';return url?'<a class="fv-account-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label;},sort:a=>a.name.toLowerCase()},
         {key:'clicks',label:'Clicks',get:a=>a.clicks},{key:'views',label:'Views',get:a=>a.views},{key:'spend',label:'Spend',format:'moneyShort',get:a=>a.spend},{key:'cpc',label:'CPC',format:'money',get:a=>a.cpc},{key:'posts',label:'Live Posts',get:a=>a.records.length?M.value(a.posts):M.na('No recorded placements.')},{key:'campaigns',label:'Campaigns',get:a=>a.records.length?M.value(a.campaigns.length):M.na('No recorded campaigns.')}
       ]},ts);
-    const note=directory.error||directory.stale?'<p class="fv-filter-note">Publisher directory is temporarily unavailable. Placement history remains available.</p>':'';
+    const note='';
     return {title:'Accounts',chipHtml:'<span class="fv-campaign-chip" style="background:#475569" aria-hidden="true">'+U.icon('users',15)+'</span>',refreshLabel:'Refresh All',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||ov?.stale),body:table+overviewNotice()+note};
   }
 
@@ -1294,7 +1288,7 @@
     const series=datedClicks(key,shown,period||periodRange('this-week'));
     const chart=campaignChart(viewsChart(chartId,key,history,{records:shown,active,extra:[{key:'clicks',label:'Daily Clicks',title:'Daily Clicks',series,period:'Day',weekFrom:period?.from,unit:'Clicks'}]}),tab==='untracked'?'Daily Views':'Daily Clicks');
     const outcomes=conversionsPanel(source?.liveOnlyConversions===true&&tab==='overview'?C.campaignSummary(ov,key):null,active);
-    const notice=source&&C.unavailable(source)?'<div class="fv-notice" role="status">Louis Experiments source is unavailable. Paid spend and performance are not estimated.</div>':'';
+    const notice='';
     return {title:'Louis Experiments',chip:key,refreshLabel:'Refresh',updated:ov?.checkedAt,stale:!!(D.overviewStatus().error||source?.sourceStale||C.unavailable(source)),body:subTabs(tabs,tab)+periodControls(key,st,false)+strip+chart+outcomes+notice+overviewNotice()};
   }
 
@@ -1454,13 +1448,8 @@
     refresh.setAttribute('aria-label',(page.refreshLabel||'Refresh')+' '+page.title+' data');
     $('fvHeaderExtra').innerHTML=!selectedHistory()&&hooks.headerExtra?hooks.headerExtra(r,page):'';
     syncReportDateControl();
-    if(selectedHistory()){
-      const note=liveAllTime()?'All Time · Latest available totals':reportLoading?'Loading historical report…':reportError||((reconstruction()?'Reconstructed · Some historical readings may be missing.':'Saved report · '+C.dayLong(reportDate))+(reportBundle?.coverage?.members==='unavailable'||reportBundle?.coverage?.clicks==='unavailable'?' · Some Discord history unavailable.':''));
-      // Keep period navigation available even when a historical report is
-      // loading or unavailable, so All Time remains usable at all times.
-      const notice='<p class="fv-report-note" role="status">'+esc(note)+'</p>';
-      page.body=notice+page.body;
-    }
+    // The selected reporting date already appears in the header.
+    if(selectedHistory()&&!liveAllTime()&&(reportLoading||reportError))page.body='<p class="fv-report-note" role="status">'+(reportLoading?'Loading…':'No saved report')+'</p>'+page.body;
     const key=r.kind+':'+r.key;
     if(lastHeader!==key){$('fvRefreshStatus').textContent='';$('fvRefreshStatus').className='fv-refresh-status';lastHeader=key;}
     const focus=captureFocus();
@@ -1588,20 +1577,20 @@
     for(const node of document.querySelectorAll('[data-x-refresh-status],#xRefreshStatus,#reloadAllStatus,#gtaRefreshStatus,#ofRefreshStatus,#boostRefreshStatus,#discordRefreshStatus')){
       if(!run){node.textContent='';node.removeAttribute('title');node.classList.remove('is-error','is-success');continue;}
       node.textContent=busy?run.label:(run.state==='complete'?'Updated':'Latest available data');
-      node.title=run.issues?.length?'Some sources unavailable':run.label;
+      node.removeAttribute('title');
       node.classList.toggle('is-error',run.state==='failed');node.classList.toggle('is-success',run.state==='complete');
     }
     progress.hidden=!(busy&&here&&!btn.hidden);
     if(progress.hidden){
       $('fvRefreshFill').style.width='0%';$('fvRefreshCount').textContent='';$('fvRefreshStage').textContent='';track.setAttribute('aria-valuemax','1');track.setAttribute('aria-valuenow','0');track.removeAttribute('aria-valuetext');
       const ok=run?.state==='complete',remaining=ok?Date.parse(run.finishedAt||'')+5000-Date.now():0;
-      if(run&&!busy&&affected&&(!ok||remaining>0)){status.textContent=ok?'Updated':'Latest available data';status.className='fv-refresh-status '+(ok?'is-ok':'is-error');status.title=status.textContent;status.setAttribute('aria-label',status.textContent);if(ok)refreshStatusTimer=setTimeout(syncRefreshUI,remaining+25);}
+      if(run&&!busy&&affected&&(!ok||remaining>0)){status.textContent=ok?'Updated':'';status.className='fv-refresh-status '+(ok?'is-ok':'is-error');status.title=status.textContent;status.setAttribute('aria-label',status.textContent);if(ok)refreshStatusTimer=setTimeout(syncRefreshUI,remaining+25);}
       else{status.textContent='';status.className='fv-refresh-status';status.removeAttribute('title');status.removeAttribute('aria-label');}
       return;
     }
     const total=Math.max(1,run.total||1),completed=Math.min(total,Math.max(0,run.completed||0));
     $('fvRefreshStage').textContent=run.state==='queued'?'Starting…':'Updating…';
-    $('fvRefreshStage').title=run.label||'Updating connected sources';
+    $('fvRefreshStage').removeAttribute('title');
     $('fvRefreshCount').textContent=completed+' / '+total;
     track.setAttribute('aria-valuemax',String(total));track.setAttribute('aria-valuenow',String(completed));track.setAttribute('aria-valuetext',completed+' of '+total+' refresh tasks completed');
     $('fvRefreshFill').style.width=(100*completed/total)+'%';

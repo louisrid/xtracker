@@ -34,5 +34,5 @@ test('first load clears old reporting caches, preserves preferences, and ignores
  assert.match(read('public/app.js'),/const tabReports=new Map\(\)/);
  assert.doesNotMatch(read('public/xtracker-tables.js'),/localStorage\.getItem\('xtracker-gta-report/);
  const html=read('public/index.html');assert.ok(html.indexOf('/cache-reset.js')<html.indexOf('/app.js'));
- assert.ok([...html.matchAll(/(?:src|href)="\/[^"]+\.(?:js|css)\?v=([^"]+)"/g)].every(m=>m[1]==='20261202-v1.48-shared-baseline'||m[0].includes('/fanvue-app.js?')&&m[1]==='20261202-v1.50-guru-metrics'));
+ assert.ok([...html.matchAll(/(?:src|href)="\/[^"]+\.(?:js|css)\?v=([^"]+)"/g)].every(m=>m[1]==='20261202-v1.51-clean-ui'));
 });

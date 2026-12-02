@@ -119,7 +119,7 @@ const names={'home':'Dashboard','gta-vi':'GTA VI','x-articles':'X Articles','of-
 try{
  for(const width of [1440,1024,430,390,375,320]){
   const context=await browser.newContext({viewport:{width,height:width<768?844:900},isMobile:width<768,hasTouch:width<768,deviceScaleFactor:1});
-  await context.addInitScript(()=>{try{localStorage.setItem('xtracker-dashboard-cache-v1',JSON.stringify({ok:true,clicks:9999999}));localStorage.setItem('xtracker-last-good-v2:discord-members',JSON.stringify({ok:true,latest:{memberCount:9999999}}));}catch{}});
+  await context.addInitScript(()=>{try{if(window.top!==window||sessionStorage.getItem('qa-seeded'))return;sessionStorage.setItem('qa-seeded','1');localStorage.setItem('xtracker-dashboard-cache-v1',JSON.stringify({ok:true,clicks:9999999}));localStorage.setItem('xtracker-last-good-v2:discord-members',JSON.stringify({ok:true,latest:{memberCount:9999999}}));}catch{}});
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
    if(u.origin===base&&u.pathname==='/.netlify/functions/tracker-snapshot')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(frozen)});
@@ -139,7 +139,11 @@ try{
    await page.goto(base+'/#home',{waitUntil:'domcontentloaded',timeout:30000});
    await page.waitForFunction(()=>window.FanvueApp?.reporting&&window.XTrackerCampaignReporting?.getData?.()?.campaigns?.length,{},{timeout:45000});
    await page.evaluate(()=>Promise.race([document.fonts?.ready||Promise.resolve(),new Promise(r=>setTimeout(r,2500))]));
-   assert.equal(await page.evaluate(()=>localStorage.getItem('xtracker-dashboard-cache-v1')),null,'private reporting cache removed');
+   await page.evaluate(()=>window.XTrackerCacheReset);
+   assert.equal(await page.evaluate(()=>window.XTrackerCacheGeneration),'20261202-v1.51-clean-ui','production reset script loaded');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('xtracker-dashboard-cache-v1')),null,'private reporting cache removed at boot');
+   await page.evaluate(()=>{localStorage.setItem('xtracker-dashboard-cache-v1','old tab');window.dispatchEvent(new Event('focus'));});
+   assert.equal(await page.evaluate(()=>localStorage.getItem('xtracker-dashboard-cache-v1')),null,'old tab cache removed on resume');
    assert.equal(await page.evaluate(()=>localStorage.getItem('xtracker-last-good-v2:discord-members')),null,'private Discord cache removed');
    assert.equal(await page.locator('#fvBack').isVisible(),false,'Back hidden on Dashboard');
    await page.locator('#fvPage>.fv-subnav [data-view="tracked"]').click();
@@ -181,6 +185,8 @@ try{
    assert.equal(await page.locator('#fvBack').isVisible(),false);
    const discordLabels=await page.locator('.fv-home-community-strip .fv-metric-label>span:last-child').allTextContents();
    assert.deepEqual(discordLabels.slice(-3),['Daily Clicks','7-Day Clicks','30-Day Clicks']);
+   assert.equal(await page.locator('#fvPage .fv-notice:visible,#fvPage .fv-chip.is-warn:visible').count(),0,'no diagnostic banners');
+   assert.equal(await page.locator('#fvPage [data-compact-tip]').evaluateAll(es=>es.filter(e=>/partial data|inconsistent|no verified data|last verified/i.test(e.dataset.compactTip||'')).length),0,'no diagnostic tooltips');
    assert.equal(errors,0,'No uncaught page errors');
   }catch(e){browserFailures.push('Browser '+width+': '+e.message);}
   finally{await context.close();}
