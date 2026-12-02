@@ -1,0 +1,25 @@
+name: Production shared cache reset
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/refresh-production-baseline.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-shared-cache-reset
+  cancel-in-progress: false
+jobs:
+  reset-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify client reset
+        run: node --test tests/cache-reset.test.mjs
+      - name: Refresh all sources once and verify shared first-load baseline
+        run: node scripts/refresh-production-baseline.mjs

@@ -157,7 +157,8 @@
     const shown=formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
-    const shortTip=[!m.placeholder&&exact!==shown?exact:'',metricStatus(m)].filter(Boolean).join(' · ');
+    const cpcInputs=it.label==='CPC'&&!m.placeholder&&C.num(m.liveSpend)!==null&&C.num(m.matchedClicks)>0?C.money(m.liveSpend)+' / '+C.full(m.matchedClicks)+' clicks':'';
+    const shortTip=[!m.placeholder&&exact!==shown?exact:'',cpcInputs,metricStatus(m)].filter(Boolean).join(' · ');
     const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':(tip?' data-reason="'+esc(tip)+'"':'')+(shortTip?' data-compact-tip="'+esc(shortTip)+'"'+(!it.chartId?' tabindex="0"':''):'');
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+

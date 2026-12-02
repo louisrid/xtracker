@@ -17,16 +17,16 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const safeUrl=s=>{try{const u=new URL(String(s));return u.protocol==='https:'?u.href:'';}catch{return '';}};
 const number=x=>x===null||x===undefined||x===''?null:Number.isFinite(Number(x))?Number(x):null;
 const storage={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
-// Stable report keys survive UI releases. Metric-definition changes require an explicit migration.
+// Reporting data is never restored from a private device cache. Keep only
+// this tab's server-verified readings while it is open; reloads start on the server.
+const tabReports=new Map();
 function validReport(data,field,flag){
   return !!data&&data[flag]===true&&Array.isArray(data[field])&&data[field].every(row=>row&&typeof row==='object'&&!Array.isArray(row))&&
     (field!=='publishers'||data.activity===undefined||Array.isArray(data.activity)&&data.activity.every(row=>row&&typeof row==='object'));
 }
 function readReportCache(key,field,flag){
-  for(const candidate of [key,key+'-last-good']){
-    try{const data=JSON.parse(storage.get(candidate));if(validReport(data,field,flag))return data;}catch{}
-  }
-  return null;
+  const data=tabReports.get(key);
+  return validReport(data,field,flag)?data:null;
 }
 // Merge missing measurements only; live status, scope and explicit zero remain authoritative.
 function retainCachedStats(data,previous){
@@ -71,10 +71,7 @@ function retainCachedStats(data,previous){
   return result;
 }
 function saveReportCache(key,data){
-  // Each write is independent: an unavailable/quota-limited browser store must not break rendering.
-  const value=JSON.stringify(data);
-  storage.set(key+'-last-good',value);
-  storage.set(key,value);
+  tabReports.set(key,data);
 }
 
 const ICONS={articles:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6m-6 4h6"/></svg>',

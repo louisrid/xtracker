@@ -74,7 +74,7 @@
   }
   const cachedGta = () => {
     try {
-      const obj = JSON.parse(localStorage.getItem('xtracker-gta-report-qrts-v1') || 'null');
+      const obj = window.XTrackerApp?.gta?.()?.report;
       return obj?.ready && Array.isArray(obj.publishers) ? new Map(obj.publishers.map(p => [p.code, p])) : new Map();
     } catch { return new Map(); }
   };

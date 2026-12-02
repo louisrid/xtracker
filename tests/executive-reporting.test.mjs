@@ -1267,7 +1267,7 @@ test('current server click histories are authoritative across device-local cache
  const ov={clickHistoryVersion:2,campaigns:[campaign('gta-mandy',[r],{clickHistory:[fresh],clickHistoryReady:true,clickHistoryCheckedAt:fresh.at})]};
  const desktop=app(ov,{now,gta:{mandy:{activity:[{...fresh,clicks:999,end:date+'T21:00:00Z',at:date+'T21:00:00Z'}]}}});
  const mobile=app(ov,{now});
- assert.deepEqual(desktop.dashboardClickSources(),mobile.dashboardClickSources());
+ assert.deepEqual(JSON.parse(JSON.stringify(desktop.dashboardClickSources())),JSON.parse(JSON.stringify(mobile.dashboardClickSources())));
  assert.equal(desktop.dashboardClickSources()[0][1].find(p=>p.week===date)?.value,16);
  const ar={code:'A01-P01',paid:true,posted:true,cost:50,clicks:8,postUrl:post,trackingUrl:'https://example.com/article'};
  const article={clickHistoryVersion:2,campaigns:[campaign('x-articles',[ar],{trackedClicks:8,clickHistoryReady:true,clickHistoryCheckedAt:fresh.at,clickHistory:[{code:ar.code,date,clicks:8}]})]};
@@ -1310,10 +1310,13 @@ test('explicit unpaid sheet flag vetoes a stale paid flag in every scope and sum
  assert.equal(C.paidLedger(rows).known,600);assert.equal(C.financeEntry(rows[2]),null);
  assert.equal(C.financeSpend([{paid:false,cost:999}],{from:week,to:'2026-12-02'}).value,0);
  const a=app({campaigns:[campaign('louis-experiments',rows)]},{now});
- assert.equal(a.periodTotals(week,'2026-12-02').spend.value,0);
+ assert.equal(a.periodTotals(week,'2026-12-02').spend.value,600);
  assert.equal(a.periodTotals(week,'2026-12-02').paidPosts.value,0);
  for(const page of ['home','louis-experiments'])for(const p of ['this-week','all-time']){
-  const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/\$0\.00/);
+  const liveOnly=page!=='home'&&p==='this-week',label=liveOnly?'Live Spend':'Spend';
+  const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+  const spend=strip.split('<span>'+label+'</span>')[1].match(/class="fv-num"[^>]*>([^<]+)/)[1];
+  assert.equal(spend,liveOnly?'$0.00':'$600.00');
  }
 });
 
@@ -1360,7 +1363,7 @@ test('live CPC excludes pending, deleted, unpaid and untracked bookings across d
  const events=[live,pending,unpaid,deleted,untracked].map(r=>({code:r.code,trackingUrl:r.trackingUrl,date,clicks:r.clicks,end:now,at:now}));
  const a=app({clickHistoryVersion:2,campaigns:[campaign('louis-experiments',[live,pending,unpaid,deleted,untracked],{clickHistory:events})]},{now});
  for(const page of ['home','louis-experiments'])for(const period of ['all-time','this-week']){const h=a.pages[page]({view:'tracked',period}).body;assert.match(h.split('<span>CPC</span>')[1].split('</div></div>')[0],/>\$5\.71</);}
- assert.equal(a.dashboardCpc().value,200/35);assert.equal(a.dashboardCpc({from:week,to:date}).value,200/35);assert.equal(a.periodTotals(week,date).spend.value,300);
+ assert.equal(a.dashboardCpc().value,200/35);assert.equal(a.dashboardCpc({from:week,to:date}).value,200/35);assert.equal(a.periodTotals(week,date).spend.value,800);
  const recs=[live,pending,unpaid,deleted,untracked].map(raw=>({raw,parent:'Louis Experiments',platform:'X',type:'Post',account:'Same account',live:raw.posted,clicks:C.M.value(raw.clicks),views:C.M.na('None')}));
  assert.equal(a.accountRows(recs)[0].cpc.value,200/35);assert.equal(C.efficiency([{rows:[live,pending,unpaid,deleted,untracked]}]).cpc.value,200/35);
 });
@@ -1388,4 +1391,17 @@ test('live spend is limited to campaign This Week; dashboard and historical peri
  const pkg=mk(6,{format:'reply-package',purchasedPosts:6,publishedReplyCount:3,cost:400,postUrls:[post(6),post(7),post(8)],clicks:30});
  const b=app({clickHistoryVersion:2,campaigns:[campaign('louis-experiments',[pkg,pending],{clickHistory:[ev(pkg),ev(pending)]})]},{now});
  for(const period of ['all-time','this-week']){const strip=b.pages['louis-experiments']({view:'tracked',period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,period==='all-time'?/>\$800\.00</:/>\$200\.00</);assert.match(strip,/>\$6\.67</);assert.match(strip.split('<span>Live Posts</span>')[1],/>3<\/span>/);}
+});
+
+
+test('Last Week uses full confirmed payments while current-week campaigns use Live Spend',()=>{
+ const now='2026-12-02T15:30:00Z',date='2026-11-27';
+ const row={code:'prior-paid',campaign:'LOUIS_EXPERIMENTS',sourceTab:'Experiments',sourceRow:8,publisher:'Paid pending',paid:true,sheetPaid:true,posted:false,cost:250,trackingUrl:'https://example.com/paid',paidAt:date};
+ const unpaid={...row,code:'prior-unpaid',sourceRow:9,publisher:'Unpaid',cost:900,paid:false,sheetPaid:false};
+ const a=app({campaigns:[campaign('louis-experiments',[row,unpaid])]},{now});
+ for(const page of ['home','louis-experiments']){
+  const strip=a.pages[page]({view:'tracked',period:'last-week'}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
+  assert.equal(strip.split('<span>Spend</span>')[1].match(/class="fv-num"[^>]*>([^<]+)/)[1],'$250.00');
+  assert.doesNotMatch(strip,/<span>Live Spend<\/span>/);
+ }
 });
