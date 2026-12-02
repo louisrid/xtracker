@@ -1,0 +1,23 @@
+name: Guru reporting verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/verify-guru-production.mjs
+      - tests/guru-reporting.test.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Guru and preserve current-week spend calculations
+        run: node --test tests/guru-reporting.test.mjs tests/current-week-spend.test.mjs
+      - name: Reconcile deployed Guru data
+        run: node scripts/verify-guru-production.mjs

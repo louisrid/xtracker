@@ -328,7 +328,7 @@ try{
       if(route.endsWith('/untracked'))assert.equal(await page.evaluate(()=>{const host=document.querySelector('#fvPage>.fv-chart-panel .fv-chart');return (window.FanvueUI.getMeasure(host.id,'clicks')?.series||[]).some(p=>p.value>0)}),false,route+' does not inherit tracked click history');
       assert.equal(await page.locator('#fvPage>.fv-strip .fv-metric').count(),trafficRoute(route)?5:4);
       if(trafficRoute(route)&&route!=='guru-promotion/overview')await reconcileHeadlineCpc(route+' '+period);
-      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views',period==='this-week'?'Live Spend':'Spend','Engagement Rate','Live RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
+      if(route==='guru-promotion/overview'){assert.deepEqual(await page.locator('#fvPage>.fv-strip .fv-metric-label>span:last-child').allTextContents(),['Likes','Views',period==='this-week'?'Live Spend':'Spend','Engagement Rate',period==='this-week'?'Live RTs':'Paid RTs']);assert.match(await page.locator('#fvPage>.fv-strip .fv-metric').nth(3).locator('.fv-num').innerText(),/^\d+[.,]\d{2}%$/);}
       assert.deepEqual(await page.locator('#fvPage .fv-num').evaluateAll(es=>es.map(e=>e.textContent.trim()).filter(s=>/^\-?\$\d/.test(s)&&!/^\-?\$[\d,]+\.\d{2}$/.test(s))),[],route+' '+period+' currency precision');
       assert.ok(await page.locator('#fvPage>.fv-kpi-periods').evaluate(e=>e.scrollWidth<=e.clientWidth+1),route+' period controls fit');
     }

@@ -648,8 +648,8 @@ test('Guru headline KPIs count paid RT placements rather than original publicati
  for(const period of ['this-week','last-week','all-time']){
   const html=a.pages['guru-promotion']({period}).body;
   const strip=html.split('aria-label="Key metrics"')[1].split('</section>')[0];
-  assert.deepEqual(labels(html),['Likes','Views','Spend','Engagement Rate','RTs']);
-  assert.match(strip,/>RTs</);
+  assert.deepEqual(labels(html),['Likes','Views',period==='this-week'?'Live Spend':'Spend','Engagement Rate',period==='this-week'?'Live RTs':'Paid RTs']);
+  assert.match(strip,/>(?:Live|Paid) RTs</);
   assert.match(strip,/data-posts-chart="guru-chart"/);
   assert.ok(strip.includes(period==='last-week'?'$0.00':'$75.00'));
  }
