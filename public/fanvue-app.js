@@ -15,7 +15,8 @@
      refresh leases, polling, network timeouts and cache timestamps stay live. */
   let reportDate='',reportBundle=null,reportError='',reportLoading=false,reportGeneration=0;
   const reportCache=new Map();
-  const realDay=()=>C.londonDay(Date.now());
+  const liveClock=()=>window.XTrackerCampaignReporting?.serverNow?.()??Date.now();
+  const realDay=()=>C.londonDay(liveClock());
   // The selected date only anchors weekly reports. All Time always uses the
   // ordinary live source data and clock, without changing the global selection.
   const selectedHistory=()=>!!reportDate;
@@ -27,7 +28,7 @@
   }
   const historical=()=>selectedHistory()&&!liveAllTime();
   function reportNow(){
-    if(!historical())return Date.now();
+    if(!historical())return liveClock();
     const captured=Date.parse(reportBundle?.capturedAt||'');
     if(Number.isFinite(captured)&&C.londonDay(captured)===reportDate)return captured;
     let end=Date.parse(C.addDays(reportDate,1)+'T00:00:00Z')-1;
@@ -337,7 +338,7 @@
   function overviewNotice(){
     if(historical())return '';
     const st=D.overviewStatus(),ov=D.overview();
-    if(st.error&&ov)return '<div class="fv-notice" role="status">'+'<span>'+U.reasonButton('Last Verified '+C.stamp(ov.checkedAt),'The latest refresh failed; these are the last verified figures.','fv-notice-reason')+'</span><button type="button" data-retry>Retry</button></div>';
+    if(st.error&&ov)return '<div class="fv-notice" role="status">'+'<span>'+U.reasonButton('Last Verified '+C.stamp(ov.checkedAt),String(st.error),'fv-notice-reason')+'</span><button type="button" data-retry>Retry</button></div>';
     if(st.error&&!ov)return '<div class="fv-notice is-error" role="alert">'+'<span>Data Unavailable</span><button type="button" data-retry>Retry</button></div>';
     if(ov?.stale)return '<div class="fv-notice" role="status">'+U.icon('alert',15)+'<span>'+U.reasonButton('Cached Data','The reporting feed is showing its last verified snapshot.','fv-notice-reason')+'</span></div>';
     return '';
@@ -1347,7 +1348,7 @@
     $('fvTitle').title=page.title;
     const upd=$('fvUpdated');
     const stamp=page.updated?C.stamp(page.updated):'';
-    const updateLabel=page.stale?'Last verified ':'Updated ';
+    const updateLabel=page.stale||(!historical()&&D.overviewStatus().error&&r.key!=='discord')?'Last verified ':'Updated ';
     upd.textContent=stamp?updateLabel+stamp.replace(/\s\d{4},/,','):'';
     upd.title=stamp?updateLabel+stamp:'';
     upd.classList.toggle('is-stale',!!page.stale);
@@ -1540,7 +1541,7 @@
         const calls=[];
         if(scopes.length&&D.app()?.syncVerifiedRefresh)calls.push(D.app().syncVerifiedRefresh(scopes));
         if(job.scope!=='discord'&&D.rep()?.syncVerifiedRefresh)calls.push(D.rep().syncVerifiedRefresh());
-        if(job.snapshot&&D.rep()?.acceptDiscordRefresh)D.rep().acceptDiscordRefresh(job.snapshot);
+        if(job.snapshot&&D.rep()?.acceptDiscordRefresh)calls.push(D.rep().acceptDiscordRefresh(job.snapshot));
         if(job.scope==='accounts'||job.scope==='all')calls.push(loadDirectory());
         if(job.scope==='registry'||job.scope==='all'||job.scope==='accounts')calls.push(window.FanvueCampaigns?.load?.());
         const outcomes=await Promise.race([Promise.allSettled(calls),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),REFRESH_SYNC_MS);})]);
