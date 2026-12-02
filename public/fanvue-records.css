@@ -194,3 +194,6 @@ body.fv .article-modal :is(.error-message,.form-error,.warning,.error,.is-error)
  color:#FFF;font-weight:var(--fv-w-strong);text-shadow:none;
 }
 body.fv .fv-records .xt-state{background:#181818}
+
+/* Empty report status elements must not reserve a diagnostic row. */
+body.fv .fv-records :is(.x-refresh-status,#reportingStatus,#boostStatus,#gtaLiveStatus,#ofLiveStatus):empty{display:none!important}

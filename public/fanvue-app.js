@@ -1576,7 +1576,7 @@
     }
     for(const node of document.querySelectorAll('[data-x-refresh-status],#xRefreshStatus,#reloadAllStatus,#gtaRefreshStatus,#ofRefreshStatus,#boostRefreshStatus,#discordRefreshStatus')){
       if(!run){node.textContent='';node.removeAttribute('title');node.classList.remove('is-error','is-success');continue;}
-      node.textContent=busy?run.label:(run.state==='complete'?'Updated':'Latest available data');
+      node.textContent=busy?'Updating…':(run.state==='complete'?'Updated':'');
       node.removeAttribute('title');
       node.classList.toggle('is-error',run.state==='failed');node.classList.toggle('is-success',run.state==='complete');
     }
@@ -1584,7 +1584,7 @@
     if(progress.hidden){
       $('fvRefreshFill').style.width='0%';$('fvRefreshCount').textContent='';$('fvRefreshStage').textContent='';track.setAttribute('aria-valuemax','1');track.setAttribute('aria-valuenow','0');track.removeAttribute('aria-valuetext');
       const ok=run?.state==='complete',remaining=ok?Date.parse(run.finishedAt||'')+5000-Date.now():0;
-      if(run&&!busy&&affected&&(!ok||remaining>0)){status.textContent=ok?'Updated':'';status.className='fv-refresh-status '+(ok?'is-ok':'is-error');status.title=status.textContent;status.setAttribute('aria-label',status.textContent);if(ok)refreshStatusTimer=setTimeout(syncRefreshUI,remaining+25);}
+      if(run&&!busy&&affected&&ok&&remaining>0){status.textContent='Updated';status.className='fv-refresh-status is-ok';status.removeAttribute('title');status.setAttribute('aria-label','Updated');refreshStatusTimer=setTimeout(syncRefreshUI,remaining+25);}
       else{status.textContent='';status.className='fv-refresh-status';status.removeAttribute('title');status.removeAttribute('aria-label');}
       return;
     }

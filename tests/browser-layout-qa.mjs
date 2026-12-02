@@ -206,8 +206,8 @@ try{
   await page.waitForFunction(()=>document.querySelector('#fvRefreshTrack').getAttribute('aria-valuenow')==='0');
   qaJob={...qaJob,state:'failed',completed:7,label:'Latest available data',issues:['Saved readings retained'],finishedAt:new Date().toISOString()};
   await page.waitForFunction(()=>document.querySelector('#fvRefreshProgress').hidden&&!document.querySelector('#fvRefresh').disabled);
-  assert.equal(await page.locator('#fvRefreshStatus').innerText(),'Latest available data');
-  assert.ok(await page.evaluate(()=>{const status=document.querySelector('#fvRefreshStatus'),r=status.getBoundingClientRect(),b=document.querySelector('#fvRefresh').getBoundingClientRect(),p=document.querySelector('#fvPage').getBoundingClientRect(),s=getComputedStyle(status);return Number(s.fontWeight)<=500&&r.top>=b.bottom+5&&r.bottom<=p.top+1;}),'light refresh status stays below button and above content');
+  assert.equal(await page.locator('#fvRefreshStatus').innerText(),'','failed refresh never exposes diagnostic prose');
+  assert.equal(await page.locator('#fvRefreshStatus').isHidden(),true,'failed refresh leaves no diagnostic layout gap');
   assert.equal(await page.locator('#fvPage').evaluate(e=>e.classList.contains('is-kpi-refreshing')),false,'failure restores numbers');
   assert.equal(qaRefreshCalls,2);
   if(viewport.width===430){

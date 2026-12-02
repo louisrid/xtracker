@@ -115,7 +115,7 @@
   const hasFeed=c=>!!c&&c.source!=='NOT_CONNECTED'&&c.source!=='UNAVAILABLE'&&!c.unavailable;
   const published=c=>hasFeed(c)?format(c.published):'0';
   const viewStatus=c=>c?.source==='NOT_CONNECTED'?'No feed':c?.unavailable||c?.source==='UNAVAILABLE'?'Unavailable':c?.sourceStale||c?.dataWarning?'Saved data':'Connected';
-  const badge=c=>'<span class="rpt-source rpt-source-'+(viewStatus(c)==='Connected'?'ok':viewStatus(c)==='Saved data'?'saved':'missing')+'">'+esc(viewStatus(c))+'</span>';
+  const badge=()=>'';
   const metric=(label,value,sub='')=>{
     const colour=/^(Spend|Paid)/i.test(label)?'spend':/(Live|Published)/i.test(label)?'published':
       /Views/i.test(label)?'seven':/(Clicks)/i.test(label)?'shortio':'seven';
@@ -283,8 +283,7 @@
     return '<section class="rpt-campaign-panel">'+
       (viewStatus(c)==='Connected'?'':badge(c))+
       scope+overview(c)+content+
-      (c.trackingWarning?'<p class="rpt-warning">'+esc(c.trackingWarning)+'</p>':'')+
-      (c.dataWarning?'<p class="rpt-warning">'+esc(c.dataWarning)+'</p>':'')+'</section>';
+      '</section>';
   }
   function paidArticleRtGroups(c,compact=false){
     const groups=c?.articleRtGroups||[],unlinked=c?.articleRtUnlinked||[],
@@ -433,9 +432,9 @@
     syncCampaignPillStatus();
 
     if(state.loading&&!state.data){status.textContent='Loading…';panel.innerHTML=empty('Loading…');return;}
-    status.textContent=state.error?(state.data?'Saved data · refresh failed':'Data unavailable'):'';
-    status.title=state.data?'Last checked '+date(state.data.checkedAt):'';
-    panel.innerHTML=state.data?content():empty(state.error||'Loading…');
+    status.textContent='';
+    status.removeAttribute('title');
+    panel.innerHTML=state.data?content():empty(state.error?'No data':'Loading…');
   }
   async function load(force=false,{reuseReports=false,cachedOnly=false}={}){
     if(force&&!cachedOnly)await requestBuild('overview',{force:true,reuseReports});

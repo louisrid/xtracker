@@ -146,8 +146,7 @@ function liveAge(d){if(!d)return '';const n=Math.max(0,Math.floor((Date.now()-d.
 const ageMarkup=p=>{const d=postDate(p);return d?`<span data-post-age="${d.getTime()}">${liveAge(d)}</span>`:'';};
 const metricTime=p=>{const d=validDate(p.xUpdated);return d?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:TZ,timeZoneName:'short'}).format(d):'';};
 const metricFullTime=p=>{const d=validDate(p.metricLastVerifiedAt||p.xUpdated);return d?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:TZ,timeZoneName:'short'}).format(d):'';};
-const metricBadge=p=>p.metricError&&p.metricLastVerifiedAt?
-  `<span class="metric-last-known-note" title="Last verified ${esc(metricFullTime(p))}">Saved reading</span>`:'';
+const metricBadge=()=>'';
 const placementPublished=p=>{const d=postDate(p);return d?`Posted ${pubDate(p)}`:(isLive(p)?'Live':'');};
 const eligible=()=>state.placements.filter(p=>p.active&&(state.owner==='ALL'||p.owner===state.owner));
 const selected=()=>eligible().filter(p=>p.active);
@@ -795,8 +794,8 @@ async function refreshOfReport(){
     if(!await loadOfReport(true,true))throw new Error('Campaign report could not refresh. Last recorded figures remain visible. Please try again.');
     const result=state.ofCampaign;
     status.className='x-refresh-status'+(result.updated>0?' is-success':'');
-    status.textContent=result.skipped?'Latest verified X stats shown':result.updated?`Updated ${result.updated} of ${result.total} X posts${result.errors?.length?' · other saved readings retained':''}`:result.total?'X stats unavailable · last verified readings retained':'No published X posts to refresh';
-  }catch(error){status.className='x-refresh-status is-error';status.textContent=String(error.message||error);}
+    status.textContent=!result.skipped&&result.updated&&!result.errors?.length?'Updated':'';
+  }catch(error){status.className='x-refresh-status is-error';status.textContent='';}
   finally{button.disabled=false;button.classList.remove('is-refreshing');button.removeAttribute('aria-busy');}
 }
 async function refreshXStats(){
@@ -814,10 +813,10 @@ async function refreshXStats(){
     const errs=Array.isArray(result.errors)?result.errors:[];
     result.gonePosts=errs.filter(postGone).length;
     if(!result.ok&&errs.length&&errs.every(postGone))result.ok=true;
-    if(result.ok){status.className='x-refresh-status is-success';status.textContent=`Updated ${result.updated} of ${result.total} articles`;}
-    else{status.className='x-refresh-status is-error';status.textContent=`Updated ${result.updated} of ${result.total} articles. ${result.errors?.length||0} could not be refreshed; last verified figures remain visible.`;}
+    if(result.ok){status.className='x-refresh-status is-success';status.textContent='Updated';}
+    else{status.className='x-refresh-status is-error';status.textContent='';}
     return result;
-  }catch(error){status.className='x-refresh-status is-error';status.textContent=error.name==='TimeoutError'?'X stats refresh timed out. Please try again.':String(error.message||error);return {ok:false,error:String(error.message||error)};}
+  }catch(error){status.className='x-refresh-status is-error';status.textContent='';return {ok:false,error:String(error.message||error)};}
   finally{button.disabled=false;button.classList.remove('is-refreshing');button.removeAttribute('aria-busy');syncXRefreshControls();}
 }
 async function reloadAllData(onProgress){
@@ -864,12 +863,12 @@ async function reloadAllData(onProgress){
     if(!ok(overview))issues.add('Campaigns');
     status.className='x-refresh-status '+(issues.size?'is-error':'is-success');
     const goneNote=gone?' '+gone+(gone===1?' post was':' posts were')+' deleted on X; '+(gone===1?'its':'their')+' last verified views are kept.':'';
-    status.textContent=issues.size?'Reload finished with partial or unavailable sources: '+[...issues].join(', ')+'. Last verified figures are preserved.'+goneNote:'All connected sources checked and refreshed.'+goneNote;
-    status.dataset.summary=issues.size?'Latest available data':'Updated';
+    status.textContent=issues.size?'':'Updated';
+    status.dataset.summary=issues.size?'':'Updated';
     return issues.size===0;
   }catch(error){
     status.className='x-refresh-status is-error';
-    status.textContent='Reload could not finish: '+String(error?.message||error)+'. Previously verified figures are preserved.';
+    status.textContent='';
     return false;
   }finally{
     button.disabled=false;button.classList.remove('is-refreshing');button.removeAttribute('aria-busy');
@@ -1216,9 +1215,9 @@ function renderGtaReport(){globalThis.dispatchEvent?.(new CustomEvent('xtracker:
     if(active)el('gtaReportPanel').setAttribute('aria-labelledby',button.id);
   });
   el('gtaWeekLabel').textContent='All-time stats';
-  const status=el('gtaLiveStatus');status.textContent=ready?(report.warning?'Saved data':''):gtaState.error?'Data unavailable':'Loading…';
+  const status=el('gtaLiveStatus');status.textContent=ready||gtaState.error?'':'Loading…';
   status.classList.toggle('is-live',ready);
-  if(!gtaState.refreshing){const sourceStatus=gtaSourceStatus(report);if(sourceStatus){el('gtaRefreshStatus').textContent='';el('gtaRefreshStatus').className='x-refresh-status '+(sourceStatus.failed?'is-error':'is-success');el('gtaRefreshStatus').title=[report.shortIo?.lastSuccessfulAt?'Short.io last successful: '+gtaUKDate(report.shortIo.lastSuccessfulAt):'',report.metricLastSuccessfulAt?'X last verified: '+gtaUKDate(report.metricLastSuccessfulAt):''].filter(Boolean).join(' · ');}}
+  if(!gtaState.refreshing){const sourceStatus=gtaSourceStatus(report);if(sourceStatus){el('gtaRefreshStatus').textContent='';el('gtaRefreshStatus').className='x-refresh-status '+(sourceStatus.failed?'is-error':'is-success');el('gtaRefreshStatus').removeAttribute('title');}}
   const error=el('gtaReportError');const issues=rows.flatMap(p=>[p.clickError,p.metricError].filter(Boolean).map(message=>p.publisher+': '+message));const diagnostics=[gtaState.error,report?.warning,...issues].filter(Boolean);error.hidden=true;error.innerHTML='';
   const paid=placements.filter(p=>p.paid),posted=rows.filter(p=>p.posted===true&&safeUrl(p.postUrl));
   const gtaHistory=fiveDayViewHistory(report?.history||[]);
@@ -1305,10 +1304,10 @@ async function refreshGtaReport(onProgress){
     const failed=!!jobFailure||statuses.some(s=>s.failed);
     const active=gtaState.tab==='originals'?data.originals:data,sourceStatus=gtaSourceStatus(active);
     status.className='x-refresh-status '+(failed?'is-error':'is-success');
-    status.textContent=failed?[jobFailure,...statuses.filter(s=>s.failed).map(s=>s.text)].filter(Boolean).join(' · '):sourceStatus?.text||'Latest available readings verified';
-    if(active?.shortIo?.lastSuccessfulAt)status.title='Short.io last successful: '+gtaUKDate(active.shortIo.lastSuccessfulAt);
+    status.textContent=failed?'':'Updated';
+    status.removeAttribute('title');
     return !failed;
-  }catch(e){gtaState.error=String(e.message||e);status.className='x-refresh-status is-error';status.textContent=gtaState.error;return false;}
+  }catch(e){gtaState.error=String(e.message||e);status.className='x-refresh-status is-error';status.textContent='';return false;}
   finally{gtaState.refreshing=false;button.disabled=false;button.removeAttribute('aria-busy');button.classList.remove('is-refreshing');}
 }
 
@@ -1385,7 +1384,7 @@ function events(){
     status.textContent='Checking Discord sources…';
     try{
       await Promise.allSettled([window.XTrackerDiscordMembers?.refresh?.(),window.XTrackerDiscordCourse?.refresh?.()]);
-      status.textContent='Sources checked · latest available readings shown below';
+      status.textContent='';
     }finally{button.disabled=false;button.removeAttribute('aria-busy');}
   });
   document.querySelectorAll('[data-refresh]').forEach(button=>button.addEventListener('click',button.dataset.refresh==='boosts'?refreshBoostStats:button.dataset.refresh==='of'?refreshOfReport:refreshXStats));
@@ -1523,7 +1522,7 @@ async function refreshBoostStats(){
     // This branch deliberately makes a safe GET only, never an unnecessary paid provider request.
     if(Date.now()<(boostsState.refreshAvailableAt||0)){
       await loadBoosts(true);
-      status.className='x-refresh-status';status.textContent='Latest saved X readings shown';
+      status.className='x-refresh-status';status.textContent='';
       return;
     }
     const response=await fetch('/.netlify/functions/boosts',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(45000)});
@@ -1532,7 +1531,7 @@ async function refreshBoostStats(){
     if(response.status===429||result.skipped===true||result.refreshReason==='cooldown'){
       // A recent successful server refresh is not an error. Do not claim a new fetch occurred.
       await loadBoosts(true);
-      status.className='x-refresh-status';status.textContent='Latest saved X readings shown';
+      status.className='x-refresh-status';status.textContent='';
       return;
     }
     if(!response.ok&&!(Number(result.updated)>0&&Array.isArray(result.tweets)))throw new Error(result.error||'X provider refresh failed');
@@ -1540,13 +1539,13 @@ async function refreshBoostStats(){
     // Reload from the actual server source of truth so all KPI, table and modal state agrees.
     await loadBoosts(true);
     const updated=Number(result.updated)||0,total=Number(result.total)||boostsState.tweets.length;
-    if(!updated){status.className='x-refresh-status';status.textContent='No new readings available';}
-    else if(total&&updated<total){status.className='x-refresh-status';status.textContent=`Updated ${updated} of ${total} tweets · other saved readings retained`;}
+    if(!updated){status.className='x-refresh-status';status.textContent='';}
+    else if(total&&updated<total){status.className='x-refresh-status';status.textContent='';}
     else{status.className='x-refresh-status is-success';status.textContent='X stats updated';}
   }catch(e){
     // Always retain cached metrics and show an accurate failure only when a real request failed.
     status.className='x-refresh-status is-error';
-    status.textContent=e?.name==='TimeoutError'?'Refresh timed out · saved X stats preserved':String(e.message||e);
+    status.textContent='';
     try{await loadBoosts(true);}catch{}
   }finally{
     boostsState.refreshing=false;button.classList.remove('is-refreshing');button.removeAttribute('aria-busy');
@@ -1604,7 +1603,7 @@ function renderBoosts(){
   const matched=known.filter(t=>t.views>0),eff=known.length&&matched.length===known.length?1000*matched.reduce((s,t)=>s+t.spend,0)/matched.reduce((s,t)=>s+t.views,0):null;
   const interactions=interactionSummary(rows);
   el('boostKpis').innerHTML=[['Known ad boost spend · all time',boostMoney(spend),`${known.length}/${rows.length} costs entered`],['Original X views · all time',boostNumber(views),`${seen.length}/${rows.length} views tracked`],['Ad cost / 1K original views',eff===null?'0':boostMoney(eff),'Boost spend ÷ views'],['Original interactions · all time',boostNumber(interactions.total),interactions.note]].map(([label,value,note],i)=>`<div class="daily-metric daily-metric-${['spend','seven','click','interactions'][i]}"><span class="daily-metric-label">${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
-  el('boostStatus').textContent=boostsState.error?(boostsState.loaded?'Saved stats · refresh unavailable':'Data unavailable'):boostsState.loaded?'':'Loading…';
+  el('boostStatus').textContent=boostsState.error||boostsState.loaded?'':'Loading…';
   const sort=el('boostSort').value,field={spend:'spend',rtSpend:'rtSpend',views:'views',engagement:'engagement',efficiency:'efficiency'}[sort];
   rows.sort((a,b)=>{if(!field)return new Date(b.added_at)-new Date(a.added_at)||b.id.localeCompare(a.id);const x=a[field],y=b[field];return x==null?(y==null?0:1):y==null?-1:sort==='efficiency'?x-y:y-x;});
   const values=t=>[boostMoney(t.spend),boostMoney(t.rtSpend),t.rtCount==null?'0':boostNumber(t.rtCount),boostNumber(t.views),boostNumber(t.likes),boostNumber(t.reposts),boostNumber(t.replies),boostPercent(t.engagement),t.efficiency==null?'0':boostMoney(t.efficiency),t.growth24==null?'0':boostNumber(t.growth24)];
