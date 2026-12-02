@@ -1,3 +1,5 @@
+import '../../public/fanvue-core.js';
+const Finance=globalThis.FanvueCore;
 /**
  * GTA VI campaign report, independent from OF Terms and article tracking.
  * Uses the existing promotion spreadsheet, ExcelJS and Netlify Blobs.
@@ -295,7 +297,7 @@ export async function groupReport(source,metric,{force=false,refreshClicks=false
     const reading=byLink.get(trackingLink(p.trackingUrl)?.url);
     const attributed=p.posted&&p.postUrl?reading?.postPublicationClicks??null:null;
     const shared=p.identityAmbiguous||p.crossCampaignTracking||p.sharedTracking||source.rows.filter(r=>r.posted&&r.trackingUrl&&r.trackingUrl===p.trackingUrl).length>1;
-    return {...p,clicks:shared?null:attributed,allTimeClicks:reading?.clicks??null,clickAt:reading?.clickAt,postPublicationVerifiedAt:reading?.publicationVerifiedAt,clickStale:!!(reading?.stale||reading?.publicationStale),clickError:shared?'Shared link; see campaign link breakdown.':reading?.clickError||reading?.attributionError||'',clickTracked:!!reading&&!shared,cpc:!shared&&p.paid&&p.cost!==null&&attributed>0?p.cost/attributed:null};
+    return {...p,clicks:shared?null:attributed,allTimeClicks:reading?.clicks??null,clickAt:reading?.clickAt,postPublicationVerifiedAt:reading?.publicationVerifiedAt,clickStale:!!(reading?.stale||reading?.publicationStale),clickError:shared?'Shared link; see campaign link breakdown.':reading?.clickError||reading?.attributionError||'',clickTracked:!!reading&&!shared,cpc:!shared&&Finance.liveClickEligible(p)&&p.cost!==null&&attributed>0&&Finance.liveCostFraction(p)>0?p.cost*Finance.liveCostFraction(p)/attributed:null};
   });
   const xStatus=gtaMetricStatus(source.rows,metric);
   // History covers every post, including extra posts on a multi-post booking.

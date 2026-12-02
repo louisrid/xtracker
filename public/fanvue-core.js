@@ -467,6 +467,21 @@
   // Shared paid-only financial ledger. Preserve verified historical reporting weeks
   // and source payment dates; a planned or committed placement is never spend.
   const isPaidPlacement=row=>row?.paid===true&&row?.sheetPaid!==false&&row?.planned!==true;
+  const isLivePlacement=row=>row?.posted===true&&row.deleted!==true&&!/not_found/i.test(String(row.metricErrorCategory||''))&&!/HTTP 404/.test(String(row.metricError||''));
+  const liveClickEligible=row=>isPaidPlacement(row)&&isLivePlacement(row)&&!!row.trackingUrl&&row.clickTracked!==false&&!row.sharedTracking&&!row.crossCampaignTracking&&!row.identityAmbiguous;
+  // Fixed-quantity reply packages count the delivered share of the booking.
+  // Do not allocate other bundled prices without recorded unit costs.
+  function liveCostFraction(row,cutoff){
+    if(!isLivePlacement(row))return 0;
+    if(row.format!=='reply-package')return 1;
+    const target=num(row.purchasedPosts??row.packageTarget);
+    if(!Number.isSafeInteger(target)||target<=0)return 0;
+    const ids=[...new Set((row.postUrls?.length?row.postUrls:[row.postUrl]).map(postId).filter(Boolean))];
+    let published=num(row.publishedReplyCount);
+    if(cutoff&&ids.length)published=ids.filter(id=>{const at=xPublicationTime(id);return at!==null&&londonDay(at)<=cutoff;}).length;
+    else if(published===null)published=ids.length;
+    return Math.max(0,Math.min(target,published||0))/target;
+  }
   function financeEntry(row,gta=isGtaRow(row)){
     const paid=isPaidPlacement(row),cost=num(row?.cost);
     const valid=cost!==null&&cost>=0;
@@ -632,18 +647,18 @@
   function matchedRows(objects){
     const rows=objects.filter(c=>c&&!unavailable(c)&&!notConnected(c)).flatMap(c=>c.rows||[]);
     const links=new Map(),posts=new Map();
-    for(const r of rows){if(r.posted!==true)continue;
+    for(const r of rows){if(!isLivePlacement(r))continue;
       if(r.trackingUrl)links.set(r.trackingUrl,(links.get(r.trackingUrl)||0)+1);
       const id=postId(r.postUrl);if(id)posts.set(id,(posts.get(id)||0)+1);}
-    const paid=r=>isPaidPlacement(r)&&num(r.cost)!==null&&r.posted===true;
-    const clickRow=r=>paid(r)&&!!r.trackingUrl&&links.get(r.trackingUrl)===1&&!r.sharedTracking&&r.clickTracked!==false&&num(r.clicks)!==null;
+    const paid=r=>isPaidPlacement(r)&&num(r.cost)!==null&&num(r.cost)>=0&&isLivePlacement(r);
+    const clickRow=r=>paid(r)&&liveClickEligible(r)&&links.get(r.trackingUrl)===1&&num(r.clicks)!==null&&num(r.clicks)>=0&&liveCostFraction(r)>0;
     // CPM only when every post on the payment has a reading, so views are never understated.
     const viewRow=r=>paid(r)&&!!postId(r.postUrl)&&num(r.views??r.xViews)!==null&&!(r.postViews&&Object.values(r.postViews).some(v=>num(v)===null));
     return {rows,clickRow,viewRow,sharedPost:r=>posts.get(postId(r.postUrl))>1};
   }
   function efficiency(objects){
     const {rows,clickRow,viewRow}=matchedRows(objects);
-    const cr=rows.filter(clickRow),spendC=cr.reduce((n,r)=>n+num(r.cost),0),clicks=cr.reduce((n,r)=>n+num(r.clicks),0);
+    const cr=rows.filter(clickRow),spendC=cr.reduce((n,r)=>n+num(r.cost)*liveCostFraction(r),0),clicks=cr.reduce((n,r)=>n+num(r.clicks),0);
     const cpc=!cr.length?M.na('No placements have both a recorded cost and tracked clicks.'):clicks>0?
       M.value(spendC/clicks,{reason:'Matched spend '+money(spendC)+' ÷ '+full(clicks)+' tracked clicks, from '+full(cr.length)+' published placements that have both.'}):M.na('Matched placements have no clicks yet.');
     const byPost=new Map();
@@ -659,7 +674,7 @@
     for(const r of rows){
       const c=num(r.clicks),v=num(r.views??r.xViews);
       out.set(r,{
-        cpc:clickRow(r)&&c>0?M.value(num(r.cost)/c):M.na('Needs a recorded cost and tracked clicks on this placement.'),
+        cpc:clickRow(r)&&c>0?M.value(num(r.cost)*liveCostFraction(r)/c):M.na('Needs a recorded cost and tracked clicks on this placement.'),
         cpm:viewRow(r)&&!sharedPost(r)&&v>0?M.value(num(r.cost)/v*1000):M.na('Needs a recorded cost and verified views on its own post.')
       });
     }
@@ -753,7 +768,7 @@
       out.published=null;out.paidCount=null;out.notConnected=notConnected(c);
       out.cpc=M.na(reason);out.cpm=M.na(reason);
     }
-    out.cpc=reportedCpc(out.spend,out.clicks);
+    // CPC is computed from matched live placements, not headline paid spend.
     out.cpm=reportedCpm(out.spend,out.views);
     const lead=Object.values(o).find(Boolean);
     out.signups=outcome(lead,'signups');out.kyc=outcome(lead,'kyc');out.earning=outcome(lead,'earningCreators');
@@ -808,6 +823,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,reconcileDailyViews,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,isPaidPlacement,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,isPaidPlacement,isLivePlacement,liveClickEligible,liveCostFraction,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

@@ -195,15 +195,15 @@ test('dashboard has five headline KPIs including CPC and Posts, a chart and Disc
   assert.doesNotMatch(html,/home-comparison|class="fv-row"/);
  }
 });
-test('dashboard weekly and all-time CPC both divide the same displayed spend by clicks',()=>{
+test('dashboard CPC excludes paid shared tracking from live matched cost',()=>{
  const day=C.londonDay(Date.now());
  const row=(code,cost,clicks)=>({code,publisher:code,paid:true,posted:true,paidAt:day,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
  const A=row('A',100,25),B=row('B',20,10),S={...row('S',1000,0),sharedTracking:true};
  const ov={campaigns:[campaign('x-articles',[A,S],{trackedClicks:25}),campaign('of-terms',[B],{trackedClicks:10})]};
  const a=app(ov,{dashboard:{activityReady:true,activity:[{code:'A',date:day,clicks:5}]},of:{ready:true,activity:[{code:'B',date:day,clicks:3}]}});
  const t=a.periodTotals(day,day);
- assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,1120/8);
- assert.equal(a.dashboardCpc().value,1120/35);
+ assert.equal(t.spend.value,1120);assert.equal(t.clicks.value,8);assert.equal(a.dashboardCpc({from:day,to:day}).value,120/8);
+ assert.equal(a.dashboardCpc().value,120/35);
  assert.equal(C.reportedCpc(C.M.value(3050),C.M.value(428)).value,3050/428);
  assert.equal(C.reportedCpc(C.M.value(1405),C.M.value(312)).value,1405/312);
 });
@@ -368,8 +368,8 @@ test('publisher and campaign aggregates exclude cross-campaign and ambiguous tra
   {raw:{code:'B',publisher:'Example',campaign:'GTAM',paid:true,posted:true,trackingUrl:'https://example.com/b',postUrl:url(2),cost:50,views:500,crossCampaignTracking:true},type:'QRT',platform:'X',account:'Example',parent:'GTA VI',live:true,price:50,clicks:C.M.value(900),views:C.M.value(500),link:url(2)}
  ];
  const k=a.xKpis(rows),p=a.accountRows(rows)[0];
- assert.equal(k.clicks.value,25);assert.equal(k.clicks.state,'partial');assert.equal(k.cpc.value,6);
- assert.equal(p.clicks.value,25);assert.equal(p.clicks.state,'partial');assert.equal(p.spend.value,150);assert.equal(p.cpc.value,6);assert.equal(p.perDollar.value,25/150);assert.equal(p.cpm.value,100);
+ assert.equal(k.clicks.value,25);assert.equal(k.clicks.state,'partial');assert.equal(k.cpc.value,4);
+ assert.equal(p.clicks.value,25);assert.equal(p.clicks.state,'partial');assert.equal(p.spend.value,150);assert.equal(p.cpc.value,4);assert.equal(p.perDollar.value,25/150);assert.equal(p.cpm.value,100);
 });
 
 test('assumed weeks persist across refreshes and rollover, with confirmed dates taking precedence',async()=>{
@@ -506,7 +506,7 @@ test('observed non-GTA paid transitions count only within a verified reporting w
 });
 
 
-test('CPC always reconciles to the displayed spend and click boxes across reporting periods',()=>{
+test('CPC reconciles when all paid placements are live and attributable',()=>{
  const day=C.londonDay(Date.now()),last=C.addDays(C.weekStart(day),-1);
  const row=(code,cost,clicks,paidAt)=>({code,publisher:code,paid:true,posted:true,paidAt,cost,clicks,trackingUrl:'https://example.com/'+code,postUrl:url(code==='A'?1:2)});
  const A=row('A',4573.85,429,day),B=row('B',2140,312,last);
@@ -522,7 +522,7 @@ test('CPC always reconciles to the displayed spend and click boxes across report
   }
   assert.ok(Number.isFinite(numbers.Spend)&&Number.isFinite(numbers.Clicks)&&Number.isFinite(numbers.CPC),JSON.stringify(numbers));
   assert.equal(numbers.CPC,Number(C.money(numbers.Clicks>0?numbers.Spend/numbers.Clicks:0).replace(/[$,]/g,'')));
-  assert.doesNotMatch(section,/matched spend|paid clicks/);
+  assert.doesNotMatch(section,/class="fv-metric-value"[^>]*>[^<]*matched spend/);
   return numbers;
  };
  for(const key of ['home','x-articles','gta-vi','viral-qrts','of-terms'])for(const period of ['this-week','last-week','all-time']){
@@ -1101,11 +1101,11 @@ test('weekly Dashboard and GTA VI CPC share paid reporting-week cohort and real 
  const a=app(ov,{now,gta:{activity:[...events]}});
  function numbers(page,view,period){const section=a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];return Object.fromEntries(section.split('class="fv-metric"').slice(1).map(card=>[card.match(/class="fv-metric-label"[^>]*>.*?<span>([^<]+)<\/span>/s)?.[1],card.match(/class="fv-num"[^>]*>([^<]+)</)?.[1]]));}
  for(const page of ['home','gta-vi','viral-qrts']){
-   const n=numbers(page,'tracked','this-week');assert.equal(n.Spend,'$700.00',page);assert.equal(n.Clicks,'35',page);assert.equal(n.CPC,'$20.00',page);
+   const n=numbers(page,'tracked','this-week');assert.equal(n.Spend,'$700.00',page);assert.equal(n.Clicks,'35',page);assert.equal(n.CPC,'$5.71',page);
    const chart=a.ui.getMeasure(page==='home'?'home-chart':page==='gta-vi'?'gta-chart':'viral-chart','clicks');
    assert.equal(chart.series.reduce((n,p)=>n+p.value,0),35,page+' chart');
  }
- const total=numbers('home','overview','this-week');assert.equal(total.Spend,'$900.00');assert.equal(total.Clicks,'35');assert.equal(total.CPC,'$25.71');
+ const total=numbers('home','overview','this-week');assert.equal(total.Spend,'$900.00');assert.equal(total.Clicks,'35');assert.equal(total.CPC,'$5.71');
  const prior=numbers('gta-vi','tracked','last-week');assert.equal(prior.Spend,'$1,980.00');assert.equal(prior.Clicks,'20');assert.equal(prior.CPC,'$99.00');
  const t=a.periodTotals(week,day);assert.equal(t.clicks.value,35);assert.equal(t.spend.value,900);
  assert.equal(numbers('of-terms','tracked','this-week').Clicks,'0');
@@ -1213,8 +1213,8 @@ test('Louis Experiments: source rows, distinct bookings, package replies, paid l
  const enriched={...reply,clicks:15,postViews:Object.fromEntries(replyIds.map(id=>[id,100])),postMetricAt:Object.fromEntries(replyIds.map(id=>[id,now]))};
  const activity=[{code:reply.code,trackingUrl:reply.trackingUrl,postId:replyIds[0],date:'2026-12-01',clicks:15},{code:reply.code,trackingUrl:reply.trackingUrl,postId:replyIds[0],date:'2026-12-01',clicks:15}];
  const live=app({campaigns:[...groups,campaign('louis-experiments',[next[0],next[1],enriched],{postPublicationClicks:15,clickHistory:activity})]},{now});
- assert.match(strip(live,'louis-experiments','tracked','all-time'),/\$40\.00/);
- assert.match(strip(live,'louis-experiments','tracked','this-week'),/\$40\.00/);
+ assert.match(strip(live,'louis-experiments','tracked','all-time'),/\$13\.33/);
+ assert.match(strip(live,'louis-experiments','tracked','this-week'),/\$13\.33/);
  assert.equal(live.periodTotals('2026-11-30','2026-12-01').clicks.value,15);
  assert.equal(C.viewsOf([{rows:[enriched,enriched],source:'CONNECTED'}]).value,300);
  assert.equal(C.paidLedger([enriched,enriched]).known,400);
@@ -1350,4 +1350,17 @@ test('all metric and chart hover cards use compact UI values, not diagnostic pro
  const plot={clientWidth:600,clientHeight:190,innerHTML:''};
  a.ui.drawChart({querySelector:()=>plot},{key:'gained',label:'Daily Views',unit:'Views',title:'Daily Views',period:'Day',weekFrom:'2026-11-30',series:[{week:'2026-12-02',label:'2 Dec',range:'2 Dec 2026',value:248123,extra:reason}]},'bar');
  assert.match(plot.innerHTML,/data-tip="2 Dec 2026\nViews: 248,123"/);assert.doesNotMatch(plot.innerHTML,/Diagnostic detail|Recorded payments/);
+});
+
+
+test('live CPC excludes pending, deleted, unpaid and untracked bookings across dashboard, campaign and account pages',()=>{
+ const now='2026-12-02T15:13:00Z',date='2026-12-02',week='2026-11-30',meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
+ const mk=(i,extra={})=>({code:'live-cpc-'+i,campaign:'LOUIS_EXPERIMENTS',sourceTab:'Experiments',sourceRow:i,publisher:'Same account',paid:true,posted:true,cost:200,trackingUrl:'https://example.com/link'+i,postUrl:url(String((BigInt(Date.parse(date+'T08:00:00Z')-1288834974657)<<22n)+BigInt(i))),...meta,...extra});
+ const live=mk(1,{clicks:35}),pending=mk(2,{cost:400,posted:false,postUrl:'',clicks:90}),unpaid=mk(3,{paid:false,clicks:200}),deleted=mk(4,{metricErrorCategory:'not_found',cost:100,clicks:50}),untracked=mk(5,{cost:100,trackingUrl:'',clicks:60});
+ const events=[live,pending,unpaid,deleted,untracked].map(r=>({code:r.code,trackingUrl:r.trackingUrl,date,clicks:r.clicks,end:now,at:now}));
+ const a=app({clickHistoryVersion:2,campaigns:[campaign('louis-experiments',[live,pending,unpaid,deleted,untracked],{clickHistory:events})]},{now});
+ for(const page of ['home','louis-experiments'])for(const period of ['all-time','this-week']){const h=a.pages[page]({view:'tracked',period}).body;assert.match(h.split('<span>CPC</span>')[1].split('</div></div>')[0],/>\$5\.71</);}
+ assert.equal(a.dashboardCpc().value,200/35);assert.equal(a.dashboardCpc({from:week,to:date}).value,200/35);assert.equal(a.periodTotals(week,date).spend.value,800);
+ const recs=[live,pending,unpaid,deleted,untracked].map(raw=>({raw,parent:'Louis Experiments',platform:'X',type:'Post',account:'Same account',live:raw.posted,clicks:C.M.value(raw.clicks),views:C.M.na('None')}));
+ assert.equal(a.accountRows(recs)[0].cpc.value,200/35);assert.equal(C.efficiency([{rows:[live,pending,unpaid,deleted,untracked]}]).cpc.value,200/35);
 });

@@ -47,7 +47,8 @@ function retainCachedStats(data,previous){
         if((row[key]===null||row[key]===undefined||row[key]==='')&&typeof prior[key]==='number'&&Number.isFinite(prior[key])){result[key]=prior[key];saved=true;}
       }
       if(saved){reused=true;result.statsCached=true;
-        if(result.clicks>0&&result.paid&&typeof result.cost==='number')result.cpc=result.cost/result.clicks;
+        const finance=window.FanvueCore;
+        result.cpc=finance?.liveClickEligible(result)&&typeof result.cost==='number'&&result.clicks>0&&finance.liveCostFraction(result)>0?result.cost*finance.liveCostFraction(result)/result.clicks:null;
         for(const key of ['metricAt','xUpdated','clickAt','clickStartAt'])if(!result[key]&&prior[key])result[key]=prior[key];
       }
       return result;
