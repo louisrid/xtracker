@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - scripts/audit-reporting-production.mjs
+      - .github/workflows/complete-reporting-audit.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,11 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify cache reset, device convergence and current-week/Guru regression tests
-        run: node --test tests/cache-reset.test.mjs tests/shared-snapshot.test.mjs tests/current-week-spend.test.mjs tests/guru-reporting.test.mjs tests/production-release.test.mjs
-      - name: Install browser
+      - name: Install browser and existing project dependencies
         run: |
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
           if command -v google-chrome >/dev/null; then echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
+      - name: Verify cache reset, device convergence and current-week/Guru regression tests
+        run: node --test tests/cache-reset.test.mjs tests/shared-snapshot.test.mjs tests/current-week-spend.test.mjs tests/guru-reporting.test.mjs tests/production-release.test.mjs
       - name: Reconcile the deployed snapshot and check all campaign pages in a browser
         run: node scripts/audit-reporting-production.mjs
