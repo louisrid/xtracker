@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import {readPromotionSheetMetadata,promotionBatchId} from '../lib/promotion-sheet-metadata.mjs';
 import {paymentDay,paymentDetailsDate,applyPaymentDates,persistReportingDates} from '../lib/payment-dates.mjs';
 import {getStore} from '@netlify/blobs';
+import {acquireBuild,publishSnapshot,noStoreHeaders} from '../lib/shared-snapshot.mjs';
 import {saveDailyReport} from '../lib/reporting-history.mjs';
 import {hasSuspiciousZeroViews} from '../lib/metrics.mjs';
 import '../../public/fanvue-core.js';
@@ -498,7 +499,14 @@ export default async function handler(request){
       headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}
     });
   }
+  const startedAt=Date.now();
   try{
+    // An automatic read on a second device must not launch a competing rebuild.
+    // The explicit Refresh All worker may still build after its source updates.
+    if(!force&&!await acquireBuild(store,'latest',startedAt)){
+      if(saved?.data?.ok)return respond({...withReportedSpend(saved.data),cached:true},{headers:noStoreHeaders});
+      return Response.json({ok:false,error:'Shared report is being initialised.'},{status:503,headers:noStoreHeaders});
+    }
     const parts=await readReportParts(request.url,{force,reuseReports:new URL(request.url).searchParams.has('reuse')});
     // A failed source can change RT attribution and totals. Retain the coherent prior snapshot rather than cache a degraded replacement.
     const result={...withReportedSpend(assembleCampaignOverview(parts)),clickHistoryVersion:2,viewHistoryVersion:2,rtSourcePolicyVersion:4,sheetWeekAuthorityVersion:2,paidLedgerVersion:1,experimentsVersion:1};
@@ -524,8 +532,8 @@ export default async function handler(request){
     const nextDay=Finance.londonDay(dated.checkedAt);
     if(priorDay&&priorDay<nextDay)await saveDailyReport('overview',saved.data,{force:true});
     if(force||priorDay!==nextDay||saved?.data?.stale)await saveDailyReport('overview',dated,{force:true});
-    try{await store.setJSON('latest',{at:new Date().toISOString(),data:dated});}catch{}
-    return respond({...dated,cached:false},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+    const published=await publishSnapshot(store,'latest',dated,{startedAt});
+    return respond({...published.data,cached:published.data!==dated},{headers:noStoreHeaders});
   }catch{
     if(saved?.data?.ok){
       const warning='Overview refresh failed; showing the last verified campaign snapshot.';
