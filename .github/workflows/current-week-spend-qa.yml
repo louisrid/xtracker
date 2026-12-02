@@ -1,0 +1,25 @@
+name: Current week spend verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - public/fanvue-app.js
+      - scripts/verify-current-week-production.mjs
+      - scripts/reporting-render-harness.mjs
+      - tests/current-week-spend.test.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify independent synthetic sums, actual route state and click/CPC reconciliation
+        run: node --test tests/current-week-spend.test.mjs
+      - name: Verify deployed shared data and actual page calculations
+        run: node scripts/verify-current-week-production.mjs

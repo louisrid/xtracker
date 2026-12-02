@@ -290,6 +290,7 @@ try{
     const cards=await page.locator('#fvPage>.fv-strip .fv-metric').evaluateAll(es=>Object.fromEntries(es.map(e=>[e.querySelector('.fv-metric-label>span:last-child')?.textContent,e.querySelector('.fv-metric-value .fv-num')?.textContent])));
     const spendLabel=cards['Live Spend']===undefined?'Spend':'Live Spend';
     assert.ok(cards[spendLabel]!==undefined,label+' Spend exists');
+    assert.equal(spendLabel,label.endsWith(' this-week')?'Live Spend':'Spend',label+' correct period spend basis');
     if(cards.Clicks===undefined||cards.CPC===undefined)return;
     const numeric=v=>Number(v.replace(/[$,]/g,''));
     const cpc=numeric(cards.CPC);

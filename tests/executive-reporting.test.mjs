@@ -1313,7 +1313,7 @@ test('explicit unpaid sheet flag vetoes a stale paid flag in every scope and sum
  assert.equal(a.periodTotals(week,'2026-12-02').spend.value,600);
  assert.equal(a.periodTotals(week,'2026-12-02').paidPosts.value,0);
  for(const page of ['home','louis-experiments'])for(const p of ['this-week','all-time']){
-  const liveOnly=page!=='home'&&p==='this-week',label=liveOnly?'Live Spend':'Spend';
+  const liveOnly=p==='this-week',label=liveOnly?'Live Spend':'Spend';
   const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
   const spend=strip.split('<span>'+label+'</span>')[1].match(/class="fv-num"[^>]*>([^<]+)/)[1];
   assert.equal(spend,liveOnly?'$0.00':'$600.00');
@@ -1369,7 +1369,7 @@ test('live CPC excludes pending, deleted, unpaid and untracked bookings across d
 });
 
 
-test('live spend is limited to campaign This Week; dashboard and historical periods retain all paid costs',()=>{
+test('live spend is limited to This Week on Dashboard and campaigns; historical periods retain all paid costs',()=>{
  const now='2026-12-02T15:30:00Z',date='2026-12-02',week='2026-11-30';
  const meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
  const post=(i)=>'https://x.com/publisher'+i+'/status/'+String((BigInt(Date.parse(date+'T08:00:00Z')-1288834974657)<<22n)+BigInt(i));
@@ -1381,7 +1381,7 @@ test('live spend is limited to campaign This Week; dashboard and historical peri
  for(const page of ['home','louis-experiments'])for(const period of ['all-time','this-week'])for(const view of ['overview','tracked','untracked']){
    const strip=a.pages[page]({view,period}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];
    const v=label=>strip.split('<span>'+label+'</span>')[1].match(/class="fv-num"[^>]*>([^<]+)/)[1];
-   const liveOnly=page!=='home'&&period==='this-week';
+   const liveOnly=period==='this-week';
    assert.equal(v(liveOnly?'Live Spend':'Spend'),view==='tracked'?(liveOnly?'$200.00':'$700.00'):view==='untracked'?'$100.00':liveOnly?'$300.00':'$800.00');
    assert.equal(v('Live Posts'),view==='overview'?'2':'1');
    assert.equal(v('Clicks'),view==='untracked'?'0':'35');

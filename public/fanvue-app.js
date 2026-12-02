@@ -302,7 +302,7 @@
   }
   const liveSpend=(records,period=null)=>C.financeSpend(liveRecords(records,period).map(x=>liveFinanceEntry(x,period)),period||{});
   const paidSpend=(records,period=null)=>C.financeSpend((records||[]).map(financeEntry),period||{});
-  const useLiveSpend=(page,active)=>page!=='home'&&page!=='all-accounts'&&active==='this-week';
+  const useLiveSpend=(page,active)=>page!=='all-accounts'&&active==='this-week';
   const spendFor=(page,active,records,period=null)=>useLiveSpend(page,active)?liveSpend(records,period):paidSpend(records,period);
   function liveQuantity(x,period=null){
     if(!liveRecord(x,period))return 0;
@@ -344,7 +344,7 @@
     const reason='Verified clicks on distinct placement links. Shared counters are excluded.'+(missing?' '+missing+' live tracking links have missing or shared readings.':'')+(partial?' Some click readings are incomplete.':'');
     return stale?{state:'stale',value:clickValue,reason,contributors}:missing||partial?M.partial(clickValue,reason,{contributors}):M.value(clickValue,{reason,contributors});
   }
-  // CPC uses only matched live paid placements. Spend retains all paid bookings.
+  // CPC uses matched live paid placements, with exactly the same delivered-cost ledger as Live Spend.
   const clickSourceKey=x=>({'GTA VI':'gta-vi','X Articles':'x-articles','OF Terms':'of-terms','Louis Experiments':'louis-experiments'}[x.parent]);
   function liveCpc(records,period=null,sourceKey){
     const unique=new Map(),links=new Map();
@@ -354,23 +354,21 @@
       const id=key||r.trackingUrl;if(unique.has(id))continue;unique.set(id,x);
       links.set(r.trackingUrl,(links.get(r.trackingUrl)||0)+1);
     }
-    let cost=0,clicks=0,matched=0,missing=0,partial=false,stale=false;
+    const matchedEntries=[];let clicks=0,matched=0,missing=0,partial=false,stale=false;
     for(const x of unique.values()){
       const r=x.raw;if(links.get(r.trackingUrl)!==1){missing++;continue;}
-      const entry=financeEntry(x);if(!entry||entry.cost===null){missing++;continue;}
-      if(period){
-        const born=publicationAge(x);if(born&&C.londonDay(born.at)>period.to)continue;
-      }
-      const fraction=C.liveCostFraction(r,period?.to);if(fraction<=0)continue;
-      const spend=period?C.financeSpend([entry],period):M.value(entry.cost);
+      if(!liveRecord(x,period))continue;
+      const entry=liveFinanceEntry(x,period);if(!entry||entry.cost===null){missing++;continue;}
+      const spend=C.financeSpend([entry],period||{});
       if(!C.hasValue(spend)){missing++;continue;}
       if(period&&spend.value<=0)continue;
       const source=sourceKey||clickSourceKey(x);
       const reading=period?(source?datedClickMetric(datedClicks(source,[x]),period.from,period.to):M.na('No dated clicks.')):x.clicks;
       if(!C.hasValue(reading)||C.num(reading.value)===null||reading.value<0){missing++;continue;}
-      cost+=spend.value*fraction;clicks+=reading.value;matched++;
+      matchedEntries.push(entry);clicks+=reading.value;matched++;
       partial||=spend.state==='partial'||reading.state==='partial';stale||=spend.state==='stale'||reading.state==='stale'||r.clickStale===true;
     }
+    const cost=C.financeSpend(matchedEntries,period||{}).value||0;
     const reason='Live spend '+C.money(cost)+' / '+C.full(clicks)+' matched clicks.';
     const extra={liveSpend:Math.round(cost*100)/100,matchedClicks:clicks,matchedPlacements:matched};
     if(!matched||clicks<=0)return M.na('No verified live paid clicks.',{...extra,label:'No paid clicks'});
@@ -446,7 +444,7 @@
       const cohort=selected||records;
       paid=period?periodTotals(period.from,period.to,cohort):xKpis(cohort);
       paid.clicks=clickBreakdown(period?.from,period?.to,cohort);
-      paid.spend=paidSpend(trackingScope(all,scope),period);
+      paid.spend=spendFor('home',active,trackingScope(all,scope),period);
     }
     // An incomplete source cannot establish zero spend in a live reporting period.
     if(S&&period&&!historical()){
