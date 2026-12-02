@@ -3305,11 +3305,13 @@ body.fv .article-modal :is(.modal-content,[class*="modal-metric"]):hover{transfo
 #fvShell #mainContent #fvBack .fv-icon,
 #fvShell #mainContent #fvBack:hover .fv-icon{color:#FFF}
 #fvShell[data-campaign-theme] #mainContent #fvBack:focus-visible{outline-color:#FFF}
+/* Keep Dashboard on the same vertical grid without showing a Back control. */
 @media(min-width:768px){
- #fvShell #mainContent #fvBack:not([hidden]){margin-bottom:32px}
+ #fvShell #mainContent #fvBack:not([hidden]),
+ #fvShell.is-home #mainContent #fvBack[hidden]{margin-bottom:32px}
 }
 @media(max-width:767px){
- #fvShell #mainContent:has(#fvPage:not([hidden])) #fvBack:not([hidden]) + #fvHeader{grid-template-rows:44px 44px;gap:22px;height:110px;min-height:110px;max-height:110px}
+ #fvShell #mainContent:has(#fvPage:not([hidden])) #fvBack + #fvHeader{grid-template-rows:44px 44px;gap:22px;height:110px;min-height:110px;max-height:110px}
 }
 
 /* Shared compact conversion card, aligned with the existing campaign support panels. */
