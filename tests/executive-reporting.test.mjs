@@ -1316,3 +1316,27 @@ test('explicit unpaid sheet flag vetoes a stale paid flag in every scope and sum
   const strip=a.pages[page]({view:'tracked',period:p}).body.split('aria-label="Key metrics"')[1].split('</section>')[0];assert.match(strip,/\$600\.00/);
  }
 });
+
+
+test('Louis Experiments tracking badges count paid quantities in the selected period, not all bookings',()=>{
+ const now='2026-12-02T15:00:00Z',week='2026-11-30',meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:week,sourceReportingWeekCutoff:'2026-12-06'};
+ const row=(i,extra={})=>({code:'badge-'+i,campaign:'LOUIS_EXPERIMENTS',sourceTab:'Experiments',sourceRow:i,publisher:'Creator '+i,cost:100,paid:false,posted:false,...meta,...extra});
+ const rows=[row(1,{paid:true}),row(2),row(3,{planned:true}),row(4,{paid:true,trackingUrl:'https://example.com/reply',purchasedPosts:6})];
+ const a=app({campaigns:[campaign('louis-experiments',rows)]},{now});
+ for(const period of ['this-week','all-time']){const h=a.pages['louis-experiments']({view:'untracked',period}).body;assert.match(h,/>Untracked<span class="fv-subnav-n">1<\/span>/);assert.match(h,/>Tracked<span class="fv-subnav-n">6<\/span>/);const card=h.split('<span>Paid Posts</span>')[1].split('</button>')[0];assert.match(card,/>1<\/span>/);}
+ const last=a.pages['louis-experiments']({view:'untracked',period:'last-week'}).body;assert.match(last,/>Untracked<span class="fv-subnav-n">0<\/span>/);
+});
+
+test('click hover breakdowns reconcile to the actual daily and headline totals',()=>{
+ const now='2026-12-02T15:00:00Z',date='2026-12-02',meta={sourceReportingWeekPolicy:'assigned',sourceReportingWeekStart:'2026-11-30',sourceReportingWeekCutoff:'2026-12-06'};
+ const post=(i)=>url(String((BigInt(Date.parse(date+'T08:00:00Z')-1288834974657)<<22n)+BigInt(i)));
+ const row=(i,publisher,camp)=>({code:'click-'+i,campaign:camp,sourceTab:camp,sourceRow:i,publisher,trackingUrl:'https://example.com/link'+i,postUrl:post(i),paid:true,posted:true,cost:100,...meta});
+ const r1=row(1,'Alpha','GTAQ2'),r2=row(2,'Beta','GTAQ2'),r3=row(3,'Gamma','LOUIS_EXPERIMENTS');
+ const ev=(r,clicks)=>({code:r.code,trackingUrl:r.trackingUrl,date,clicks,end:now,at:now});
+ const a=app({clickHistoryVersion:2,campaigns:[campaign('gta-qrts',[r1,r2],{clickHistory:[ev(r1,7),ev(r1,7),ev(r2,5)]}),campaign('louis-experiments',[r3],{clickHistory:[ev(r3,4)]})]},{now});
+ const home=a.pages.home({view:'tracked',period:'this-week'}).body;
+ const d=a.ui.getMeasure('home-chart','clicks').series.find(p=>p.week===date);assert.equal(d.value,16);assert.deepEqual(JSON.parse(JSON.stringify(d.contributors)),[{label:'GTA VI',value:12},{label:'Louis Experiments',value:4}]);assert.match(home,/data-click-breakdown="true" data-reason="GTA VI: 12\nLouis Experiments: 4"/);
+ const gta=a.pages['gta-vi']({view:'tracked',period:'this-week'}).body;
+ const g=a.ui.getMeasure('gta-chart','clicks').series.find(p=>p.week===date);assert.equal(g.value,12);assert.deepEqual(JSON.parse(JSON.stringify(g.contributors)),[{label:'Alpha',value:7},{label:'Beta',value:5}]);assert.match(gta,/data-click-breakdown="true" data-reason="Alpha: 7\nBeta: 5"/);
+ const plot={clientWidth:600,clientHeight:190,innerHTML:''};a.ui.drawChart({querySelector:()=>plot},a.ui.getMeasure('gta-chart','clicks'),'bar');assert.match(plot.innerHTML,/data-click-breakdown="true" data-tip="Alpha: 7\nBeta: 5"/);assert.doesNotMatch(plot.innerHTML,/Human clicks since/);
+});

@@ -142,16 +142,26 @@
   function numericValue(m,format='count'){
     return value(numericMetric(m,format),format);
   }
+  function clickTip(contributors,value){
+    const n=C.num(value);if(n===null)return 'No verified clicks';
+    if(n===0)return 'No clicks';
+    const rows=(Array.isArray(contributors)?contributors:[]).filter(r=>C.num(r.value)>0);
+    if(rows.reduce((sum,r)=>sum+C.num(r.value),0)!==n)return 'Total clicks: '+C.full(n);
+    // Keep hover cards compact; a remainder is an exact sum, never discarded.
+    const top=rows.slice(0,8),rest=rows.slice(8).reduce((sum,r)=>sum+C.num(r.value),0);
+    if(rest>0)top.push({label:'Other contributors',value:rest});
+    return top.map(r=>String(r.label).replace(/\s+/g,' ')+': '+C.full(r.value)).join('\n');
+  }
   function stripCell(it){
-    const m=numericMetric(it.metric,it.format),format=it.format||'count';
+    const m=numericMetric(it.metric,it.format),format=it.format||'count',clicks=it.label==='Clicks';
     const shown=formatValue(m.value,format);
     const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
-    const precise=tip?' data-reason="'+esc(tip)+'"':'';
+    const precise=clicks?' tabindex="0" data-click-breakdown="true" data-reason="'+esc(clickTip(m.contributors,m.placeholder?null:m.value))+'"':tip?' data-reason="'+esc(tip)+'"':'';
     const interactive=!!it.chartId&&!m.placeholder,tag=interactive?'button':'div',inner=interactive?'span':'div';
     return '<'+tag+' class="fv-metric"'+(interactive?' type="button" data-posts-chart="'+esc(it.chartId)+'" aria-label="'+esc(it.label+': '+shown+'. Open post breakdown')+'"':'')+'>'+
       '<'+inner+' class="fv-metric-label">'+chipIcon(it.icon)+'<span>'+esc(it.label)+'</span></'+inner+'>'+
-      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder?m.reason:'')+'</'+inner+'>'+
+      '<'+inner+' class="fv-metric-value"'+precise+'>'+numberSpan(shown,m.placeholder&&!clicks?m.reason:'')+'</'+inner+'>'+
     '</'+tag+'>';
   }
   /* The fixed number boxes never contain status words, chips or dashes. */
@@ -258,8 +268,9 @@
     s+='</svg>';
     // Focusable hit targets for keyboard, mouse and touch tooltips.
     const hits=pts.map((p,i)=>{const v=C.num(p.value);const w=bar?iw/n:(n===1?iw:iw/(n-1)),left=Math.max(L,X(i)-w/2),right=Math.min(W-R,X(i)+w/2);
-      const tip=(p.range||p.label)+'\n'+(m.unit||m.label)+': '+formatValue(v??0,m.tipFormat||(m.format==='moneyShort'?'money':m.format))+(v===null?'\n'+(p.reason||p.state||'No verified reading.')+' Display only.':'')+(p.extra?'\n'+p.extra:'');
-      return '<button type="button" class="fv-hit" data-index="'+i+'" style="left:'+left+'px;width:'+Math.max(1,right-left)+'px" data-tip="'+esc(tip)+'" data-x="'+X(i)+'" data-y="'+(v===null?T+ih/2:Y(v))+'" aria-label="'+esc(tip.replace(/\n/g,'. '))+'"></button>';}).join('');
+      const clicks=m.key==='clicks'&&m.unit==='Clicks';
+      const tip=clicks?clickTip(p.contributors,v):(p.range||p.label)+'\n'+(m.unit||m.label)+': '+formatValue(v??0,m.tipFormat||(m.format==='moneyShort'?'money':m.format))+(v===null?'\n'+(p.reason||p.state||'No verified reading.')+' Display only.':'')+(p.extra?'\n'+p.extra:'');
+      return '<button type="button" class="fv-hit" data-index="'+i+'" style="left:'+left+'px;width:'+Math.max(1,right-left)+'px"'+(clicks?' data-click-breakdown="true"':'')+' data-tip="'+esc(tip)+'" data-x="'+X(i)+'" data-y="'+(v===null?T+ih/2:Y(v))+'" aria-label="'+esc((clicks?(p.range||p.label)+'. ':'')+tip.replace(/\n/g,'. '))+'"></button>';}).join('');
     plot.innerHTML=s+'<div class="fv-hits">'+hits+'</div>';
   }
 
@@ -431,8 +442,11 @@
   function ensureTip(){if(!tip){tip=document.createElement('div');tip.className='fv-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);}return tip;}
   function showTip(target,text){
     clearTimeout(tipTimer);if(activeBar){activeBar.classList.remove('is-hovered');activeBar=null;}
-    const t=ensureTip(),chart=target.classList.contains('fv-hit'),lines=String(text||'').split('\n');t.textContent='';t.classList.toggle('is-chart',chart);
-    lines.forEach((line,i)=>{const d=document.createElement(i?'span':'b');d.className=i===1&&chart?'fv-tip-result':'';const parts=i===1&&chart?line.match(/^(.+?): (.+)$/):null;d.textContent=parts?parts[2]+' '+parts[1].toLowerCase():line;t.appendChild(d);});
+    const t=ensureTip(),chart=target.classList.contains('fv-hit'),breakdown=target.dataset.clickBreakdown==='true',lines=String(text||'').split('\n');t.textContent='';t.classList.toggle('is-chart',chart);t.classList.toggle('is-click-breakdown',breakdown);
+    if(breakdown){
+      for(const line of lines){const d=document.createElement('div');d.className='fv-click-contributor';const split=line.lastIndexOf(': ');
+        if(split<0){d.textContent=line;}else{const label=document.createElement('span'),value=document.createElement('strong');label.textContent=line.slice(0,split);value.textContent=line.slice(split+2);d.append(label,value);}t.appendChild(d);}
+    }else lines.forEach((line,i)=>{const d=document.createElement(i?'span':'b');d.className=i===1&&chart?'fv-tip-result':'';const parts=i===1&&chart?line.match(/^(.+?): (.+)$/):null;d.textContent=parts?parts[2]+' '+parts[1].toLowerCase():line;t.appendChild(d);});
     t.hidden=false;
     const r=target.getBoundingClientRect(),tw=t.offsetWidth,th=t.offsetHeight;
     let x=r.left+r.width/2-tw/2,y=r.top-th-8;
