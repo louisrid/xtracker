@@ -79,7 +79,7 @@ export function replyPackageTarget(notes){
  const explicit=[...text.matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\s+(?:repl(?:y|ies)\s+)?(?:posted|delivered|completed)\b|\b(?:repl(?:y|ies)\s+)?(?:posted|delivered|completed)\s*:\s*(\d{1,3})\s*\/\s*(\d{1,3})\b/gi)]
    .map(m=>Number(m[2]||m[4])).filter(n=>Number.isSafeInteger(n)&&n>0);
  if(explicit.length)return explicit.at(-1);
- const quantity=Number(text.match(/\b(\d{1,3})\s+repl(?:y|ies)\s*(?:\/\s*week|per\s+week|\b)/i)?.[1]);
+ const quantity=Number(text.match(/\b(\d{1,3})\s+(?:repl(?:y|ies)|(?:reply\s+)?drops?)\s*(?:\/\s*week|per\s+week|\b)/i)?.[1]);
  return Number.isSafeInteger(quantity)&&quantity>0?quantity:null;
 }
 // One sheet row = one booking, regardless of publisher or number of reply URLs.
@@ -99,7 +99,7 @@ export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resol
    const cost=usd(cell('ACCOUNT SUM')),paid=yes(cell('PAID?')),sheetPosted=yes(cell('POSTED?'));
    if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl&&cost===null)continue;
    if(!publisher&&!profileUrl&&!paid&&!sheetPosted&&!trackingUrl)continue;
-   const isReply=/\b(?:weekly\s+reply|repl(?:y|ies)\s*\/\s*week|reply\s+links?|reply\s+package)\b/i.test(notes);
+   const isReply=/\b(?:weekly\s+reply|repl(?:y|ies)\s*\/\s*week|reply[\s-]+(?:links?|package|drops?)|\d+\s*\/\s*\d+\s+replies\s+(?:posted|delivered|completed))\b/i.test(notes);
    const target=isReply?replyPackageTarget(notes):null;
    const postCell=cell('LINK'),raw=[link(postCell),String(postCell?.value?.hyperlink||''),txt(postCell)].join(' ');
    const urls=[...new Map((raw.match(/https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[A-Za-z0-9_]+\/status\/\d+/gi)||[]).map(u=>[xPost(u)?.id,u])).values()].filter(u=>xPost(u)&&(!publisher||xPost(u).handle.toLowerCase()===publisher.replace(/^@/,'').toLowerCase())).sort((a,b)=>{const x=BigInt(xPost(a).id),y=BigInt(xPost(b).id);return x<y?-1:x>y?1:0;});
@@ -107,7 +107,7 @@ export function parseLouisExperiments(workbook,report={read:[],skipped:[]},resol
    // links can be measured before the full package is completed.
    const posted=sheetPosted||(isReply&&urls.length>0);
    const paidAt=paymentDay(val(cell('PAID DATE'))),payment=paid&&!paidAt?paymentDetailsDate(val(cell('PAYMENT DETAILS')),cost):{};
-   rows.push({code:def.id+'-'+def.gid+'-'+i+'-'+createHash('sha256').update(trackingUrl||profileUrl||publisher).digest('hex').slice(0,12),campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,...metadata,platform:'x',
+   rows.push({code:def.id+'-'+def.gid+'-'+i+'-'+createHash('sha256').update(trackingUrl||profileUrl||publisher).digest('hex').slice(0,12),campaign:def.id,sourceTab:sheet.name,sourceGid:def.gid,sourceRow:i,sourceRowUrl:'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/edit#gid='+def.gid+'&range=B'+i+':Y'+i,...metadata,platform:'x',
     format:isReply?'reply-package':/\bvideo\b/i.test(notes)?'video-post':'post',publisher,profileUrl,trackingUrl,notes,cost,paid,sheetPaid:paid,sheetPosted,posted,
     packageTarget:target,purchasedPosts:isReply?(target??1):1,publishedReplyCount:isReply?urls.length:null,
     postUrl:urls[0]||'',postUrls:urls,paidAt:paidAt||payment.paidAt||'',...payment,clicks:null});
@@ -246,8 +246,8 @@ async function readWorkbook(){
 async function readSourceRows(force=false){
   const store=sheetStore();let cache=null;
   try{cache=await store.get('last-good-groups-v2',{type:'json'});}catch{}
-  if(!force&&cache?.schema===8&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
-  try{const {rows,report}=await readWorkbook(),updated={schema:8,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
+  if(!force&&cache?.schema===9&&Array.isArray(cache?.rows)&&Date.now()-Date.parse(cache.at)<SHEET_TTL)return {...cache,cached:true};
+  try{const {rows,report}=await readWorkbook(),updated={schema:9,rows,at:new Date().toISOString(),source:'GOOGLE_SHEETS_LIVE',tabs:report.read,tabIds:report.readIds,skippedTabs:report.skipped,experimentError:report.experimentError||''};
     try{await store.setJSON('last-good-groups-v2',updated);}catch{}return {...updated,cached:false};
   }catch(e){
     if(!Array.isArray(cache?.rows))for(const key of ['last-good-groups-v1','last-good-shortio-v3','last-good']){
@@ -334,7 +334,7 @@ export async function getReport(options={}){
   // Mandy QRTs is its own campaign inside GTA VI; its quoted original (the viral tweet) is summarised separately.
   const readIds=source.tabIds||[...new Set(source.rows.map(p=>p.campaign))];
   const mandyRead=readIds.includes('GTAM')&&!skipped.some(n=>tabMatches(defOf('GTAM'),n));
-  return {...qrts,replyPackageVersion:2,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
+  return {...qrts,replyPackageVersion:3,originals:{...originals,scope:'published-originals-v1'},instagram:{...instagram,scope:'instagram-v1'},quotedOriginals:quoteGroups,
     ...(mandyRead||mandy.publishers.length?{mandy:{...mandy,scope:'mandy-qrts-v1',quotedOriginals:summariseQuotedOriginals(mandy.publishers,metric.metrics,['GTAM'])}}:{}),
     experiments:readIds.includes(EXPERIMENT_TAB.id)?{...experiments,id:EXPERIMENT_TAB.id,name:'Louis Experiments',scope:'louis-experiments-v1',summary:experiments.summary}:{ok:false,ready:false,sourceStale:true,warning:source.experimentError||'Louis Experiments source tab unavailable.'},
     campaignSummary:summarisePlacements(source.rows.filter(p=>p.campaign!==EXPERIMENT_TAB.id)),
@@ -387,7 +387,7 @@ export default async function handler(request){
       if(params.has('status'))return json({ok:true,refresh:await refreshStatus()});
       // A job-status lookup must never invalidate an otherwise verified report.
       const saved=(params.has('job')||params.has('reuse'))?await metricStore().get('latest-refresh-report-v1',{type:'json'}).catch(()=>null):null;
-      const fresh=saved?.report?.ready===true&&saved.report.replyPackageVersion===2&&((params.has('job')&&saved.id===params.get('job'))||(params.has('reuse')&&Date.now()-Date.parse(saved.at)<120000));
+      const fresh=saved?.report?.ready===true&&saved.report.replyPackageVersion===3&&((params.has('job')&&saved.id===params.get('job'))||(params.has('reuse')&&Date.now()-Date.parse(saved.at)<120000));
       const report=fresh?saved.report:await getReport({force:params.has('refresh')});
       const refresh=await refreshStatus().catch(()=>null);
       return json({...report,refresh});

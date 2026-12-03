@@ -13,7 +13,7 @@ export function renderReporting(overview,{now,discord={}}={}){
  }
  for(const file of ['fanvue-ui.js','fanvue-app.js'])vm.runInContext(readFileSync('public/'+file,'utf8'),context);
  const a=window.FanvueApp.reporting;
- return {api:a,ui:window.FanvueUI,C:window.FanvueCore,parseHash:window.FanvueApp.parseHash,normalize:window.FanvuePaymentDates.applyPaymentDates};
+ return {api:a,tableState:window.FanvueApp.tableState,ui:window.FanvueUI,C:window.FanvueCore,parseHash:window.FanvueApp.parseHash,normalize:window.FanvuePaymentDates.applyPaymentDates};
 }
 export function headline(html){
  const strip=html.split('aria-label="Key metrics"')[1]?.split('</section>')[0]||'';

@@ -3340,3 +3340,18 @@ body.fv .fv-tooltip.is-chart>.fv-tip-result{margin-top:3px}
 /* Suppress obsolete diagnostic chrome even on legacy linked reporting views. */
 #fvShell #fvPage :is(.fv-notice,.fv-notice-reason,.fv-chip.is-warn){display:none!important}
 #fvShell #fvPage .fv-refresh-status:empty{display:none!important}
+
+/* Native reply-package rows: use the existing report palette and card structure. */
+#fvShell #reply-packages .fv-row{cursor:pointer}
+#fvShell #reply-packages .fv-reply-links{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+#fvShell #reply-packages .fv-reply-links .fv-ext,
+#fvShell #reply-packages .fv-reply-evidence .fv-ext{display:inline-flex;align-items:center;justify-content:center;min-height:26px;padding:3px 7px;border:1px solid var(--fv-outline);border-radius:5px;color:#fff;background:transparent;white-space:nowrap;font:inherit;text-decoration:none}
+#fvShell #reply-packages .fv-reply-links .fv-ext:focus-visible,
+#fvShell #reply-packages .fv-reply-evidence .fv-ext:focus-visible{outline:2px solid var(--fv-hover-outline);outline-offset:2px}
+#fvShell #reply-packages .fv-reply-evidence{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:3px 0;color:#fff}
+#fvShell #reply-packages .fv-detail-grid a{color:#fff}
+@media(max-width:767px){
+ #fvShell #fvPage #reply-packages .fv-table>tbody>tr.fv-row>td[data-column="replies"]{grid-column:1/-1;display:flex;align-items:flex-start;padding:4px 0}
+ #fvShell #reply-packages .fv-reply-links .fv-ext{min-height:34px;padding:4px 9px}
+ #fvShell #reply-packages .fv-reply-links{gap:6px}
+}

@@ -6,14 +6,14 @@ import {summarisePlacements} from '../netlify/lib/placement-reporting.mjs';
 import {renderReporting,headline,numeric} from '../scripts/reporting-render-harness.mjs';
 const now='2026-12-02T19:00:00Z';
 const url=(n,handle='sample')=>'https://x.com/'+handle+'/status/'+String((BigInt(Date.parse('2026-12-02T12:00:00Z')-1288834974657)<<22n)+BigInt(n));
-function fixture(links,progress='1/5 posted',checkbox=false){
+function fixture(links,progress='1/5 posted',checkbox=false,{paid=true,notes,tracking='https://example.com/reply'}={}){
  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('X Accounts 19 (Louis Experiments)');
  sheet.getCell('D2').value='CAMPAIGN DETAILS';
  sheet.getCell('D3').value='CAMPAIGN ID: LOUIS_EXPERIMENTS';
  sheet.getCell('D4').value='WEEK START: 2026-11-30';
  sheet.getCell('D5').value='WEEK CUTOFF: 2026-12-06';
  sheet.getRow(7).values=['ACCOUNT','LINK','UTM LINK','NOTES','ACCOUNT SUM','PAID?','POSTED?','LINK','PAID DATE'];
- sheet.getRow(8).values=['sample','https://x.com/sample','https://example.com/reply','Reply package | '+progress+' | Originally recorded agreement: 6 replies/week, $400/week',400,true,checkbox,links,'2026-12-01'];
+ sheet.getRow(8).values=['sample','https://x.com/sample',tracking,notes||'Reply package | '+progress+' | Originally recorded agreement: 6 replies/week, $400/week',400,paid,checkbox,links,paid?'2026-12-01':''];
  return parseLouisExperiments(book)[0];
 }
 test('current reply target overrides old agreement without changing confirmed payment or treating package as complete',()=>{
@@ -45,4 +45,27 @@ test('one of five delivered replies is $80 Live Spend, $400 Paid Spend and one l
    if(page==='louis-experiments'){assert.match(body,new RegExp(count+'/5 replies'));assert.match(body,new RegExp((5-count)+' left'));}
   }
  }
+});
+
+
+test('hyphenated reply-link packages are traceable, even before payment; each URL has a separate native link',()=>{
+ const urls=[url(1),url(2)];
+ const r=fixture(urls.join('\n'),'2/5 replies posted',false,{paid:false,notes:'Reply-link package | 2/5 replies posted | 3 remaining | 5 drops at $50 each ($250 agreed total)',tracking:''});
+ assert.equal(r.format,'reply-package');assert.equal(r.packageTarget,5);assert.equal(r.publishedReplyCount,2);assert.equal(r.paid,false);assert.equal(r.sheetPosted,false);
+ assert.match(r.sourceRowUrl,/#gid=1900192026&range=B8:Y8$/);
+ const overview={ok:true,reportingDatePolicyVersion:2,campaigns:[{id:'louis-experiments',source:'CONNECTED',rows:[r]}]};
+ const {api,tableState}=renderReporting(overview,{now});
+ const view=api.pages['louis-experiments']({view:'untracked',period:'this-week'}).body;
+ const panel=view.split('id="reply-packages"')[1];
+ assert.ok(panel);assert.match(panel,/fv-table/);assert.match(panel,/2\/5 replies/);assert.match(panel,/3 left/);assert.match(panel,/Pending/);
+ assert.equal(numeric(headline(view)['Live Spend']),0);
+ for(const u of urls)assert.ok(panel.includes('href="'+u+'"'));
+ const key='sheet-'+r.sourceGid+'-'+r.sourceRow;
+ assert.ok(panel.includes('data-expand="'+key+'"'));
+ tableState('louis-experiments','reply-packages').expanded.add(key);
+ const expanded=api.pages['louis-experiments']({view:'untracked',period:'this-week'}).body;
+ assert.match(expanded,/Open sheet row 8/);assert.match(expanded,/Open account/);
+ assert.match(expanded,/Reply 1/);assert.match(expanded,/Reply 2/);
+ const hist=api.pages['louis-experiments']({view:'untracked',period:'all-time'}).body.split('id="reply-packages"')[1];
+ assert.doesNotMatch(hist,/>Live Spend</);
 });

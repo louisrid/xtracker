@@ -1276,24 +1276,60 @@
     const customHist=xHistory(shown);
     return subTabs(tabs,tab)+periodControls(page,{},false)+(linked?kpiStrip(scopedKpis(page,{},tab!=='overview'?xKpis(shown):k,shown,{history:customHist}),{page,chartId:'added-chart'}):kpiStrip({...k,posts:nc},{page}))+chart+conversionsPanel(linked?.liveOnlyConversions===true&&tab==='overview'?linkedOutcomes(linked):null,selectedPeriod(page));
   }
-  // Compact delivery progress for paid reply packages only; do not reintroduce a
-  // general placement list or count a booking once per linked reply.
+  // The native table preserves the campaign theme, phone layout, sorting and
+  // expandable row controls. Delivery evidence is visible even before payment.
+  function replyPackageLinks(raw,cutoff=C.londonDay(reportNow())){
+    const urls=raw.postUrls?.length?raw.postUrls:[raw.postUrl],byId=new Map();
+    for(const url of urls){
+      const id=C.postId(url),at=id?C.xPublicationTime(id):null;
+      if(!id||!C.safeUrl(url)||byId.has(id)||(at&&C.londonDay(at)>cutoff))continue;
+      byId.set(id,{url,at,id});
+    }
+    return [...byId.values()];
+  }
+  function replyPackageDetails(item){
+    const r=item.record.raw,links=item.links;
+    const source=r.sourceRowUrl?U.extLink(r.sourceRowUrl,'Open sheet row '+r.sourceRow):'';
+    const refs=links.map((p,i)=>'<div class="fv-reply-evidence"><span>'+U.extLink(p.url,'Reply '+(i+1))+'</span><span>'+ (p.at?when(p.at):'')+'</span></div>').join('');
+    return U.detailGrid([
+      ['Profile',U.extLink(r.profileUrl,'Open account')],
+      ['Source row',source||(r.sourceTab?sourceRow(r):'')],
+      ['Tracking link',U.extLink(r.trackingUrl,'Open tracking link')],
+      ['Payment',esc(item.paid?'Paid':'Pending')],
+      ['Agreed price',C.num(r.cost)!==null?money(r.cost):''],
+      ['Paid date',r.paidAt?when(r.paidAt):''],
+      ['Package clicks',C.hasValue(item.record.clicks)?U.value(item.record.clicks):''],
+      ['Reply links',refs||'No replies recorded']
+    ]);
+  }
   function replyPackagesPanel(records,active,period){
-    const packages=records.filter(x=>x.raw.format==='reply-package'&&actualPaid(x)&&C.num(x.raw.packageTarget??x.raw.purchasedPosts)>0);
-    const byKey=new Map(packages.map(x=>[financeEntry(x)?.key,x]));
-    const booked=paidPostReport(packages,period,{liveOnly:false});
-    const lines=booked.rows.flatMap(b=>{
-      const x=byKey.get(b.id);if(!x)return [];
+    const page='louis-experiments',id='reply-packages',rows=[],seen=new Set();
+    for(const x of records){
       const r=x.raw,target=C.num(r.packageTarget??r.purchasedPosts);
-      const delivered=Math.round(target*C.liveCostFraction(r,period?.to));
-      const remaining=Math.max(0,target-delivered);
-      const spend=spendFor('louis-experiments',active,[x],period);
-      const label=spendLabel('louis-experiments',active);
-      const links=[...new Set((r.postUrls?.length?r.postUrls:[r.postUrl]).filter(u=>C.safeUrl(u)&&C.postId(u)))].filter(u=>!period||C.londonDay(C.xPublicationTime(C.postId(u)))<=period.to);
-      const replyLink=links.length?U.extLink(links[0],'View reply'):'';
-      return [U.supportLine('<b>'+esc(accountKey(x).handle)+'</b> <span>'+esc(delivered+'/'+target+' replies')+'</span> <span>'+esc(remaining+' left')+'</span> '+replyLink,esc(label)+' '+U.value(spend,'money'))];
-    });
-    return lines.length?U.supportPanel('Reply Packages','doc',lines.join('')):'';
+      if(r.format!=='reply-package'||!Number.isSafeInteger(target)||target<=0)continue;
+      const key=r.sourceGid&&r.sourceRow?'sheet-'+r.sourceGid+'-'+r.sourceRow:rowKeyOf(r);
+      if(seen.has(key))continue;
+      const paid=actualPaid(x),entry=financeEntry(x);
+      const day=entry?.reportingWeek||entry?.day||entry?.assumedDay||r.reportingWeekStart||r.sourceReportingWeekStart||C.londonDay(r.paidAt);
+      if(period&&(!day||day<period.from||day>period.to))continue;
+      seen.add(key);
+      const links=replyPackageLinks(r,period?.to||C.londonDay(reportNow()));
+      const delivered=Math.min(target,links.length);
+      rows.push({key,record:x,account:accountKey(x).handle,target,delivered,remaining:target-delivered,links,paid,
+        paidCost:paidSpend([x],period),liveCost:liveSpend([x],period)});
+    }
+    if(!rows.length)return '';
+    const columns=[
+      {key:'account',label:'Account',type:'name',html:r=>'<span class="fv-name">'+U.accountMark(r.account)+'<span>'+esc(r.account)+'</span></span>',sort:r=>r.account.toLowerCase()},
+      {key:'delivered',label:'Delivered',type:'count',get:r=>r.delivered,html:r=>'<span class="fv-num">'+esc(r.delivered+'/'+r.target+' replies')+'</span>'},
+      {key:'remaining',label:'Remaining',type:'count',get:r=>r.remaining,html:r=>'<span class="fv-num">'+esc(r.remaining+' left')+'</span>'},
+      {key:'payment',label:'Payment',type:'status',html:r=>U.status(r.paid?'Paid':'Pending',r.paid?'good':''),sort:r=>r.paid?1:0},
+      {key:'paidCost',label:'Paid Spend',format:'money',get:r=>r.paidCost},
+      ...(active==='this-week'?[{key:'liveCost',label:'Live Spend',format:'money',get:r=>r.liveCost}]:[]),
+      {key:'replies',label:'Replies',type:'text',nosort:true,html:r=>r.links.length?'<span class="fv-reply-links">'+r.links.map((p,i)=>U.extLink(p.url,'Reply '+(i+1))).join('')+'</span>':'0'}
+    ];
+    return U.tablePanel({id,title:'Reply Packages',icon:'doc',rows,rowKey:r=>r.key,rowLabel:r=>r.account,
+      cls:'is-list is-reply-packages',minWidth:640,hideEmpty:false,columns,expand:replyPackageDetails},tableState(page,id));
   }
   function experimentsPage(st){
     ensure('overview');ensure('gta');
@@ -1743,6 +1779,8 @@
     if(sort){const st=tableState(pageKey(),sort.dataset.table),k=sort.dataset.sort;st.sort=st.sort?.key===k?{key:k,dir:-st.sort.dir,user:true}:{key:k,dir:k==='account'||k==='name'||k==='week'||k==='cpc'?1:-1,user:true};rerenderTable(sort.dataset.table);return;}
     const exp=t.closest('[data-expand]');
     if(exp){const st=tableState(pageKey(),exp.dataset.table),k=exp.dataset.expand;if(st.expanded.has(k))st.expanded.delete(k);else st.expanded.add(k);rerenderTable(exp.dataset.table);return;}
+    const replyRow=t.closest('#reply-packages tr.fv-row');
+    if(replyRow&&!t.closest('a,button,input,select,textarea')){replyRow.querySelector('[data-expand]')?.click();return;}
     const period=t.closest('[data-period]');
     if(period&&KPI_PERIODS.some(([key])=>key===period.dataset.period)){pageState(pageKey()).period=period.dataset.period;if(pageKey()==='home')go(homeHash(current.view,period.dataset.period));else if(pageKey()==='discord')go('discord/'+period.dataset.period);else rerender();return;}
     const view=t.closest('[data-view]');
