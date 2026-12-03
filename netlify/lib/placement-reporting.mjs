@@ -8,7 +8,10 @@ export function summarisePlacements(rows=[]){
   const paid=rows.filter(p=>p.paid===true&&p.sheetPaid!==false&&p.planned!==true);
   const publication=p=>/^https:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/\w+\/status\/\d+(?:[/?#]|$)/i.test(p.postUrl||'');
   const delivery=p=>p.format==='reply-package'?Finance.liveCostFraction(p):p.posted===true?1:0;
-  const paidTotal=sum(paid),publishedSpend=round(paid.filter(valid).reduce((n,p)=>n+p.cost*delivery(p),0));
+  // Legacy publishedSpend is the live financial total. Fixed paid weekly
+  // packages belong here in full; publishedPosts still measures delivery.
+  const spendFraction=p=>Finance.isFixedWeeklyReplyDeal(p)?Finance.liveSpendFraction(p):delivery(p);
+  const paidTotal=sum(paid),publishedSpend=round(paid.filter(valid).reduce((n,p)=>n+p.cost*spendFraction(p),0));
   const publishedPosts=rows.reduce((n,p)=>{
     if(p.format!=='reply-package')return n+(p.posted===true&&publication(p)?1:0);
     const target=Finance.num(p.purchasedPosts??p.packageTarget);

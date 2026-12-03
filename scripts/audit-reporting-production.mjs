@@ -53,8 +53,9 @@ const ledger=(page,scope,period)=>{
  const seen=new Set(),p=ranges[period],live=period==='this-week';let sum=0,missing=0;
  for(const r of getRows(page)){
   if(!isPaid(r)||scope!=='overview'&&tracked(r)!==(scope==='tracked'))continue;
-  const f=live?fraction(r,p.to):1;if(!f)continue;
-  if(live&&r.postedAt&&C.validDay(String(r.postedAt).slice(0,10))&&String(r.postedAt).slice(0,10)>p.to)continue;
+  const fixed=r.format==='reply-package'&&r.campaign==='LOUIS_EXPERIMENTS';
+  const f=live&&!fixed?fraction(r,p.to):1;if(!f)continue;
+  if(live&&!fixed&&r.postedAt&&C.validDay(String(r.postedAt).slice(0,10))&&String(r.postedAt).slice(0,10)>p.to)continue;
   const e=C.financeEntry(r);if(!e)continue;
   if(e.key&&seen.has(e.key))continue;if(e.key)seen.add(e.key);
   if(e.cost===null){missing++;continue;}

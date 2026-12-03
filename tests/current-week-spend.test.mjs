@@ -15,26 +15,26 @@ function setup(delivered=false){
  const pkg=delivered?{...pending,posted:true,postUrl:post(10),postUrls:[post(10),post(20),post(21)],publishedReplyCount:3,clicks:30}:pending;
  return renderReporting({ok:true,clickHistoryVersion:2,reportingDatePolicyVersion:2,campaigns:[campaign('gta-qrts',gta),campaign('louis-experiments',[video,pkg,...extras])]},{now});
 }
-test('Dashboard Tracked -> This Week uses the actual paid-and-live sum, not total paid bookings',()=>{
+test('Dashboard This Week includes the full paid weekly reply deal; unpublished standalone bookings remain excluded',()=>{
  const {api,parseHash,ui}=setup();
  for(const route of ['#home/this-week','#home/tracked/this-week']){
   const parsed=parseHash(route);assert.equal(parsed.view,'tracked');assert.equal(parsed.period,'this-week');
   const body=api.pages.home(parsed).body,c=headline(body);
-  assert.equal(c['Live Spend'],'$700.00');assert.equal(c['Paid Spend'],undefined);assert.equal(c.Clicks,'70');assert.equal(c.CPC,'$10.00');assert.equal(c['Live Posts'],'6');
+  assert.equal(c['Live Spend'],'$1,100.00');assert.equal(c['Paid Spend'],undefined);assert.equal(c.Clicks,'70');assert.equal(c.CPC,'$10.00');assert.equal(c['Live Posts'],'6');
   const sum=ui.getMeasure('home-chart','clicks').series.filter(p=>p.week>=week&&p.week<=date).reduce((n,p)=>n+p.value,0);assert.equal(sum,70);
  }
- for(const [page,expected] of [['gta-vi',500],['louis-experiments',200]])assert.equal(numeric(headline(api.pages[page]({view:'tracked',period:'this-week'}).body)['Live Spend']),expected);
+ for(const [page,expected] of [['gta-vi',500],['louis-experiments',600]])assert.equal(numeric(headline(api.pages[page]({view:'tracked',period:'this-week'}).body)['Live Spend']),expected);
  const v=(view,period)=>headline(api.pages.home({view,period}).body);
- assert.equal(v('overview','this-week')['Live Spend'],'$850.00');
+ assert.equal(v('overview','this-week')['Live Spend'],'$1,250.00');
  assert.equal(v('untracked','this-week')['Live Spend'],'$150.00');
  assert.equal(v('tracked','all-time')['Paid Spend'],'$1,470.00');
  assert.equal(v('tracked','last-week')['Paid Spend'],'$90.00');
  assert.equal(v('tracked','all-time')['Live Spend'],undefined);
  assert.equal(v('tracked','last-week')['Live Spend'],undefined);
 });
-test('partial reply delivery adds precisely the delivered cost and matched clicks across Dashboard and campaign',()=>{
+test('partial reply delivery changes counts and matched clicks, never the fixed deal cost',()=>{
  const {api}=setup(true);
- for(const [page,cost,clicks,count] of [['home',900,100,9],['louis-experiments',400,50,4]]){
+ for(const [page,cost,clicks,count] of [['home',1100,100,9],['louis-experiments',600,50,4]]){
   const c=headline(api.pages[page]({view:'tracked',period:'this-week'}).body);
   assert.equal(numeric(c['Live Spend']),cost);
   assert.equal(numeric(c.Clicks),clicks);

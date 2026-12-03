@@ -1,0 +1,27 @@
+name: Fixed weekly deal finance verification
+on:
+  push:
+    branches:
+      - main
+      - feature/instagram-reporting
+    paths:
+      - 'public/fanvue-core.js'
+      - 'public/fanvue-app.js'
+      - 'tests/reply-packages.test.mjs'
+      - 'tests/current-week-spend.test.mjs'
+      - '.github/workflows/fixed-weekly-deal-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check public/fanvue-core.js && node --check public/fanvue-app.js && node --check netlify/functions/gta-report.mjs && node --check netlify/functions/campaign-overview.mjs
+      - run: node --test tests/reply-packages.test.mjs tests/current-week-spend.test.mjs tests/instagram-reporting.test.mjs tests/reporting-integrity.test.mjs
