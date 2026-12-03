@@ -37,7 +37,7 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
 mkdirSync('artifacts/instagram-reporting',{recursive:true});
 try{
- for(const width of [1440,390]){
+ for(const width of [1440,1024,430,390,320]){
   const context=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,isMobile:width<768,hasTouch:width<768});
   await context.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -59,6 +59,10 @@ try{
   await page.locator('[data-ig-period="this-week"]').click();
   assert.match(await page.locator('[aria-label="Key metrics"]').innerText(),/Live Spend/);
   assert.match(await page.locator('[aria-label="Key metrics"]').innerText(),/£250\.00/);
+  assert.ok(await page.locator('[data-ig-period="custom"]').evaluate(b=>{
+    const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect(),k=document.querySelector('[aria-label="Key metrics"]').getBoundingClientRect();
+    return r.bottom<=p.bottom+1&&(innerWidth>=768||p.bottom<=k.top+1);
+  }),'period controls do not overlap the next panel');
   await page.locator('[data-ig-period="custom"]').click();
   await page.locator('[data-ig-dates] input[name="from"]').fill(today);
   await page.locator('[data-ig-dates] input[name="to"]').fill(today);

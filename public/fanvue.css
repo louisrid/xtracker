@@ -3374,3 +3374,18 @@ body.fv .fv-tooltip.is-chart>.fv-tip-result{margin-top:3px}
 #fvShell .fv-ig-section-head .fv-panel-head{min-height:0;padding:5px 0;border:0}
 #fvShell #instagram-publishers .fv-name{max-width:100%;min-width:0}
 #fvShell #instagram-publishers .fv-name a{min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* The Instagram route has four period choices, not the shared three-button row.
+   Give it real grid height so Custom remains above the following metric strip. */
+@media(max-width:767px){
+ #fvShell #fvPage.fv-campaign-layout>.fv-kpi-periods:has(>[data-ig-period]){
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:40px 40px;
+  height:auto;min-height:86px;max-height:none;align-content:start;gap:6px;
+ }
+ #fvShell #fvPage.fv-campaign-layout>.fv-kpi-periods:has(>[data-ig-period])>button{
+  min-width:0;max-width:100%;height:40px;min-height:40px;
+ }
+ #fvShell #fvPage.fv-campaign-layout>.fv-ig-dates{
+  height:auto;min-height:0;max-height:none;align-content:start;
+ }
+}
