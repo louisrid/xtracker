@@ -53,3 +53,13 @@ test('pre-launch and private configuration never disclose data to anonymous requ
  assert.equal(publicAllowed({...cfg,public:true},()=>Date.parse('2026-12-03T23:59:00Z')),false);
  assert.equal(publicAllowed({...cfg,public:true},()=>Date.parse(now)),true);
 });
+
+
+test('sidebar metadata is authorised separately from report retrieval and never exposes identity anonymously',async()=>{
+ let reads=0;
+ const handler=makeInstagramHandler({config:()=>cfg,secret:()=> 'secret',clock:()=>Date.parse(now),refresh:async()=>{reads++;throw Error('Workbook unavailable');}});
+ const u='https://example.com/report?meta=1';
+ const anonymous=await handler(new Request(u));assert.equal(anonymous.status,404);assert.equal(reads,0);assert.deepEqual(await anonymous.json(),{ok:false,available:false});
+ const authenticated=await handler(new Request(u,{headers:{authorization:'Bearer secret'}}));assert.equal(authenticated.status,200);assert.deepEqual(await authenticated.json(),{ok:true,identity:{title:cfg.title,adjacent:cfg.adjacent}});assert.equal(reads,0);
+ const unavailable=await handler(new Request('https://example.com/report',{headers:{authorization:'Bearer secret'}}));assert.equal(unavailable.status,503);assert.equal(reads,1);
+});

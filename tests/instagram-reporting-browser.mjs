@@ -7,7 +7,7 @@ const root=path.resolve('public');
 const clock=String.raw`
 window.XTrackerCampaignReporting={getData:()=>({ok:true,checkedAt:new Date().toISOString(),campaigns:[]}),status:()=>({}),ensure(){},refreshDiscord(){},discord:()=>({}),serverNow:()=>Date.now()};
 let igAdmin=false;
-window.XTrackerApp={dashboard:()=>({settled:true,adminConfigured:true,activity:[],history:[],activityReady:true}),gta:()=>({report:null}),of:()=>({report:null}),loadGta(){},loadOf(){},showRecords(){},isUnlocked:()=>igAdmin,requestUnlock:async()=>{igAdmin=true;window.dispatchEvent(new CustomEvent('xtracker:unlocked'));return true;},readInstagramReport:({revision,force})=>fetch('/.netlify/functions/instagram-report?revision='+encodeURIComponent(revision||'')+(force?'&refresh=1':''),{headers:igAdmin?{authorization:'Bearer fixture'}:{}})};
+window.XTrackerApp={dashboard:()=>({settled:true,adminConfigured:true,activity:[],history:[],activityReady:true}),gta:()=>({report:null}),of:()=>({report:null}),loadGta(){},loadOf(){},showRecords(){},isUnlocked:()=>igAdmin,requestUnlock:async()=>{igAdmin=true;window.dispatchEvent(new CustomEvent('xtracker:unlocked'));return true;},readInstagramReport:({revision,force,meta})=>fetch('/.netlify/functions/instagram-report?revision='+encodeURIComponent(revision||'')+(force?'&refresh=1':'')+(meta?'&meta=1':''),{headers:igAdmin?{authorization:'Bearer fixture'}:{}})};
 window.FanvueDirectory={state:{accounts:[],loaded:true},load(){}};
 `;
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -23,6 +23,7 @@ const server=http.createServer((req,res)=>{
  const json=(x,status=200)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(x));};
  if(u.pathname==='/.netlify/functions/instagram-report'){
   if(req.headers.authorization!=='Bearer fixture')return json({ok:false,available:false},404);
+  if(u.searchParams.has('meta'))return json({ok:true,identity:{title:report.title,adjacent:report.adjacent}});
   return json({ok:true,revision:rev,checkedAt:report.checkedAt,...(u.searchParams.get('revision')===rev?{}:{data:report})});
  }
  if(u.pathname==='/.netlify/functions/campaign-registry')return json({ok:true,campaigns:[{slug:'example-x',name:'Example X',icon:'megaphone',color:'blue',links:[]},{slug:'another',name:'Another',icon:'star',color:'green',links:[]}],builtIns:{}});
@@ -41,11 +42,20 @@ try{
   const context=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,isMobile:width<768,hasTouch:width<768});
   await context.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(base+'/#campaign/instagram-report');
+  await page.goto(base+'/#home');
+  const link=page.locator('#fvNav a[href="#campaign/instagram-report"]');
+  await link.waitFor({state:'attached'});
+  assert.equal(await link.textContent(),'Instagram Campaign');
+  assert.equal(await page.locator('#fvNav a:has-text("Example IG")').count(),0);
+  // Navigate with the actual sidebar link, including the mobile drawer.
+  if(width<768)await page.locator('#fvMenu').click();
+  // Short viewports paginate the existing navigation; advance until visible.
+  for(let i=0;i<5&&!await link.isVisible();i++){const next=page.locator('[data-fv-nav-page="next"]');if(await next.count()&&await next.isEnabled())await next.click();else break;}
+  await link.click();
   await page.locator('[data-ig-unlock]').waitFor();
-  assert.equal(await page.locator('#fvNav a[href="#campaign/instagram-report"]').count(),0);
   await page.locator('[data-ig-unlock]').click();
   await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='Example IG');
+  await page.locator('[aria-label="Campaign budget"]').waitFor();
   assert.equal(await page.locator('#fvShell').getAttribute('data-campaign-theme'),'neon-red');
   await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded);
   const nav=await page.locator('#fvNav a.fv-nav-item').allTextContents();

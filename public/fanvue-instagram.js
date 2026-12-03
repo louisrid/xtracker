@@ -5,22 +5,31 @@
  const A=window.FanvueApp,C=window.FanvueCore,U=window.FanvueUI,I=window.FanvueInstagramCore,M=C.M,esc=C.escapeHtml;
  if(!A||!I)return;
  const slug='instagram-report',key='added:'+slug;
- let data=null,revision='',busy=null,allowed=false,attempt=0,forceQueued=false;
+ let data=null,identity=null,revision='',busy=null,allowed=false,attempt=0,forceQueued=false;
  const state=()=>A.state(key);
  const isRoute=s=>s===slug;
  const current=()=>A.parseHash().kind==='added'&&isRoute(A.parseHash().key);
  const value=(n,format='count')=>U.value(n===null||n===undefined?M.na('Not recorded'):M.value(n),format);
  const metric=(label,icon,n,format='count')=>({label,icon,metric:n===null||n===undefined?M.na('Not recorded'):M.value(n),format});
  const gbp=n=>U.formatValue(n,'gbp');
- const clear=()=>{data=null;revision='';allowed=false;};
+ const clear=()=>{data=null;identity=null;revision='';allowed=false;};
  async function reload(force=false){
    if(busy){if(force)forceQueued=true;return busy;}
    if(!window.XTrackerApp?.readInstagramReport)return false;
    if(!force&&Date.now()-attempt<8000)return !!data;
    attempt=Date.now();
    busy=(async()=>{
-    const before=revision+'|'+allowed;
+    const signature=()=>revision+'|'+allowed+'|'+(identity?.title||'');
+    const before=signature();
     try{
+      // Do not make the sidebar wait for workbook download or refresh.
+      const meta=await window.XTrackerApp.readInstagramReport({meta:true});
+      if(meta.status===404||meta.status===401){clear();return false;}
+      if(!meta.ok)return false;
+      const descriptor=await meta.json();
+      if(!descriptor.ok||!descriptor.identity?.title)return false;
+      identity=descriptor.identity;
+      if(before!==signature())A.rerender();
       const res=await window.XTrackerApp.readInstagramReport({revision,force});
       if(res.status===404||res.status===401){clear();return false;}
       if(!res.ok)return false;
@@ -29,12 +38,14 @@
       if(data)revision=result.revision||revision;
       return !!data;
     }catch{return false;}
-    finally{busy=null;if(before!==revision+'|'+allowed||(force&&current()))A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
+    finally{busy=null;if(before!==signature()||(force&&current()))A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
    })();
    if(force&&current())A.rerender();
    return busy;
  }
- const entry=()=>allowed&&data?{slug,name:data.title,adjacent:data.adjacent,icon:'instagram',color:'neon-red'}:null;
+ // A real navigable sidebar row exists even for locked visitors. Identity and
+ // operational data remain protected until the server validates access.
+ const entry=()=>({slug,name:identity?.title||data?.title||'Instagram Campaign',adjacent:identity?.adjacent||data?.adjacent||'',icon:'instagram',color:'neon-red'});
  function period(){
   const s=state(),today=I.day(data.checkedAt),p=s.igPeriod||'all-time',ws=I.week(today);
   if(p==='this-week')return {from:ws,to:today};
@@ -98,7 +109,7 @@
    return U.chartPanel({id:'instagram-performance-chart',measures,headerNote:{text:p?'Selected Period':'This Week'}},(state().charts['instagram-performance-chart']||={}));
  }
  function page(){
-  if(!allowed||!data)return {title:'Instagram Reporting',themeColor:'neon-red',instagramIcon:true,refreshLabel:'',body:'<section class="fv-panel fv-notfound"><h2>Campaign access</h2><button type="button" class="fv-control is-primary" data-ig-unlock>Unlock access</button></section>'};
+  if(!allowed||!data)return {title:identity?.title||'Instagram Campaign',themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:identity?'Refresh':'',body:'<section class="fv-panel fv-notfound"><h2>'+ (identity?'Campaign data':'Campaign access')+'</h2>'+ (identity?'<button type="button" class="fv-control is-primary" data-ig-retry>'+ (busy?'Loading…':'Refresh data')+'</button>':'<button type="button" class="fv-control is-primary" data-ig-unlock>Unlock access</button>')+'</section>'};
   const p=period(),r=I.report(data,p),n=r.counts;
   const finance=U.strip([metric('Budget','wallet',r.budget,'gbp'),metric('Total Paid Spend','wallet',r.allPaid,'gbp'),metric('Remaining Budget','wallet',r.remaining,'gbp'),metric('Target Posts','target',data.plan.target)],{cls:'fv-ig-budget',ariaLabel:'Campaign budget'});
   const periodMetrics=U.strip([metric(state().igPeriod==='this-week'?'Live Spend':'Paid Spend','wallet',state().igPeriod==='this-week'?r.liveSpend:r.paidSpend,'gbp'),metric('Paid','check',n.paid),metric('Posted','instagram',n.posted),metric('Views','eye',r.views),metric('Clicks','cursor',r.clicks)],{ariaLabel:'Key metrics'});
@@ -107,8 +118,9 @@
   return {title:data.title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:busy?'Refreshing':'Refresh',updated:data.checkedAt,stale:false,body:finance+'<div class="fv-ig-plan">'+esc('Launch: '+C.dayLong(data.plan.launchDate)+' · Minimum live: '+data.plan.duration+' days')+'</div>'+controls()+periodMetrics+chart(p)+outreach+outcomes+creativeTable(r)+publisherTable(r,p)};
  }
  document.addEventListener('click',async e=>{
-   const t=e.target.closest('[data-ig-period],[data-ig-unlock]');
+   const t=e.target.closest('[data-ig-period],[data-ig-unlock],[data-ig-retry]');
    if(!t)return;
+   if(t.hasAttribute('data-ig-retry')){await reload(true);return;}
    if(t.hasAttribute('data-ig-unlock')){if(await window.XTrackerApp?.requestUnlock?.())await reload(true);return;}
    const s=state();s.igPeriod=t.dataset.igPeriod;const today=data?I.day(data.checkedAt):I.day(Date.now());if(s.igPeriod==='custom'&&!s.igFrom){s.igFrom=I.week(today);s.igTo=today;}A.rerender();
  });
@@ -124,6 +136,8 @@
  window.addEventListener('focus',()=>{void reload();});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){attempt=0;void reload();}});
  window.FanvueInstagram=Object.freeze({isRoute,entry,page,reload});
- setInterval(()=>{if(!document.hidden&&(allowed||current()))void reload();},12000);
+ // Render the navigation immediately, without relying on a successful API read.
+ A.rerender();
+ setInterval(()=>{if(!document.hidden&&(allowed||identity||current()||window.XTrackerApp?.isUnlocked?.()))void reload();},12000);
  void reload();
 })();

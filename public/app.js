@@ -1708,8 +1708,8 @@ window.XTrackerApp=Object.freeze({
   isUnlocked:()=>Boolean(state.adminKey),
   requestUnlock,
   registryWrite,
-  readInstagramReport:async({revision='',force=false}={})=>{
-    const query=new URLSearchParams();if(revision)query.set('revision',revision);if(force)query.set('refresh','1');
+  readInstagramReport:async({revision='',force=false,meta=false}={})=>{
+    const query=new URLSearchParams();if(revision)query.set('revision',revision);if(force)query.set('refresh','1');if(meta)query.set('meta','1');
     return fetch('/.netlify/functions/instagram-report?'+query,{cache:'no-store',headers:state.adminKey?{authorization:'Bearer '+state.adminKey}:{},signal:AbortSignal.timeout(25000)});
   }
 });
