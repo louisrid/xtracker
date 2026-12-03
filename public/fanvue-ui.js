@@ -12,6 +12,7 @@
     home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
     discord:'<path d="M8.5 7.5c-1.4.3-2.6.8-3.7 1.5C3.6 11.2 3 13.6 3 16.4c1.2 1 2.6 1.7 4.3 2.1l1-1.6"/><path d="M15.5 7.5c1.4.3 2.6.8 3.7 1.5 1.2 2.2 1.8 4.6 1.8 7.4-1.2 1-2.6 1.7-4.3 2.1l-1-1.6"/><path d="M7.5 16.5c3 1.3 6 1.3 9 0"/><path d="M9 7.2c2-.5 4-.5 6 0"/><circle cx="9.2" cy="12.6" r="1.1"/><circle cx="14.8" cy="12.6" r="1.1"/>',
     x:'<path d="M4 4l16 16"/><path d="M20 4 4 20"/>',
+    instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>',
     xmark:'<path d="M4 4h4.2l11.8 16h-4.2z"/><path d="M19.6 4 13.3 11M10.7 13 4.4 20"/>',
     gamepad:'<rect x="3" y="7" width="18" height="11" rx="5.5"/><path d="M8 10v5M5.5 12.5h5M15 11h.1M18 14h.1"/>',
     layers:'<path d="m12 3 9 4.8-9 4.8-9-4.8z"/><path d="m3 12.2 9 4.8 9-4.8"/><path d="m3 16.4 9 4.6 9-4.6"/>',
@@ -95,7 +96,7 @@
     mixed:{label:'Mixed',reason:'More than one format. Open the campaign for the breakdown.'}
   };
   const typeTag=k=>TYPES[k]?'<span class="fv-types">'+reasonButton(TYPES[k].label,TYPES[k].reason,'fv-type is-'+k)+'</span>':'';
-  const formatValue=(v,format)=>/^money/.test(format||'')?C.money(v):
+  const formatValue=(v,format)=>format==='gbp'?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v):/^money/.test(format||'')?C.money(v):
     format==='compact'?C.compact(v):format==='signed'?C.signed(v):format==='percent'?C.rate(v)+'%':format==='rate'?C.rate(v):C.full(v);
   /* Render a metric descriptor: a value (with optional partial/stale chip) or a
      labelled state whose reason is available on hover, focus and tap. */
@@ -154,7 +155,7 @@
   function stripCell(it){
     const m=numericMetric(it.metric,it.format),format=it.format||'count',clicks=it.label==='Clicks';
     const shown=formatValue(m.value,format);
-    const exact=formatValue(m.value,/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
+    const exact=formatValue(m.value,format==='gbp'?'gbp':/^money/.test(format)?'money':format==='rate'||format==='percent'?format:'count');
     const tip=[!m.placeholder&&exact!==shown?'Exact: '+exact:'',m.placeholder?m.reason:m.state==='partial'?'Partial: '+(m.reason||''):m.state==='stale'?'Last verified: '+(m.reason||''):(m.reason||''),it.note||''].filter(Boolean).join(' · ');
     const cpcInputs=it.label==='CPC'&&!m.placeholder&&C.num(m.liveSpend)!==null&&C.num(m.matchedClicks)>0?C.money(m.liveSpend)+' / '+C.full(m.matchedClicks)+' clicks':'';
     const shortTip=[!m.placeholder&&exact!==shown?exact:'',cpcInputs,metricStatus(m)].filter(Boolean).join(' · ');

@@ -1479,7 +1479,7 @@
     $('fvRecords').hidden=true;
     $('fvHeader').hidden=false;$('fvPage').hidden=false;
     let page;
-    if(r.kind==='added'){page=hooks.addedRoute?hooks.addedRoute(r.key):null;
+    if(r.kind==='added'){page=window.FanvueInstagram?.isRoute(r.key)?window.FanvueInstagram.page():hooks.addedRoute?hooks.addedRoute(r.key):null;
       if(!page)page={title:'Campaign not found',refreshLabel:'',body:'<section class="fv-panel fv-notfound"><h2>Campaign not found</h2><p>This campaign does not exist or has been archived.</p><a class="fv-control" href="#home">'+U.icon('home',15)+'Go to Dashboard</a></section>'};
       setTheme(shell,'',page.themeColor);
       setNav(page.navKey||'');
@@ -1489,7 +1489,7 @@
     }
     setTitle(page.title);
     const chipDef=C.CAMPAIGNS.find(c=>c.key===page.chip);
-    $('fvTitleChip').innerHTML='';
+    $('fvTitleChip').innerHTML=page.instagramIcon?U.chipIcon('instagram'):'';
     if(chipDef&&hooks.extraBody)page.body+=hooks.extraBody(chipDef.key)||'';
     $('fvTitle').textContent=page.title;
     $('fvTitle').title=page.title;
@@ -1724,6 +1724,7 @@
   }
   async function onRefresh(scope=scopeForRoute()){
     if(typeof scope!=='string')scope=scopeForRoute();
+    if(current.kind==='added'&&window.FanvueInstagram?.isRoute(current.key)&&scope==='registry'){await window.FanvueInstagram.reload(true);return;}
     // An explicit refresh always leaves historical viewing first. Passive
     // provider updates never change the selected date.
     if(refreshStarting||busyJob(activeRefresh))return;
@@ -1752,7 +1753,7 @@
     const host=$('fvPage'),old=host.querySelector('#'+CSS.escape(id));
     if(!old||!['page','added'].includes(current.kind)){rerender();return;}
     const focus=captureFocus(),wrap=old.querySelector('.fv-table-wrap'),left=wrap?.scrollLeft||0;
-    const page=current.kind==='added'?hooks.addedRoute?.(current.key):RENDER[current.key]({view:current.view}),tpl=document.createElement('template');
+    const page=current.kind==='added'?(window.FanvueInstagram?.isRoute(current.key)?window.FanvueInstagram.page():hooks.addedRoute?.(current.key)):RENDER[current.key]({view:current.view}),tpl=document.createElement('template');
     if(!page){rerender();return;}
     tpl.innerHTML=page.body;
     const next=tpl.content.querySelector('#'+CSS.escape(id));
@@ -1781,6 +1782,8 @@
     if(exp){const st=tableState(pageKey(),exp.dataset.table),k=exp.dataset.expand;if(st.expanded.has(k))st.expanded.delete(k);else st.expanded.add(k);rerenderTable(exp.dataset.table);return;}
     const replyRow=t.closest('#reply-packages tr.fv-row');
     if(replyRow&&!t.closest('a,button,input,select,textarea')){replyRow.querySelector('[data-expand]')?.click();return;}
+    const instagramRow=t.closest('#instagram-publishers tr.fv-row');
+    if(instagramRow&&!t.closest('a,button,input,select,textarea')){instagramRow.querySelector('[data-expand]')?.click();return;}
     const period=t.closest('[data-period]');
     if(period&&KPI_PERIODS.some(([key])=>key===period.dataset.period)){pageState(pageKey()).period=period.dataset.period;if(pageKey()==='home')go(homeHash(current.view,period.dataset.period));else if(pageKey()==='discord')go('discord/'+period.dataset.period);else rerender();return;}
     const view=t.closest('[data-view]');

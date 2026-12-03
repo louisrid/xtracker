@@ -1,0 +1,37 @@
+name: Instagram reporting verification
+on:
+  push:
+    branches:
+      - main
+      - feature/instagram-reporting
+    paths:
+      - 'public/fanvue-instagram*.js'
+      - 'netlify/lib/instagram-reporting.mjs'
+      - 'netlify/functions/instagram-report*.mjs'
+      - 'tests/instagram-reporting*.mjs'
+      - '.github/workflows/instagram-reporting-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify syntax and isolated accounting, dates and access control
+        run: |
+          node --check public/fanvue-instagram.js
+          node --check public/fanvue-instagram-core.js
+          node --check public/fanvue-app.js
+          node --check public/fanvue-campaigns.js
+          node --check public/app.js
+          node --check public/fanvue-ui.js
+          node --check netlify/lib/instagram-reporting.mjs
+          node --check netlify/functions/instagram-report.mjs
+          node --check netlify/functions/tracker-refresh-background.mjs
+          node --test tests/instagram-reporting.test.mjs tests/reply-packages.test.mjs

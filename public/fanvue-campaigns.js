@@ -310,7 +310,11 @@
     const A=window.FanvueApp;if(!A)return;
     const h=A.hooks;
     h.navAddButton=()=>window.FanvueApp?.reportingDate?.selectedHistory?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
-    h.navExtra=active=>reg.campaigns.map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
+    h.navExtra=active=>{
+      const ig=window.FanvueInstagram,entry=ig?.entry(),items=reg.campaigns.filter(c=>!entry||c.slug!==entry.slug).map(c=>({...c}));
+      if(entry){const after=items.findIndex(c=>c.name.trim().toLowerCase()===entry.adjacent.trim().toLowerCase());items.splice(after<0?items.length:after+1,0,entry);}
+      return items.map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
+    };
     h.addedRoute=slug=>addedPage(slug);
     h.override=key=>{const b=viewRegistry().builtIns?.[key];return b?{icon:b.icon,color:b.color}:null;};
     h.extraBody=key=>{const o=viewRegistry().builtIns?.[key];return o&&(o.owner||o.objective||o.notes||o.links?.length||o.startDate||o.endDate||o.budget||o.status!=='Planned')?render.info(o):'';};

@@ -590,6 +590,7 @@
     {key:'louis-experiments',name:'Louis Experiments',icon:'zap',color:'neon-yellow',ids:['louis-experiments']}
   ];
   const PALETTE={
+    'neon-red':{icon:'#FF1744',fill:'#FF1744',label:'Neon Red'},
     slate:{icon:'#94A3B8',fill:'#475569',label:'Slate'},blue:{icon:'#6AA8F0',fill:'#1D5FB8',label:'Blue'},
     cyan:{icon:'#4FC3D9',fill:'#0E7490',label:'Cyan'},teal:{icon:'#3CC7B0',fill:'#0F766E',label:'Teal'},
     green:{icon:'#5FC98A',fill:'#15803D',label:'Green'},amber:{icon:'#E9B44C',fill:'#B45309',label:'Amber'},

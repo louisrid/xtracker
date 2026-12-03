@@ -11,6 +11,7 @@ import discordMembers from './discord-members.mjs';
 import discordClicks from './discord-course-clicks.mjs';
 import directory from './publisher-directory.mjs';
 import registry from './campaign-registry.mjs';
+import {refreshInstagramReport} from '../lib/instagram-reporting.mjs';
 const gone=e=>/not_found|HTTP 404/i.test(String(e?.category||'')+' '+String(e?.error||''));
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function healthyGta(report){
@@ -69,7 +70,7 @@ export default async function handler(req){
     if(name==='directory'){const data=await read(directory,'publisher-directory?refresh=1');return {ok:!data.stale};}
     if(name==='registry'){await read(registry,'campaign-registry');return {ok:true};}
     if(name==='overview'){
-      const data=await read(overview,'campaign-overview?refresh=1&reuse=1');
+      const [data]=await Promise.all([read(overview,'campaign-overview?refresh=1&reuse=1'),refreshInstagramReport({force:true}).catch(()=>null)]);
       return {ok:!data.stale&&Object.values(data.sourceHealth||{}).every(s=>s.ok)&&!(data.campaigns||[]).some(c=>c.sourceStale||c.dataWarning),issue:'Campaign summary uses saved or incomplete readings'};
     }
     throw Error('Unknown refresh source');

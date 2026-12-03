@@ -2,7 +2,7 @@
    Runs before any deferred application scripts. Old tabs cannot seed new report state. */
 (()=>{
  'use strict';
- const generation='20261203-v1.56-reply-traceability';
+ const generation='20261203-v1.57-instagram-reporting';
  const marker='xtracker-cache-generation';
  const preference=/^xtracker-(?:owner|section-order|dashboard-week-choice)(?:-|$)/;
  const staleKey=k=>typeof k==='string'&&k.startsWith('xtracker-')&&k!==marker&&!preference.test(k);
