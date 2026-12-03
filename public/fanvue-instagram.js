@@ -29,7 +29,7 @@
       if(data)revision=result.revision||revision;
       return !!data;
     }catch{return false;}
-    finally{busy=null;if(before!==revision+'|'+allowed||current())A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
+    finally{busy=null;if(before!==revision+'|'+allowed||(force&&current()))A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
    })();
    if(force&&current())A.rerender();
    return busy;
@@ -59,8 +59,8 @@
    ]);
  }
  function publisherTable(report,p){
-   const s=state(),rows=report.rows.filter(r=>s.igFilter==='paid'?r.paidInPeriod:s.igFilter==='posted'?r.postedInPeriod:s.igFilter==='outreach'?r.outreachDone:s.igFilter==='unconfirmed'?r.status==='Contact unconfirmed':true);
-   const filters='<label class="fv-select"><span class="fv-sr">Publisher status</span><select data-ig-filter>'+[['all','All publishers'],['outreach','Outreach processed'],['unconfirmed','Contact unconfirmed'],['paid','Paid'],['posted','Posted']].map(([k,l])=>'<option value="'+k+'"'+((s.igFilter||'all')===k?' selected':'')+'>'+l+'</option>').join('')+'</select>'+U.icon('select',14)+'</label>';
+   const s=state(),rows=report.rows.filter(r=>s.igFilter==='paid'?r.paidInPeriod:s.igFilter==='posted'?r.postedInPeriod:s.igFilter==='outreach'?r.outreachDone:s.igFilter==='unconfirmed'?r.status==='Contact unconfirmed':s.igFilter==='selected'?r.status==='Selected':s.igFilter==='agreed'?r.status==='Agreed':true);
+   const filters='<label class="fv-select"><span class="fv-sr">Publisher status</span><select data-ig-filter>'+[['all','All publishers'],['outreach','Outreach processed'],['unconfirmed','Contact unconfirmed'],['selected','Selected'],['agreed','Agreed'],['paid','Paid'],['posted','Posted']].map(([k,l])=>'<option value="'+k+'"'+((s.igFilter||'all')===k?' selected':'')+'>'+l+'</option>').join('')+'</select>'+U.icon('select',14)+'</label>';
    return U.tablePanel({id:'instagram-publishers',title:'Publishers',icon:'instagram',rows,rowKey:r=>r.id,rowLabel:r=>r.account,search:true,searchText:r=>[r.account,r.type,r.status,r.creative].join(' '),filters,hideEmpty:false,reserveEmpty:true,cls:'is-list is-instagram-publishers',minWidth:790,expand:publisherDetails,columns:[
     {key:'account',label:'Account',type:'name',html:r=>'<span class="fv-name">'+U.accountMark(r.account)+'<a class="fv-ext" href="'+esc(r.profile)+'" target="_blank" rel="noopener noreferrer">'+esc(r.account)+'</a></span>',sort:r=>r.account},
     {key:'followers',label:'Followers',get:r=>r.followers===null?M.na('Not recorded'):M.value(r.followers)},
@@ -100,11 +100,11 @@
  function page(){
   if(!allowed||!data)return {title:'Instagram Reporting',themeColor:'neon-red',instagramIcon:true,refreshLabel:'',body:'<section class="fv-panel fv-notfound"><h2>Campaign access</h2><button type="button" class="fv-control is-primary" data-ig-unlock>Unlock access</button></section>'};
   const p=period(),r=I.report(data,p),n=r.counts;
-  const finance=U.strip([metric('Budget','wallet',r.budget,'gbp'),metric('Paid Spend','wallet',r.allPaid,'gbp'),metric('Remaining Budget','wallet',r.remaining,'gbp'),metric('Target Posts','target',data.plan.target)],{cls:'fv-ig-budget',ariaLabel:'Campaign budget'});
+  const finance=U.strip([metric('Budget','wallet',r.budget,'gbp'),metric('Total Paid Spend','wallet',r.allPaid,'gbp'),metric('Remaining Budget','wallet',r.remaining,'gbp'),metric('Target Posts','target',data.plan.target)],{cls:'fv-ig-budget',ariaLabel:'Campaign budget'});
   const periodMetrics=U.strip([metric(state().igPeriod==='this-week'?'Live Spend':'Paid Spend','wallet',state().igPeriod==='this-week'?r.liveSpend:r.paidSpend,'gbp'),metric('Paid','check',n.paid),metric('Posted','instagram',n.posted),metric('Views','eye',r.views),metric('Clicks','cursor',r.clicks)],{ariaLabel:'Key metrics'});
-  const outreach=U.strip([metric('Publishers','users',n.publishers),metric('Outreach','check',n.outreach),metric('Unconfirmed','users',n.unconfirmed),metric('Selected','target',n.selected),metric('Agreed','check',n.agreed)],{ariaLabel:'All-time outreach'});
+  const outreach='<div class="fv-ig-section-head">'+U.panelHead('Outreach · All Time','users')+'</div>'+U.strip([metric('Publishers','users',n.publishers),metric('Outreach','check',n.outreach),metric('Unconfirmed','users',n.unconfirmed),metric('Selected','target',n.selected),metric('Agreed','check',n.agreed)],{ariaLabel:'All-time outreach'});
   const outcomes=U.strip([metric('Followers','users',n.followers),metric('Conversions','user',r.conversions),metric('KYC','shield',r.kyc),metric('Paid Posts','instagram',n.paidPosted)],{ariaLabel:'Conversions and reach'});
-  return {title:data.title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:busy?'Refreshing':'Refresh',updated:data.checkedAt,stale:false,body:finance+controls()+periodMetrics+chart(p)+U.supportPanel('Outreach · All Time','users','')+outreach+outcomes+creativeTable(r)+publisherTable(r,p)};
+  return {title:data.title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:busy?'Refreshing':'Refresh',updated:data.checkedAt,stale:false,body:finance+'<div class="fv-ig-plan">'+esc('Launch: '+C.dayLong(data.plan.launchDate)+' · Minimum live: '+data.plan.duration+' days')+'</div>'+controls()+periodMetrics+chart(p)+outreach+outcomes+creativeTable(r)+publisherTable(r,p)};
  }
  document.addEventListener('click',async e=>{
    const t=e.target.closest('[data-ig-period],[data-ig-unlock]');

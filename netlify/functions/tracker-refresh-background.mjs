@@ -70,8 +70,8 @@ export default async function handler(req){
     if(name==='directory'){const data=await read(directory,'publisher-directory?refresh=1');return {ok:!data.stale};}
     if(name==='registry'){await read(registry,'campaign-registry');return {ok:true};}
     if(name==='overview'){
-      const [data]=await Promise.all([read(overview,'campaign-overview?refresh=1&reuse=1'),refreshInstagramReport({force:true}).catch(()=>null)]);
-      return {ok:!data.stale&&Object.values(data.sourceHealth||{}).every(s=>s.ok)&&!(data.campaigns||[]).some(c=>c.sourceStale||c.dataWarning),issue:'Campaign summary uses saved or incomplete readings'};
+      const [data,instagram]=await Promise.all([read(overview,'campaign-overview?refresh=1&reuse=1'),refreshInstagramReport({force:true}).then(()=>true).catch(()=>false)]);
+      return {ok:instagram&&!data.stale&&Object.values(data.sourceHealth||{}).every(s=>s.ok)&&!(data.campaigns||[]).some(c=>c.sourceStale||c.dataWarning),issue:'Campaign summary uses saved or incomplete readings'};
     }
     throw Error('Unknown refresh source');
   };

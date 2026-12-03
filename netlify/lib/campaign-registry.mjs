@@ -14,7 +14,7 @@ export const STATUSES=Object.freeze(['Planned','Live','Paused','Ended']);
 export const CURRENCIES=Object.freeze(['USD','GBP','EUR']);
 export const BUILT_IN=Object.freeze(['x-articles','gta-vi','of-terms','cis','guru-promotion','louis-experiments']);
 // Slugs must never shadow an existing page or route name.
-const RESERVED=new Set([...BUILT_IN,'home','discord','dashboard','new','edit','archived','campaign','campaigns','placements','accounts','x-rts']);
+const RESERVED=new Set([...BUILT_IN,'home','discord','dashboard','new','edit','archived','campaign','campaigns','placements','accounts','x-rts','instagram-report']);
 export const SLUG=/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
 export class RegistryInputError extends Error{

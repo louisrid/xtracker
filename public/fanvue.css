@@ -3369,3 +3369,8 @@ body.fv .fv-tooltip.is-chart>.fv-tip-result{margin-top:3px}
 #fvShell .fv-ig-creative.c1{background:#39FF14}
 #fvShell .fv-ig-creative.c2{background:#FF8B22}
 @media(max-width:767px){#fvShell .fv-ig-dates label{flex:1;min-width:140px;flex-wrap:wrap}#fvShell .fv-ig-dates input{max-width:100%;min-width:0}}
+
+#fvShell .fv-ig-plan{color:#fff;font-size:var(--fv-fs-s);padding:0 4px;line-height:1.4}
+#fvShell .fv-ig-section-head .fv-panel-head{min-height:0;padding:5px 0;border:0}
+#fvShell #instagram-publishers .fv-name{max-width:100%;min-width:0}
+#fvShell #instagram-publishers .fv-name a{min-width:0;overflow:hidden;text-overflow:ellipsis}

@@ -312,7 +312,7 @@
     h.navAddButton=()=>window.FanvueApp?.reportingDate?.selectedHistory?.()?'':'<button type="button" class="fv-nav-add" data-fv-add aria-label="Add campaign">'+U.icon('plus',15)+'</button>';
     h.navExtra=active=>{
       const ig=window.FanvueInstagram,entry=ig?.entry(),items=reg.campaigns.filter(c=>!entry||c.slug!==entry.slug).map(c=>({...c}));
-      if(entry){const after=items.findIndex(c=>c.name.trim().toLowerCase()===entry.adjacent.trim().toLowerCase());items.splice(after<0?items.length:after+1,0,entry);}
+      if(entry){const normal=s=>String(s||'').trim().toLowerCase().replace(/\s+x$/,'');const after=items.findIndex(c=>normal(c.name)===normal(entry.adjacent));items.splice(after<0?items.length:after+1,0,entry);}
       return items.map(c=>render.navItem(c,active==='campaign/'+c.slug)).join('');
     };
     h.addedRoute=slug=>addedPage(slug);

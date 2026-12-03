@@ -35,3 +35,15 @@ jobs:
           node --check netlify/functions/instagram-report.mjs
           node --check netlify/functions/tracker-refresh-background.mjs
           node --test tests/instagram-reporting.test.mjs tests/reply-packages.test.mjs
+      - name: Install browser runner
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          if command -v google-chrome >/dev/null; then echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
+      - name: Check native desktop and phone layout and interactions
+        run: node tests/instagram-reporting-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instagram-reporting-browser
+          path: artifacts/instagram-reporting
+          if-no-files-found: ignore
