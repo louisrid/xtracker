@@ -48,7 +48,7 @@ function retainCachedStats(data,previous){
       }
       if(saved){reused=true;result.statsCached=true;
         const finance=window.FanvueCore;
-        result.cpc=finance?.liveClickEligible(result)&&typeof result.cost==='number'&&result.clicks>0&&finance.liveSpendFraction(result)>0?result.cost*finance.liveSpendFraction(result)/result.clicks:null;
+        result.cpc=finance?.liveClickEligible(result)&&typeof result.cost==='number'&&result.clicks>0&&finance.liveCostFraction(result)>0?result.cost*finance.liveCostFraction(result)/result.clicks:null;
         for(const key of ['metricAt','xUpdated','clickAt','clickStartAt'])if(!result[key]&&prior[key])result[key]=prior[key];
       }
       return result;

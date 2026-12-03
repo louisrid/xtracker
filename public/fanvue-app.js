@@ -295,14 +295,12 @@
   }
   const liveRecords=(records,period=null)=>(records||[]).filter(x=>liveRecord(x,period));
   function liveFinanceEntry(x,period=null){
-    // Finance and publication eligibility are separate for fixed weekly deals.
-    const fixed=C.isFixedWeeklyReplyDeal(x.raw);
-    if(!fixed&&!liveRecord(x,period))return null;
-    const e=financeEntry(x),fraction=C.liveSpendFraction(x.raw,period?.to);
-    if(!e||!fraction)return null;
+    if(!liveRecord(x,period))return null;
+    const e=financeEntry(x),fraction=C.liveCostFraction(x.raw,period?.to);
+    if(!e)return null;
     return {...e,cost:e.cost===null?null:e.cost*fraction,amount:e.amount===null?null:e.amount*fraction};
   }
-  const liveSpend=(records,period=null)=>C.financeSpend((records||[]).map(x=>liveFinanceEntry(x,period)),period||{});
+  const liveSpend=(records,period=null)=>C.financeSpend(liveRecords(records,period).map(x=>liveFinanceEntry(x,period)),period||{});
   const paidSpend=(records,period=null)=>C.financeSpend((records||[]).map(financeEntry),period||{});
   const useLiveSpend=(page,active)=>page!=='all-accounts'&&active==='this-week';
   const spendLabel=(page,active)=>useLiveSpend(page,active)?'Live Spend':'Paid Spend';
@@ -347,8 +345,7 @@
     const reason='Verified clicks on distinct placement links. Shared counters are excluded.'+(missing?' '+missing+' live tracking links have missing or shared readings.':'')+(partial?' Some click readings are incomplete.':'');
     return stale?{state:'stale',value:clickValue,reason,contributors}:missing||partial?M.partial(clickValue,reason,{contributors}):M.value(clickValue,{reason,contributors});
   }
-  // CPC uses the full fixed weekly deal cost for matched live clicks; bookings
-  // without measurable live clicks remain outside matched CPC.
+  // CPC uses matched live paid placements, with exactly the same delivered-cost ledger as Live Spend.
   const clickSourceKey=x=>({'GTA VI':'gta-vi','X Articles':'x-articles','OF Terms':'of-terms','Louis Experiments':'louis-experiments'}[x.parent]);
   function liveCpc(records,period=null,sourceKey){
     const unique=new Map(),links=new Map();
@@ -401,9 +398,10 @@
     return [...unique.values()];
   }
   function xKpis(records){
-    const originals=guruOriginals(records),spend=liveSpend(records);
+    const originals=guruOriginals(records);
     records=liveRecords(records);
     const own=records.filter(x=>x.platform!=='Instagram'&&x.raw?.platform!=='instagram'&&x.type!=='RT').map(x=>x.raw);
+    const spend=liveSpend(records);
     const views=C.viewsOf([{source:'FILTER',rows:[...own,...originals]},{id:'article-rts',rows:records.filter(x=>x.type==='RT'&&x.parent!=='Guru RTs').map(x=>x.raw)}]);
     const clicks=recordClickTotal(records);
     return {spend,views,clicks,cpc:liveCpc(records)};

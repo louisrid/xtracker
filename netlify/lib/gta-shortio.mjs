@@ -117,7 +117,7 @@ export async function mergeClicks(rows,options={}){
     if(!p.trackingUrl)return {...p,clickTracked:false,clicks:null,cpc:null};
     const duplicate=usage.get(trackingLink(p.trackingUrl)?.url)>1;
     const reading=duplicate?{clicks:null,clickError:'Shared Short.io link; publisher attribution excluded.'}:await readClicks(p,options);
-    return {...p,...reading,clickTracked:!duplicate,cpc:!duplicate&&Finance.liveClickEligible(p)&&typeof p.cost==='number'&&reading.clicks>0&&Finance.liveSpendFraction(p)>0?p.cost*Finance.liveSpendFraction(p)/reading.clicks:null};
+    return {...p,...reading,clickTracked:!duplicate,cpc:!duplicate&&Finance.liveClickEligible(p)&&typeof p.cost==='number'&&reading.clicks>0&&Finance.liveCostFraction(p)>0?p.cost*Finance.liveCostFraction(p)/reading.clicks:null};
   })));
   return result;
 }

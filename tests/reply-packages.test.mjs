@@ -29,16 +29,16 @@ test('unique linked replies advance delivery; duplicate URLs, other handles and 
  assert.equal(r.packageTarget,5);assert.equal(r.publishedReplyCount,2);assert.deepEqual(r.postUrls,[url(1),url(2)]);
  const noLink=fixture('','1/5 posted');assert.equal(noLink.posted,false);assert.equal(noLink.publishedReplyCount,0);
 });
-test('fixed weekly packages contribute full $400 once at every delivery stage across campaign and dashboard',()=>{
+test('one of five delivered replies is $80 Live Spend, $400 Paid Spend and one live post across campaign and dashboard',()=>{
  for(const count of [0,1,2,5]){
   const r=fixture(Array.from({length:count},(_,i)=>url(i+1)).join('\n'),count+'/5 posted',count===5);
   const summary=summarisePlacements([r]);
-  assert.equal(summary.paidSpend,400);assert.equal(summary.publishedSpend,400);assert.equal(summary.pendingPaidSpend,0);assert.equal(summary.publishedPosts,count);
+  assert.equal(summary.paidSpend,400);assert.equal(summary.publishedSpend,80*count);assert.equal(summary.pendingPaidSpend,400-80*count);assert.equal(summary.publishedPosts,count);
   const overview={ok:true,reportingDatePolicyVersion:2,clickHistoryVersion:2,campaigns:[{id:'louis-experiments',source:'CONNECTED',rows:[r]}]};
   const {api}=renderReporting(overview,{now});
   for(const page of ['home','louis-experiments']){
    const body=api.pages[page]({view:'tracked',period:'this-week'}).body,c=headline(body);
-   assert.equal(numeric(c['Live Spend']),400,page+' live cost '+count);
+   assert.equal(numeric(c['Live Spend']),80*count,page+' live cost '+count);
    assert.equal(numeric(c['Live Posts']),count,page+' live posts '+count);
    const all=headline(api.pages[page]({view:'tracked',period:'all-time'}).body);
    assert.equal(numeric(all['Paid Spend']),400);
@@ -68,20 +68,4 @@ test('hyphenated reply-link packages are traceable, even before payment; each UR
  assert.match(expanded,/Reply 1/);assert.match(expanded,/Reply 2/);
  const hist=api.pages['louis-experiments']({view:'untracked',period:'all-time'}).body.split('id="reply-packages"')[1];
  assert.doesNotMatch(hist,/>Live Spend</);
-});
-
-
-test('full weekly price is scoped to its assigned week, deduplicated and never includes unpaid deals',()=>{
- const r=fixture(url(1));
- const unpaid={...r,code:'unpaid-package',sourceRow:9,paid:false,sheetPaid:false,cost:250};
- const earlier={...r,code:'historical-package',sourceRow:10,cost:150,sourceReportingWeekStart:'2026-11-23',sourceReportingWeekCutoff:'2026-11-29',paidAt:'2026-11-25'};
- const other={...r,code:'unpublished-single',sourceRow:11,format:'post',purchasedPosts:1,cost:90,posted:false,postUrl:'',postUrls:[]};
- const overview={ok:true,reportingDatePolicyVersion:2,clickHistoryVersion:2,campaigns:[{id:'louis-experiments',source:'CONNECTED',rows:[r,{...r},unpaid,earlier,other]}]};
- const {api}=renderReporting(overview,{now});
- for(const page of ['home','louis-experiments']){
-  const get=period=>headline(api.pages[page]({view:'tracked',period}).body);
-  assert.equal(numeric(get('this-week')['Live Spend']),400);
-  assert.equal(numeric(get('last-week')['Paid Spend']),150);
-  assert.equal(numeric(get('all-time')['Paid Spend']),640);
- }
 });

@@ -469,8 +469,8 @@
   const isPaidPlacement=row=>row?.paid===true&&row?.sheetPaid!==false&&row?.planned!==true;
   const isLivePlacement=row=>row?.posted===true&&row.deleted!==true&&!/not_found/i.test(String(row.metricErrorCategory||''))&&!/HTTP 404/.test(String(row.metricError||''));
   const liveClickEligible=row=>isPaidPlacement(row)&&isLivePlacement(row)&&!!row.trackingUrl&&row.clickTracked!==false&&!row.sharedTracking&&!row.crossCampaignTracking&&!row.identityAmbiguous;
-  // Delivery fraction is for publication counts only. A paid weekly experiment
-  // package is a single fixed-price booking, not a per-reply purchase.
+  // Fixed-quantity reply packages count the delivered share of the booking.
+  // Do not allocate other bundled prices without recorded unit costs.
   function liveCostFraction(row,cutoff){
     if(!isLivePlacement(row))return 0;
     if(row.format!=='reply-package')return 1;
@@ -481,13 +481,6 @@
     if(cutoff&&ids.length)published=ids.filter(id=>{const at=xPublicationTime(id);return at!==null&&londonDay(at)<=cutoff;}).length;
     else if(published===null)published=ids.length;
     return Math.max(0,Math.min(target,published||0))/target;
-  }
-  const isFixedWeeklyReplyDeal=row=>row?.format==='reply-package'&&row?.campaign==='LOUIS_EXPERIMENTS';
-  // Full confirmed cost belongs to the booking's original reporting week even
-  // if no replies have been published. No change to actual live post counts.
-  function liveSpendFraction(row,cutoff){
-    if(!isPaidPlacement(row))return 0;
-    return isFixedWeeklyReplyDeal(row)?1:liveCostFraction(row,cutoff);
   }
   function financeEntry(row,gta=isGtaRow(row)){
     const paid=isPaidPlacement(row),cost=num(row?.cost);
@@ -666,7 +659,7 @@
   }
   function efficiency(objects){
     const {rows,clickRow,viewRow}=matchedRows(objects);
-    const cr=rows.filter(clickRow),spendC=cr.reduce((n,r)=>n+num(r.cost)*liveSpendFraction(r),0),clicks=cr.reduce((n,r)=>n+num(r.clicks),0);
+    const cr=rows.filter(clickRow),spendC=cr.reduce((n,r)=>n+num(r.cost)*liveCostFraction(r),0),clicks=cr.reduce((n,r)=>n+num(r.clicks),0);
     const cpc=!cr.length?M.na('No placements have both a recorded cost and tracked clicks.'):clicks>0?
       M.value(spendC/clicks,{reason:'Matched spend '+money(spendC)+' ÷ '+full(clicks)+' tracked clicks, from '+full(cr.length)+' published placements that have both.'}):M.na('Matched placements have no clicks yet.');
     const byPost=new Map();
@@ -682,7 +675,7 @@
     for(const r of rows){
       const c=num(r.clicks),v=num(r.views??r.xViews);
       out.set(r,{
-        cpc:clickRow(r)&&c>0?M.value(num(r.cost)*liveSpendFraction(r)/c):M.na('Needs a recorded cost and tracked clicks on this placement.'),
+        cpc:clickRow(r)&&c>0?M.value(num(r.cost)*liveCostFraction(r)/c):M.na('Needs a recorded cost and tracked clicks on this placement.'),
         cpm:viewRow(r)&&!sharedPost(r)&&v>0?M.value(num(r.cost)/v*1000):M.na('Needs a recorded cost and verified views on its own post.')
       });
     }
@@ -831,6 +824,6 @@
   function safeUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
 
   root.FanvueCore=Object.freeze({TZ,num,full,compact,money,moneyShort,rate,signed,londonDay,addDays,weekStart,validDay,dailySeries,periodViewMetric,reconcileDailyViews,originalEngagementMetrics,weekLabel,dayShort,dayLong,stamp,
-    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,isPaidPlacement,isLivePlacement,liveClickEligible,liveCostFraction,isFixedWeeklyReplyDeal,liveSpendFraction,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
+    eventSeries,dailyEventSeries,snapshotSeries,memberWeeks,recentWeeks,memberReadings,M,hasValue,postId,postViewEntries,postViewTimestamp,collectViewHistory,rtViewRow,xPublicationTime,campaignViewHistory,campaignViewAudit,campaignPaymentRows,paidLedger,spendOf,allocatedGtaSpend,isGtaRow,isGtaSource,isPaidPlacement,isLivePlacement,liveClickEligible,liveCostFraction,financeEntry,financeSpend,addSpend,viewsOf,rtOriginalRows,exposureRows,campaignSummary,homeTotals,matchedPeriodCost,reportedCpc,reportedCpm,reportedCostPerRt,reportedClicksPerDollar,reportedClicksPerPost,efficiency,placementEfficiency,budgetOf,
     CAMPAIGNS,PALETTE,OUTCOME_REASON,sortRows,escapeHtml,safeUrl,notConnected,unavailable});
 })(typeof globalThis!=='undefined'?globalThis:window);

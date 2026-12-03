@@ -1,4 +1,4 @@
-name: Fixed weekly deal finance verification
+name: Reply delivery finance verification
 on:
   push:
     branches:
