@@ -22,11 +22,10 @@ const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1');
  const json=(x,status=200)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(x));};
  if(u.pathname==='/.netlify/functions/instagram-report'){
-  if(req.headers.authorization!=='Bearer fixture')return json({ok:false,available:false},404);
   if(u.searchParams.has('meta'))return json({ok:true,identity:{title:report.title,adjacent:report.adjacent}});
   return json({ok:true,revision:rev,checkedAt:report.checkedAt,...(u.searchParams.get('revision')===rev?{}:{data:report})});
  }
- if(u.pathname==='/.netlify/functions/campaign-registry')return json({ok:true,campaigns:[{slug:'example-x',name:'Example X',icon:'megaphone',color:'blue',links:[]},{slug:'another',name:'Another',icon:'star',color:'green',links:[]}],builtIns:{}});
+ if(u.pathname==='/.netlify/functions/campaign-registry')return json({ok:true,campaigns:[{slug:'example-x',name:'Skai Jackson X',icon:'megaphone',color:'blue',links:[]},{slug:'another',name:'Another',icon:'star',color:'green',links:[]}],builtIns:{}});
  if(u.pathname==='/.netlify/functions/tracker-refresh')return json({ok:true,refresh:null});
  if(u.pathname==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end(template);}
  const p=path.resolve(root,'.'+u.pathname);
@@ -45,21 +44,20 @@ try{
   await page.goto(base+'/#home');
   const link=page.locator('#fvNav a[href="#campaign/instagram-report"]');
   await link.waitFor({state:'attached'});
-  assert.equal(await link.textContent(),'Instagram Campaign');
-  assert.equal(await page.locator('#fvNav a:has-text("Example IG")').count(),0);
+  assert.equal(await link.textContent(),'Skai Jackson IG');
   // Navigate with the actual sidebar link, including the mobile drawer.
   if(width<768)await page.locator('#fvMenu').click();
   // Short viewports paginate the existing navigation; advance until visible.
   for(let i=0;i<5&&!await link.isVisible();i++){const next=page.locator('[data-fv-nav-page="next"]');if(await next.count()&&await next.isEnabled())await next.click();else break;}
   await link.click();
-  await page.locator('[data-ig-unlock]').waitFor();
-  await page.locator('[data-ig-unlock]').click();
-  await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='Example IG');
+  await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='Skai Jackson IG');
+  assert.equal(await page.locator('[data-ig-unlock]').count(),0);
+  assert.equal(await page.evaluate(()=>window.XTrackerApp.isUnlocked()),false);
   await page.locator('[aria-label="Campaign budget"]').waitFor();
   assert.equal(await page.locator('#fvShell').getAttribute('data-campaign-theme'),'neon-red');
   await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded);
   const nav=await page.locator('#fvNav a.fv-nav-item').allTextContents();
-  assert.equal(nav.indexOf('Example IG'),nav.indexOf('Example X')+1);
+  assert.equal(nav.indexOf('Skai Jackson IG'),nav.indexOf('Skai Jackson X')+1);
   const finance=page.locator('[aria-label="Campaign budget"]');assert.match(await finance.innerText(),/£5,000\.00/);assert.match(await finance.innerText(),/£250\.00/);assert.match(await finance.innerText(),/£4,750\.00/);
   assert.equal(await page.locator('#instagram-publishers tbody tr.fv-row').count(),3);
   assert.equal(await page.locator('#instagram-publishers a[href="https://www.instagram.com/sample1/"]').count(),1);

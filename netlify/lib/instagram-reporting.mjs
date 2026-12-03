@@ -36,10 +36,10 @@ export function readInstagramConfig(raw=process.env.INSTAGRAM_REPORT_CONFIG_V1){
  try{
  const c=JSON.parse(raw||'null');
  if(!c||!str(c.title)||!str(c.campaignId)||!str(c.tab)||!/^[\w-]{20,}$/.test(c.spreadsheetId)||!Number.isSafeInteger(c.gid)||!I.validDay(c.launchDate))return null;
- return {title:str(c.title),adjacent:str(c.adjacent),campaignId:str(c.campaignId),tab:str(c.tab),gid:c.gid,spreadsheetId:c.spreadsheetId,launchDate:c.launchDate,public:c.public===true};
+ return {title:str(c.title),adjacent:str(c.adjacent),campaignId:str(c.campaignId),tab:str(c.tab),gid:c.gid,spreadsheetId:c.spreadsheetId,launchDate:c.launchDate,public:c.public===true,reportingOpen:c.reportingOpen===true};
  }catch{return null;}
 }
-export function publicAllowed(c,clock=Date.now){return c?.public===true&&I.day(clock())>=c.launchDate;}
+export function publicAllowed(c,clock=Date.now){return c?.public===true&&(c.reportingOpen===true||I.day(clock())>=c.launchDate);}
 export function parseInstagramWorkbook(workbook,cfg,checkedAt=new Date().toISOString()){
  const sheet=workbook.getWorksheet(cfg.tab);if(!sheet)throw Error('Instagram sheet missing');
  if(text(sheet.getCell('D3'))!=='CAMPAIGN ID: '+cfg.campaignId)throw Error('Instagram campaign identity mismatch');

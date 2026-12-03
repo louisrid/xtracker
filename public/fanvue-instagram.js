@@ -1,51 +1,38 @@
-/* Generic private Instagram campaign page. Configuration is delivered by the server
-   only after authorised access; nothing is saved to browser persistent storage. */
+/* Native Instagram campaign reporting. Report data is delivered by the shared server feed. */
 (function(){
  'use strict';
  const A=window.FanvueApp,C=window.FanvueCore,U=window.FanvueUI,I=window.FanvueInstagramCore,M=C.M,esc=C.escapeHtml;
  if(!A||!I)return;
- const slug='instagram-report',key='added:'+slug;
- let data=null,identity=null,revision='',busy=null,allowed=false,attempt=0,forceQueued=false;
+ const slug='instagram-report',key='added:'+slug,title='Skai Jackson IG',adjacent='Skai Jackson X';
+ let data=null,revision='',busy=null,attempt=0,forceQueued=false;
  const state=()=>A.state(key);
  const isRoute=s=>s===slug;
  const current=()=>A.parseHash().kind==='added'&&isRoute(A.parseHash().key);
  const value=(n,format='count')=>U.value(n===null||n===undefined?M.na('Not recorded'):M.value(n),format);
  const metric=(label,icon,n,format='count')=>({label,icon,metric:n===null||n===undefined?M.na('Not recorded'):M.value(n),format});
  const gbp=n=>U.formatValue(n,'gbp');
- const clear=()=>{data=null;identity=null;revision='';allowed=false;};
+ const clear=()=>{data=null;revision='';};
  async function reload(force=false){
    if(busy){if(force)forceQueued=true;return busy;}
    if(!window.XTrackerApp?.readInstagramReport)return false;
    if(!force&&Date.now()-attempt<8000)return !!data;
    attempt=Date.now();
    busy=(async()=>{
-    const signature=()=>revision+'|'+allowed+'|'+(identity?.title||'');
-    const before=signature();
+    const before=revision;
     try{
-      // Do not make the sidebar wait for workbook download or refresh.
-      const meta=await window.XTrackerApp.readInstagramReport({meta:true});
-      if(meta.status===404||meta.status===401){clear();return false;}
-      if(!meta.ok)return false;
-      const descriptor=await meta.json();
-      if(!descriptor.ok||!descriptor.identity?.title)return false;
-      identity=descriptor.identity;
-      if(before!==signature())A.rerender();
       const res=await window.XTrackerApp.readInstagramReport({revision,force});
       if(res.status===404||res.status===401){clear();return false;}
       if(!res.ok)return false;
       const result=await res.json();if(!result.ok)return false;
-      if(result.data?.ok&&Array.isArray(result.data.rows)){data=result.data;allowed=true;}
-      if(data)revision=result.revision||revision;
+      if(result.data?.ok&&Array.isArray(result.data.rows)){data=result.data;revision=result.revision||revision;}
       return !!data;
     }catch{return false;}
-    finally{busy=null;if(before!==signature()||(force&&current()))A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
+    finally{busy=null;if(before!==revision||current())A.rerender();if(forceQueued){forceQueued=false;void reload(true);}}
    })();
    if(force&&current())A.rerender();
    return busy;
  }
- // A real navigable sidebar row exists even for locked visitors. Identity and
- // operational data remain protected until the server validates access.
- const entry=()=>({slug,name:identity?.title||data?.title||'Instagram Campaign',adjacent:identity?.adjacent||data?.adjacent||'',icon:'instagram',color:'neon-red'});
+ const entry=()=>({slug,name:title,adjacent,icon:'instagram',color:'neon-red'});
  function period(){
   const s=state(),today=I.day(data.checkedAt),p=s.igPeriod||'all-time',ws=I.week(today);
   if(p==='this-week')return {from:ws,to:today};
@@ -54,7 +41,7 @@
   return null;
  }
  function controls(){
-  const s=state(),today=I.day(data.checkedAt),active=s.igPeriod||'all-time';
+  const s=state(),today=I.day(data?.checkedAt||Date.now()),active=s.igPeriod||'all-time';
   return '<nav class="fv-segments fv-kpi-periods" aria-label="Instagram reporting period">'+[['all-time','All Time'],['this-week','This Week'],['last-week','Last Week'],['custom','Custom']].map(([k,n])=>'<button type="button" data-ig-period="'+k+'" aria-pressed="'+(active===k)+'">'+n+'</button>').join('')+'</nav>'+
   (active==='custom'?'<form class="fv-ig-dates" data-ig-dates><label>From <input required type="date" name="from" min="'+I.add(today,-365)+'" max="'+today+'" value="'+esc(s.igFrom||I.week(today))+'"></label><label>To <input required type="date" name="to" min="'+I.add(today,-365)+'" max="'+today+'" value="'+esc(s.igTo||today)+'"></label><button class="fv-control" type="submit">Apply</button></form>':'');
  }
@@ -109,24 +96,26 @@
    return U.chartPanel({id:'instagram-performance-chart',measures,headerNote:{text:p?'Selected Period':'This Week'}},(state().charts['instagram-performance-chart']||={}));
  }
  function page(){
-  if(!allowed||!data)return {title:identity?.title||'Instagram Campaign',themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:identity?'Refresh':'',body:'<section class="fv-panel fv-notfound"><h2>'+ (identity?'Campaign data':'Campaign access')+'</h2>'+ (identity?'<button type="button" class="fv-control is-primary" data-ig-retry>'+ (busy?'Loading…':'Refresh data')+'</button>':'<button type="button" class="fv-control is-primary" data-ig-unlock>Unlock access</button>')+'</section>'};
+  if(!data){
+   // Do not manufacture budget or publisher counts during a failed first read.
+   // Keep the normal campaign navigation and refresh button available.
+   return {title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:'Refresh',body:controls()+U.supportPanel('Publishers','instagram','<div class="fv-ig-plan" role="status">'+(busy?'Loading…':'No data')+'</div>')};
+  }
   const p=period(),r=I.report(data,p),n=r.counts;
   const finance=U.strip([metric('Budget','wallet',r.budget,'gbp'),metric('Total Paid Spend','wallet',r.allPaid,'gbp'),metric('Remaining Budget','wallet',r.remaining,'gbp'),metric('Target Posts','target',data.plan.target)],{cls:'fv-ig-budget',ariaLabel:'Campaign budget'});
   const periodMetrics=U.strip([metric(state().igPeriod==='this-week'?'Live Spend':'Paid Spend','wallet',state().igPeriod==='this-week'?r.liveSpend:r.paidSpend,'gbp'),metric('Paid','check',n.paid),metric('Posted','instagram',n.posted),metric('Views','eye',r.views),metric('Clicks','cursor',r.clicks)],{ariaLabel:'Key metrics'});
   const outreach='<div class="fv-ig-section-head">'+U.panelHead('Outreach · All Time','users')+'</div>'+U.strip([metric('Publishers','users',n.publishers),metric('Outreach','check',n.outreach),metric('Unconfirmed','users',n.unconfirmed),metric('Selected','target',n.selected),metric('Agreed','check',n.agreed)],{ariaLabel:'All-time outreach'});
   const outcomes=U.strip([metric('Followers','users',n.followers),metric('Conversions','user',r.conversions),metric('KYC','shield',r.kyc),metric('Paid Posts','instagram',n.paidPosted)],{ariaLabel:'Conversions and reach'});
-  return {title:data.title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:busy?'Refreshing':'Refresh',updated:data.checkedAt,stale:false,body:finance+'<div class="fv-ig-plan">'+esc('Launch: '+C.dayLong(data.plan.launchDate)+' · Minimum live: '+data.plan.duration+' days')+'</div>'+controls()+periodMetrics+chart(p)+outreach+outcomes+creativeTable(r)+publisherTable(r,p)};
+  return {title,themeColor:'neon-red',instagramIcon:true,navKey:'campaign/'+slug,refreshLabel:busy?'Refreshing':'Refresh',updated:data.checkedAt,stale:false,body:finance+'<div class="fv-ig-plan">'+esc('Launch: '+C.dayLong(data.plan.launchDate)+' · Minimum live: '+data.plan.duration+' days')+'</div>'+controls()+periodMetrics+chart(p)+outreach+outcomes+creativeTable(r)+publisherTable(r,p)};
  }
  document.addEventListener('click',async e=>{
-   const t=e.target.closest('[data-ig-period],[data-ig-unlock],[data-ig-retry]');
+   const t=e.target.closest('[data-ig-period]');
    if(!t)return;
-   if(t.hasAttribute('data-ig-retry')){await reload(true);return;}
-   if(t.hasAttribute('data-ig-unlock')){if(await window.XTrackerApp?.requestUnlock?.())await reload(true);return;}
    const s=state();s.igPeriod=t.dataset.igPeriod;const today=data?I.day(data.checkedAt):I.day(Date.now());if(s.igPeriod==='custom'&&!s.igFrom){s.igFrom=I.week(today);s.igTo=today;}A.rerender();
  });
  document.addEventListener('submit',e=>{
    if(!e.target.matches('[data-ig-dates]'))return;e.preventDefault();
-   const d=new FormData(e.target),from=String(d.get('from')),to=String(d.get('to')),today=I.day(data.checkedAt);
+   const d=new FormData(e.target),from=String(d.get('from')),to=String(d.get('to')),today=I.day(data?.checkedAt||Date.now());
    if(!I.validDay(from)||!I.validDay(to)||from>to||to>today||from<I.add(today,-365))return;
    Object.assign(state(),{igPeriod:'custom',igFrom:from,igTo:to});A.rerender();
  });
@@ -138,6 +127,6 @@
  window.FanvueInstagram=Object.freeze({isRoute,entry,page,reload});
  // Render the navigation immediately, without relying on a successful API read.
  A.rerender();
- setInterval(()=>{if(!document.hidden&&(allowed||identity||current()||window.XTrackerApp?.isUnlocked?.()))void reload();},12000);
+ setInterval(()=>{if(!document.hidden&&(data||current()))void reload();},12000);
  void reload();
 })();

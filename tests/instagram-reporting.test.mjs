@@ -63,3 +63,12 @@ test('sidebar metadata is authorised separately from report retrieval and never 
  const authenticated=await handler(new Request(u,{headers:{authorization:'Bearer secret'}}));assert.equal(authenticated.status,200);assert.deepEqual(await authenticated.json(),{ok:true,identity:{title:cfg.title,adjacent:cfg.adjacent}});assert.equal(reads,0);
  const unavailable=await handler(new Request('https://example.com/report',{headers:{authorization:'Bearer secret'}}));assert.equal(unavailable.status,503);assert.equal(reads,1);
 });
+
+
+test('explicit dashboard access permits ordinary reporting before launch without changing the launch date',async()=>{
+ const c={...cfg,public:true,reportingOpen:true};let reads=0;
+ const handler=makeInstagramHandler({config:()=>c,secret:()=> 'secret',clock:()=>Date.parse('2026-12-03T16:00:00Z'),refresh:async({force})=>{reads++;return {revision:'rev',data:{ok:true,checkedAt:now,plan:{launchDate:c.launchDate},force}};}});
+ const response=await handler(new Request('https://example.com/report'));assert.equal(response.status,200);assert.equal((await response.json()).data.plan.launchDate,'2026-12-04');
+ const refresh=await handler(new Request('https://example.com/report?refresh=1'));assert.equal(refresh.status,200);assert.equal((await refresh.json()).data.force,true);assert.equal(reads,2);
+ assert.equal(publicAllowed({...c,public:false}),false);
+});
