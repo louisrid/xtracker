@@ -15,7 +15,7 @@ export function makeInstagramHandler({config=readInstagramConfig,secret=adminKey
     const report=await refresh({cfg,force,clock});
     if(!report?.data?.ok)return json({ok:false},503);
     return json({ok:true,revision:report.revision,checkedAt:report.data.checkedAt,...(params.get('revision')===report.revision?{}:{data:report.data})});
-  }catch{return json({ok:false},503);}
+  }catch(error){console.warn('Instagram report unavailable: '+String(error.message).slice(0,150));return json({ok:false},503);}
  };
 }
 export default makeInstagramHandler();

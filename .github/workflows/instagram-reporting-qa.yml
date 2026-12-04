@@ -47,3 +47,7 @@ jobs:
           name: instagram-reporting-browser
           path: artifacts/instagram-reporting
           if-no-files-found: ignore
+
+      - name: Verify real published production feed
+        if: github.ref == 'refs/heads/main'
+        run: node scripts/verify-instagram-production.mjs

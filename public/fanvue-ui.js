@@ -226,7 +226,7 @@
     const raw=max/4,pow=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(x=>x*pow).find(x=>x>=raw)||pow*10;
     return {step,max:Math.ceil(max/step)*step};
   }
-  const tickText=(v,format)=>format&&format.startsWith('money')?C.money(v):C.compact(v);
+  const tickText=(v,format)=>format==='gbp'?formatValue(v,'gbp'):format&&format.startsWith('money')?C.money(v):C.compact(v);
   /* Draw SVG into a .fv-plot using its real width. Called after render and on resize. */
   function drawChart(host,m,type){
     const plot=host.querySelector('.fv-plot');if(!plot)return;

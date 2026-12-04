@@ -53,6 +53,11 @@ try{
   await page.waitForFunction(()=>document.querySelector('#fvTitle')?.textContent==='Skai Jackson IG');
   assert.equal(await page.locator('[data-ig-unlock]').count(),0);
   assert.equal(await page.evaluate(()=>window.XTrackerApp.isUnlocked()),false);
+  await page.waitForFunction(()=>document.querySelector('#instagram-publishers tbody')?.querySelectorAll('tr.fv-row').length===3);
+  assert.deepEqual(await page.locator('[aria-label="Key metrics"] .fv-metric-label span:last-child').allTextContents(),['Clicks','Views','Paid Spend','CPC','Live Posts']);
+  assert.match(await page.locator('.fv-subnav').innerText(),/Overview[\s\S]*Tracked[\s\S]*Untracked/);
+  assert.equal(await page.locator('#instagram-publishers h2').innerText(),'Accounts');
+  assert.match(await page.locator('#instagram-publishers thead').innerText(),/Campaign[\s\S]*Platform[\s\S]*Type[\s\S]*Account[\s\S]*Price[\s\S]*Live\?[\s\S]*Link[\s\S]*Views[\s\S]*Clicks/);
   await page.locator('[aria-label="Campaign budget"]').waitFor();
   assert.equal(await page.locator('#fvShell').getAttribute('data-campaign-theme'),'neon-red');
   await page.waitForFunction(()=>window.FanvueCampaigns?.state?.loaded);
@@ -60,6 +65,8 @@ try{
   assert.equal(nav.indexOf('Skai Jackson IG'),nav.indexOf('Skai Jackson X')+1);
   const finance=page.locator('[aria-label="Campaign budget"]');assert.match(await finance.innerText(),/£5,000\.00/);assert.match(await finance.innerText(),/£250\.00/);assert.match(await finance.innerText(),/£4,750\.00/);
   assert.equal(await page.locator('#instagram-publishers tbody tr.fv-row').count(),3);
+  await page.locator('[data-view="tracked"]').click();assert.equal(await page.locator('#instagram-publishers tbody tr.fv-row').count(),3);
+  await page.locator('[data-view="overview"]').click();
   assert.equal(await page.locator('#instagram-publishers a[href="https://www.instagram.com/sample1/"]').count(),1);
   assert.equal(await page.locator('#instagram-publishers a[href="https://www.instagram.com/p/fixture1/"]').count(),1);
   await page.locator('#instagram-publishers [data-expand="fixture-1"]').click();

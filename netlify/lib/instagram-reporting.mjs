@@ -19,6 +19,7 @@ const date=v=>{
  if(v instanceof Date&&!isNaN(v))return v.toISOString().slice(0,10);
  if(typeof v==='number'&&v>=30000&&v<=80000)return new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000).toISOString().slice(0,10);
  const s=str(v);if(I.validDay(s))return s;
+ const uk=s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/);if(uk){const d=uk[3]+'-'+uk[2].padStart(2,'0')+'-'+uk[1].padStart(2,'0');return I.validDay(d)?d:'';}
  if(/^\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}$/.test(s)&&Number.isFinite(Date.parse(s+' UTC')))return new Date(Date.parse(s+' UTC')).toISOString().slice(0,10);
  return '';
 };
@@ -82,6 +83,46 @@ export function parseInstagramWorkbook(workbook,cfg,checkedAt=new Date().toISOSt
  if(!rows.length)throw Error('Instagram sheet has no publisher rows');
  return {ok:true,version:1,title:cfg.title,adjacent:cfg.adjacent,campaignId:cfg.campaignId,checkedAt,plan:{launchDate,budget,target,duration,creatives,split,sourceUrl:'https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit#gid='+cfg.gid},rows,diagnostics};
 }
+// CSV exports are scoped to the one tab and avoid fetching the entire large
+// workbook. Parse quoted commas, escaped quotes, multiline notes and CRLF.
+export function parseInstagramCsv(csv,cfg,checkedAt){
+ const rows=[];let row=[],field='',quoted=false;
+ const s=String(csv).replace(/^\uFEFF/,'');
+ if(/^\s*<(?:!doctype|html)/i.test(s))throw Error('Instagram export was not CSV');
+ for(let i=0;i<s.length;i++){
+  const ch=s[i];
+  if(quoted){if(ch==='"'){if(s[i+1]==='"'){field+='"';i++;}else quoted=false;}else field+=ch;continue;}
+  if(ch==='"'&&field===''){quoted=true;continue;}
+  if(ch===','){row.push(field);field='';continue;}
+  if(ch==='\r'||ch==='\n'){if(ch==='\r'&&s[i+1]==='\n')i++;row.push(field);rows.push(row);row=[];field='';continue;}
+  field+=ch;
+ }
+ if(quoted)throw Error('Incomplete Instagram CSV');
+ if(field||row.length){row.push(field);rows.push(row);}
+ const wb=new ExcelJS.Workbook(),sheet=wb.addWorksheet(cfg.tab);
+ for(const cells of rows)sheet.addRow(cells);
+ return parseInstagramWorkbook(wb,cfg,checkedAt);
+}
+export async function readInstagramSource(cfg,fetcher=fetch,clock=Date.now){
+ const root='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/export?format=';
+ const checkedAt=()=>new Date(clock()).toISOString();
+ try{
+  const resp=await fetcher(root+'csv&gid='+cfg.gid,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!resp.ok)throw Error('Instagram CSV HTTP '+resp.status);
+  const text=await resp.text();
+  if(text.length>3000000)throw Error('Instagram CSV too large');
+  return parseInstagramCsv(text,cfg,checkedAt());
+ }catch(csvError){
+  // XLSX remains available for exports that cannot preserve the expected
+  // sheet columns. Never publish a partial or wrong-campaign CSV.
+  console.warn('Instagram CSV unavailable: '+String(csvError.message).slice(0,120));
+  const resp=await fetcher(root+'xlsx',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!resp.ok)throw Error('Instagram workbook HTTP '+resp.status);
+  const bytes=await resp.arrayBuffer();if(bytes.byteLength>13000000)throw Error('Instagram workbook too large');
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(Buffer.from(bytes));
+  return parseInstagramWorkbook(wb,cfg,checkedAt());
+ }
+}
 export async function refreshInstagramReport({cfg=readInstagramConfig(),store,fetcher=fetch,force=false,clock=Date.now}={}){
  if(!cfg)return null;
  store=store||getStore({name:'fanvue-instagram-report-v1',consistency:'strong'});
@@ -91,13 +132,9 @@ export async function refreshInstagramReport({cfg=readInstagramConfig(),store,fe
  const startedAt=clock();
  if(!await acquireBuild(store,key,startedAt))return fresh?prior:null;
  try{
-  const resp=await fetcher('https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/export?format=xlsx',{cache:'no-store',signal:AbortSignal.timeout(19000)});
-  if(!resp.ok)throw Error('Workbook unavailable');
-  const bytes=await resp.arrayBuffer();if(bytes.byteLength>13000000)throw Error('Workbook too large');
-  const wb=new ExcelJS.Workbook();await wb.xlsx.load(Buffer.from(bytes));
-  const data=parseInstagramWorkbook(wb,cfg,new Date(clock()).toISOString()),today=I.day(data.checkedAt);
+  const data=await readInstagramSource(cfg,fetcher,clock),today=I.day(data.checkedAt);
   const history=(fresh?prior.data.history||[]:[]).filter(h=>h.day!==today&&h.day>=I.add(today,-400));
   data.history=[...history,{day:today,rows:I.snapshot(data.rows)}].sort((a,b)=>a.day.localeCompare(b.day));
   return await publishSnapshot(store,key,data,{startedAt,clock});
- }catch(error){if(fresh&&snapshotRevision(prior)&&!force)return prior;throw error;}
+ }catch(error){console.warn('Instagram refresh failed: '+String(error.message).slice(0,150));if(fresh&&snapshotRevision(prior))return prior;throw error;}
 }

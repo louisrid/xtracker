@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {parseInstagramWorkbook,publicAllowed} from '../netlify/lib/instagram-reporting.mjs';
+import {parseInstagramWorkbook,parseInstagramCsv,readInstagramSource,publicAllowed} from '../netlify/lib/instagram-reporting.mjs';
 import {makeInstagramHandler} from '../netlify/functions/instagram-report.mjs';
 import '../public/fanvue-instagram-core.js';
 const I=globalThis.FanvueInstagramCore;
@@ -71,4 +71,16 @@ test('explicit dashboard access permits ordinary reporting before launch without
  const response=await handler(new Request('https://example.com/report'));assert.equal(response.status,200);assert.equal((await response.json()).data.plan.launchDate,'2026-12-04');
  const refresh=await handler(new Request('https://example.com/report?refresh=1'));assert.equal(refresh.status,200);assert.equal((await refresh.json()).data.force,true);assert.equal(reads,2);
  assert.equal(publicAllowed({...c,public:false}),false);
+});
+
+
+test('tab CSV reader parses actual formatted spreadsheet conventions without full workbook export',async()=>{
+ const book=fixture(),s=book.getWorksheet(cfg.tab);
+ s.getCell('V2').value='4 DEC 2026';s.getCell('X2').value='£5,000.00';s.getCell('T8').value='04/12/2026';s.getCell('AB8').value='04/12/2026';s.getCell('G8').value='Quoted, "agreed"\nline two';
+ const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+ const csv=Array.from({length:s.rowCount},(_,i)=>Array.from({length:36},(_,j)=>quote(s.getCell(i+1,j+1).value)).join(',')).join('\r\n');
+ const result=parseInstagramCsv(csv,cfg,now);assert.equal(result.rows.length,5);assert.equal(result.plan.budget,5000);assert.equal(result.rows[0].paidDate,'2026-12-04');
+ let requests=0;const source=await readInstagramSource(cfg,async u=>{requests++;assert.ok(u.endsWith('csv&gid=123'));return new Response(csv);},()=>Date.parse(now));
+ assert.equal(source.rows.length,5);assert.equal(requests,1);assert.equal(I.report(source).allPaid,450);
+ assert.throws(()=>parseInstagramCsv('<html>Login</html>',cfg,now));
 });

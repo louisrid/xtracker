@@ -1582,7 +1582,7 @@
       else if(next.key==='discord')state.period=KPI_PERIODS.some(([key])=>key===next.view)?next.view:'all-time';
       else if(changedPage)state.period=selectedHistory()?'this-week':'all-time';
     }else if(next.kind==='added'&&changedPage){
-      const state=pageState('added:'+next.key);state.view='tracked';state.period=selectedHistory()?'this-week':'all-time';
+      const state=pageState('added:'+next.key);state.view=window.FanvueInstagram?.isRoute(next.key)?'overview':'tracked';state.period=selectedHistory()?'this-week':'all-time';
     }
     render();
     if(changedPage)window.scrollTo({top:0,behavior:'instant'in window?'instant':'auto'});
@@ -1928,7 +1928,7 @@
     const close=()=>setMenuOpen(false,true);
     $('fvMenu').addEventListener('click',()=>setMenuOpen(!$('fvShell').classList.contains('is-nav-open')));
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('fvShell').classList.contains('is-nav-open'))close();});
-    $('fvNav').addEventListener('click',e=>{const pager=e.target.closest?.('[data-fv-nav-page]');if(pager){showNavPage(navPage+(pager.dataset.fvNavPage==='next'?1:-1));return;}const link=e.target.closest?.('a[href^="#"]');if(link){const dest=parseHash(link.hash);if(dest.kind==='page'&&dest.key!=='home'){pageState(dest.key).period='all-time';}else if(dest.kind==='added'){const state=pageState('added:'+dest.key);state.period='all-time';state.view='tracked';}if(link.hash===location.hash){e.preventDefault();onHash();}if($('fvShell').classList.contains('is-nav-open'))close();}});
+    $('fvNav').addEventListener('click',e=>{const pager=e.target.closest?.('[data-fv-nav-page]');if(pager){showNavPage(navPage+(pager.dataset.fvNavPage==='next'?1:-1));return;}const link=e.target.closest?.('a[href^="#"]');if(link){const dest=parseHash(link.hash);if(dest.kind==='page'&&dest.key!=='home'){pageState(dest.key).period='all-time';}else if(dest.kind==='added'){const state=pageState('added:'+dest.key);state.period='all-time';state.view=window.FanvueInstagram?.isRoute(dest.key)?'overview':'tracked';}if(link.hash===location.hash){e.preventDefault();onHash();}if($('fvShell').classList.contains('is-nav-open'))close();}});
     $('fvDrawerClose').addEventListener('click',close);
     $('fvScrim').addEventListener('click',close);
     window.addEventListener('hashchange',onHash);
@@ -1956,6 +1956,6 @@
   }
   window.FanvueApp=Object.freeze({hooks,rerender,go,parseHash,RECORDS,LEGACY,PAGES,data:D,state:pageState,tableState,
     reportingDate:Object.freeze({day:reportDay,now:reportNow,historical,selectedHistory,reconstruction,registry:()=>historical()?reportBundle?.registry||{campaigns:[],builtIns:{},loaded:true}:null}),
-    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,campaignChart,customCampaignBody,reporting:Object.freeze({liveRecords,liveSpend,paidSpend,spendFor,liveQuantity,xKpis,periodTotals,dashboardCpc,accountRows,accountHistory,conversionsPanel,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,paidPostReport,pages:RENDER})});
+    placementColumns,publicationAge,metric,outcomeItems,overviewTabs,subTabs,campaignChart,customCampaignBody,reporting:Object.freeze({liveRecords,liveSpend,paidSpend,spendFor,liveQuantity,xKpis,periodTotals,dashboardCpc,accountRows,accountHistory,conversionsPanel,markAccountValue,discordStats,datedClicks,dashboardClickSources,shortIoDaily,xHistory,postReport,paidPostReport,pages:RENDER})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
